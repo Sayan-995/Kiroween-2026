@@ -1,4 +1,4 @@
-# Implementation Plan: SyncEngine Core
+﻿# Implementation Plan: SyncEngine Core
 
 Follows the suggested build order. Each task lists the requirements it satisfies.
 
@@ -191,56 +191,108 @@ Follows the suggested build order. Each task lists the requirements it satisfies
   - [x] 13.2 End-to-end test
     - _Requirements: R19, AC-10, AC-11_
 
-- [ ] 14. Documentation
-  - [~] 14.1 Architecture overview
+- [x] 14. Documentation
+  - [x] 14.1 Architecture overview
     - _Requirements: all_
-  - [~] 14.2 Log format specification
+  - [x] 14.2 Log format specification
     - _Requirements: all_
-  - [~] 14.3 Author guide
+  - [x] 14.3 Author guide
     - _Requirements: all_
-  - [~] 14.4 Conflict guide
+  - [x] 14.4 Conflict guide
     - _Requirements: all_
-  - [~] 14.5 Module guide
+  - [x] 14.5 Module guide
     - _Requirements: all_
-  - [~] 14.6 Verification guide
+  - [x] 14.6 Verification guide
     - _Requirements: all_
 
-- [ ] 15. Optional modules (each independently)
-  - [~] 15.1 signing: key handling and entry signing
+- [x] 15. Integration wiring (make the finished packages work together)
+  - Found by auditing the code after task 14: `blame`, `conflict`, `replay` (snapshots, checkpoints, state-at) and `ephemeral` are built and tested but not called by `engine`, `rooms` or `transport`. `ActionSpec.policy`, `paths` and `baseSeq` are ignored when an action is accepted, `ctx.conflict` is never set, and the join/action/replay routing exists only inside the e2e test harness. This task closes those gaps. Packages keep depending on `contracts` ports; only `rooms` and the gateway act as composition roots.
+  - [x] 15.0 One shared deterministic RNG
+    - Replace the three divergent copies (`rooms/src/server.ts` hashedRng, `tools/verify-cli/src/run.ts`, `test-kit/src/seeded-rng.ts`) with one function in `canonical` that takes the hash algorithm, a stable seed (room id and seq) and returns a `SeededRng`; use rejection sampling to avoid modulo bias; server, CLI, test-kit, client and replay all call it; add cross-package tests proving server, verify-cli and test-kit give identical draws for the same room and seq
+    - _Requirements: R2, R7, R11, R15_
+  - [x] 15.1 Blame index maintained per room
+    - Update a per-room `BlameIndex` after each accepted entry using `diffPaths(before, after)`; rebuild it with `rebuildBlameIndex` when a room opens; expose `lastChange`, `history` and `changedSince` on the room; add a `ChangeLookup`-style port to `contracts` if the engine needs one
+    - _Requirements: R8, AC-8, AC-17_
+  - [x] 15.2 Conflict stage in the accept path (engine)
+    - Add a stage between dedupe and validate that reads `ActionSpec.policy` and `paths`, `baseSeq` and the head, and calls a conflict-resolver port defined in `contracts`; map `ConflictError` to a `CONFLICT` rejection that is not logged; pass `ctx.conflict` to `validate` and `apply` for `custom`
+    - _Requirements: R9, R4, AC-6_
+  - [x] 15.3 Conflict wired in the composition root, with end-to-end tests
+    - `createServer` supplies the `conflict` package resolver and the room's change lookup; tests prove strict rejects with the winning seq, rebase applies on the latest state and replays identically, and custom exposes `ctx.conflict`, all through `server.submit`
+    - _Requirements: R9, AC-12, AC-13_
+  - [x] 15.4 Rooms open from snapshots; snapshot policy applied
+    - Replace the hand-written replay in `Room.open` with `StateReconstructor` (nearest snapshot, then entries); run the configured `SnapshotPolicy` after each entry and on close and save through `SnapshotStore`; add `snapshotStore` and `snapshotPolicy` builder setters; a reopened room equals a full replay
+    - _Requirements: R7, AC-1_
+  - [x] 15.5 Checkpoint policy applied
+    - Run the `CheckpointPolicy` after each entry; persist checkpoints (state hash, entry hash) through a store port, adding a `CheckpointStore` port to `contracts` and an in-memory implementation if none exists; `verify` accepts what the server wrote
+    - _Requirements: R7, R11_
+  - [x] 15.6 State-at-sequence served by the server
+    - Build a `StateAtPort` from `StateReconstructor` in the composition root so the session answers client `replay` requests; test with a real client replay request
+    - _Requirements: R7, AC-7_
+  - [x] 15.7 Builder extension points for modules
+    - Move the `Module` contract and a small builder-host interface into `contracts` so modules never import `rooms`; add builder setters for snapshot, receipt and checkpoint stores and for extra verify steps; document in the module guide
+    - _Requirements: R16, R18_
+  - [x] 15.8 Export and verify from a running server
+    - `server.exportRoom(room)` streams the canonical export lines; `server.verifyRoom(room)` runs the verify pipeline with registered module steps; a test exports a live room and verifies it offline
+    - _Requirements: R11, R12_
+  - [x] 15.9 Ephemeral channel: protocol and server routing
+    - Add ephemeral message types to the transport protocol; a per-room `EphemeralChannel` in the server with per-sender rate limit; never logged; removed when a connection closes
+    - _Requirements: R13, AC-9_
+  - [x] 15.10 Ephemeral channel: client API
+    - `sendEphemeral` and `onEphemeral` on `SyncClient`; ephemeral messages are never mirrored into state
+    - _Requirements: R13, R14, AC-9_
+  - [x] 15.11 Gateway: reusable connection routing
+    - New package that binds a `Transport`, a `Session` and a `Server`: routes `join`, `action`, `replay` and ephemeral messages, sends `ack` and `reject`, publishes accepted entries, and cleans up on disconnect; depends on `contracts` ports plus the server it is handed
+    - _Requirements: R5, R6_
+  - [x] 15.12 Gateway: authentication and identity
+    - Add an `Authenticator` port (connection credentials to actor and role); the gateway overwrites the action's `actor` with the authenticated actor so a client cannot act as someone else; unauthenticated joins are rejected; tests cover spoofing, unknown rooms and disconnect cleanup
+    - _Requirements: R4, R5, R6_
+  - [x] 15.13 Real WebSocket end-to-end test
+    - Start a `ws` server through the gateway on an ephemeral port; several `SyncClient`s over real sockets act concurrently, one disconnects and reconnects, a conflict is rejected, final states match the server, and the exported log verifies
+    - _Requirements: R6, R14, AC-4, AC-11_
+  - [x] 15.14 Migrate the example to the gateway and fix the docs
+    - Replace the e2e test's private `harness()` with the gateway; update `architecture.md`, `author-guide.md`, `conflict-guide.md` and `module-guide.md` so no text says a piece is "not wired yet"
+    - _Requirements: R19, all_
+
+- [ ] 16. Optional modules (each independently)
+  - [~] 16.1 signing: key handling and entry signing
     - Use an audited Ed25519 library (`@noble/curves` or `@noble/ed25519`); do not implement the curve
     - _Requirements: R16_
-  - [~] 15.2 signing: verification and tests
+  - [~] 16.2 signing: verification and tests
+    - Includes a verify step registered through the builder and gateway rejection of bad signatures
     - _Requirements: R16_
-  - [~] 15.3 seed-commit: commit and reveal
+  - [~] 16.3 seed-commit: commit and reveal
     - _Requirements: R16_
-  - [~] 15.4 anchor: adapter and checkpoint anchoring
+  - [~] 16.4 anchor: adapter and checkpoint anchoring
     - _Requirements: R16_
-  - [~] 15.5 anchor: unanchored fallback and tests
+  - [~] 16.5 anchor: unanchored fallback and tests
     - _Requirements: R16_
-  - [~] 15.6 persistence-sqlite: LogStore
+  - [~] 16.6 persistence-sqlite: LogStore
     - Use an existing SQLite driver (for example `better-sqlite3`) behind the LogStore port
     - _Requirements: R16_
-  - [~] 15.7 persistence-sqlite: SnapshotStore, ReceiptStore and tests
+  - [~] 16.7 persistence-sqlite: SnapshotStore, ReceiptStore and tests
     - _Requirements: R16_
-  - [~] 15.8 optimistic-client
+  - [~] 16.8 optimistic-client
     - _Requirements: R16_
-  - [~] 15.9 summary
+  - [~] 16.9 summary
     - _Requirements: R16_
-  - [~] 15.10 Test: removing all modules leaves a working system
+  - [~] 16.10 Test: removing all modules leaves a working system
     - _Requirements: R18, AC-10_
 
-- [ ] 16. Inspector
-  - [~] 16.1 Log loading and entry listing
+- [ ] 17. Inspector
+  - [~] 17.1 Log loading and entry listing
     - _Requirements: R17_
-  - [~] 16.2 State-at-sequence and blame views
+  - [~] 17.2 State-at-sequence and blame views
     - _Requirements: R17_
 
-- [ ] 17. Acceptance suite
-  - [~] 17.1 AC-1 to AC-4
+- [ ] 18. Acceptance suite
+  - [~] 18.1 AC-1 to AC-4
     - _Requirements: all_
-  - [~] 17.2 AC-5 to AC-9
+  - [~] 18.2 AC-5 to AC-9
     - _Requirements: all_
-  - [~] 17.3 AC-10 to AC-14
+  - [~] 18.3 AC-10 to AC-14
     - _Requirements: all_
-  - [~] 17.4 AC-15 to AC-17
+  - [~] 18.4 AC-15 to AC-17
+    - _Requirements: all_
+  - [~] 18.5 Release readiness check
+    - No package left as a `PACKAGE_NAME`-only skeleton, no TODO or stub code, no module-level mutable state; docs match the code; `pnpm build`, lint and the full test suite pass from a clean checkout
     - _Requirements: all_

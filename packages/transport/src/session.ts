@@ -1,6 +1,16 @@
 import { ErrorCodes } from "@syncengine/contracts";
-import type { ConnectionId, LogEntry, LogStore, RoomId, Seq, StateAtPort } from "@syncengine/contracts";
-import type { JoinMessage, ReplayRequestMessage } from "./messages.js";
+import type {
+  ConnectionId,
+  EphemeralChannelPort,
+  EphemeralHub,
+  ErrorCode,
+  LogEntry,
+  LogStore,
+  RoomId,
+  Seq,
+  StateAtPort,
+} from "@syncengine/contracts";
+import type { EphemeralSendMessage, JoinMessage, ReplayRequestMessage } from "./messages.js";
 import type { MessageTransport } from "./typed-transport.js";
 
 export const DEFAULT_CATCH_UP_PAGE_SIZE = 100;
@@ -14,6 +24,8 @@ export interface SessionOptions {
   readonly hasRoom?: (room: RoomId) => boolean | Promise<boolean>;
   /** State-at-sequence port (replay package). Without it, replay requests are rejected. */
   readonly stateAt?: StateAtPort;
+  /** Ephemeral relay. Without it, ephemeral sends are rejected. A connection is its own sender identity. */
+  readonly ephemeral?: EphemeralHub;
 }
 
 /** Reconnect handshake and live fan-out, with per-connection state only. */
@@ -22,6 +34,8 @@ export interface Session {
   join(conn: ConnectionId, msg: JoinMessage): Promise<void>;
   /** Answers a `replay` request with the room state at the requested sequence. */
   replay(conn: ConnectionId, msg: ReplayRequestMessage): Promise<void>;
+  /** Relays a transient payload to the other members of the room the connection joined. Never logged. */
+  ephemeral(conn: ConnectionId, msg: EphemeralSendMessage): void;
   /** Offers a newly appended entry to every connection joined to its room. */
   publish(room: RoomId, entry: LogEntry): void;
   /** Drops the connection's state. */
@@ -42,13 +56,43 @@ export function createSession(options: SessionOptions): Session {
   const { store, transport } = options;
   const pageSize = Math.max(1, options.pageSize ?? DEFAULT_CATCH_UP_PAGE_SIZE);
   const conns = new Map<ConnectionId, ConnState>();
+  /** Ephemeral membership per connection: the room channel and the listener removal. */
+  const members = new Map<ConnectionId, { readonly room: RoomId; readonly channel: EphemeralChannelPort }>();
 
-  const reject = (conn: ConnectionId, room: RoomId, message: string, actionId = "join"): void => {
+  const leaveEphemeral = (conn: ConnectionId): void => {
+    const member = members.get(conn);
+    if (member === undefined) return;
+    members.delete(conn);
+    member.channel.disconnect(conn);
+  };
+
+  /** Removes all per-connection state, including ephemeral membership. */
+  const drop = (conn: ConnectionId): void => {
+    conns.delete(conn);
+    leaveEphemeral(conn);
+  };
+
+  const joinEphemeral = (conn: ConnectionId, room: RoomId): void => {
+    if (options.ephemeral === undefined) return;
+    const channel = options.ephemeral.channel(room);
+    members.set(conn, { room, channel });
+    channel.subscribe(conn, (from, payload) => {
+      transport.send(conn, { type: "ephemeral", roomId: room, from, payload: JSON.parse(String(payload)) });
+    });
+  };
+
+  const reject = (
+    conn: ConnectionId,
+    room: RoomId,
+    message: string,
+    actionId = "join",
+    code: ErrorCode = ErrorCodes.INVALID,
+  ): void => {
     transport.send(conn, {
       type: "reject",
       roomId: room,
       actionId,
-      rejection: { ok: false, code: ErrorCodes.INVALID, message },
+      rejection: { ok: false, code, message },
     });
   };
 
@@ -106,7 +150,7 @@ export function createSession(options: SessionOptions): Session {
   return {
     async join(conn, msg) {
       const room = msg.roomId;
-      conns.delete(conn);
+      drop(conn);
       try {
         if (options.hasRoom && !(await options.hasRoom(room))) {
           reject(conn, room, `unknown room ${room}`);
@@ -115,9 +159,10 @@ export function createSession(options: SessionOptions): Session {
         // Register before reading the head so live entries during catch-up are buffered.
         const st: ConnState = { room, sent: msg.lastSeq, pending: new Map(), draining: true };
         conns.set(conn, st);
+        joinEphemeral(conn, room);
         const head = await store.head(room);
         if (msg.lastSeq > head.seq) {
-          if (isCurrent(conn, st)) conns.delete(conn);
+          if (isCurrent(conn, st)) drop(conn);
           reject(conn, room, `lastSeq ${msg.lastSeq} is beyond head ${head.seq}`);
           return;
         }
@@ -125,7 +170,7 @@ export function createSession(options: SessionOptions): Session {
         st.draining = false;
         await drain(conn, st);
       } catch (err) {
-        conns.delete(conn);
+        drop(conn);
         reject(conn, room, err instanceof Error ? err.message : "catch-up failed");
       }
     },
@@ -154,15 +199,23 @@ export function createSession(options: SessionOptions): Session {
         st.pending.set(entry.seq, entry);
         if (!st.draining) {
           void drain(conn, st).catch(() => {
-            conns.delete(conn);
+            drop(conn);
             reject(conn, room, "live delivery failed");
           });
         }
       }
     },
 
+    ephemeral(conn, msg) {
+      const fail = (message: string, code?: ErrorCode): void => reject(conn, msg.roomId, message, "ephemeral", code);
+      const member = members.get(conn);
+      if (member === undefined || member.room !== msg.roomId) return fail("join the room before sending ephemeral messages");
+      const result = member.channel.send(conn, JSON.stringify(msg.payload));
+      if (!result.ok) fail("ephemeral rate limit exceeded", ErrorCodes.RATE_LIMITED);
+    },
+
     close(conn) {
-      conns.delete(conn);
+      drop(conn);
     },
   };
 }

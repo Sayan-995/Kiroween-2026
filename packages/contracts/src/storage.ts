@@ -1,4 +1,4 @@
-import type { LogEntry } from "./log.js";
+import type { Checkpoint, LogEntry } from "./log.js";
 import type { LogicalTime, RoomId, Seq } from "./ids.js";
 
 /**
@@ -60,6 +60,16 @@ export interface SnapshotStore {
    * exists (callers then replay from genesis).
    */
   nearest(room: RoomId, seq: Seq): Promise<Snapshot | undefined>;
+}
+
+/** Store of the checkpoints a server wrote, which verification checks against the log. */
+export interface CheckpointStore {
+  /** Stores a checkpoint for the room, replacing any with the same `seq`. */
+  put(room: RoomId, checkpoint: Checkpoint): Promise<void>;
+  /** Returns the checkpoint with the greatest `seq`, or `undefined` when none exists. */
+  latest(room: RoomId): Promise<Checkpoint | undefined>;
+  /** Streams the room's checkpoints in ascending `seq` order. */
+  list(room: RoomId): AsyncIterable<Checkpoint>;
 }
 
 /** Proof from an anchor service that a digest existed at a point in time. */

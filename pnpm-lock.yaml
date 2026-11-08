@@ -209,6 +209,9 @@ importers:
       '@syncengine/canonical':
         specifier: workspace:*
         version: link:../../packages/canonical
+      '@syncengine/gateway':
+        specifier: workspace:*
+        version: link:../../packages/gateway
       '@syncengine/log':
         specifier: workspace:*
         version: link:../../packages/log
@@ -224,6 +227,9 @@ importers:
       '@syncengine/verify':
         specifier: workspace:*
         version: link:../../packages/verify
+      '@syncengine/verify-cli':
+        specifier: workspace:*
+        version: link:../../tools/verify-cli
 
   modules/anchor:
     dependencies:
@@ -320,6 +326,40 @@ importers:
         specifier: workspace:*
         version: link:../contracts
 
+  packages/gateway:
+    dependencies:
+      '@syncengine/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@syncengine/transport':
+        specifier: workspace:*
+        version: link:../transport
+    devDependencies:
+      '@syncengine/canonical':
+        specifier: workspace:*
+        version: link:../canonical
+      '@syncengine/client':
+        specifier: workspace:*
+        version: link:../client
+      '@syncengine/rooms':
+        specifier: workspace:*
+        version: link:../rooms
+      '@syncengine/store':
+        specifier: workspace:*
+        version: link:../store
+      '@syncengine/test-kit':
+        specifier: workspace:*
+        version: link:../test-kit
+      '@syncengine/verify':
+        specifier: workspace:*
+        version: link:../verify
+      '@types/ws':
+        specifier: 8.18.2
+        version: 8.18.2
+      ws:
+        specifier: 8.22.1
+        version: 8.22.1
+
   packages/log:
     dependencies:
       '@syncengine/canonical':
@@ -340,21 +380,46 @@ importers:
 
   packages/rooms:
     dependencies:
+      '@syncengine/blame':
+        specifier: workspace:*
+        version: link:../blame
       '@syncengine/canonical':
         specifier: workspace:*
         version: link:../canonical
+      '@syncengine/conflict':
+        specifier: workspace:*
+        version: link:../conflict
       '@syncengine/contracts':
         specifier: workspace:*
         version: link:../contracts
       '@syncengine/engine':
         specifier: workspace:*
         version: link:../engine
+      '@syncengine/ephemeral':
+        specifier: workspace:*
+        version: link:../ephemeral
       '@syncengine/log':
         specifier: workspace:*
         version: link:../log
+      '@syncengine/replay':
+        specifier: workspace:*
+        version: link:../replay
       '@syncengine/store':
         specifier: workspace:*
         version: link:../store
+      '@syncengine/verify':
+        specifier: workspace:*
+        version: link:../verify
+    devDependencies:
+      '@syncengine/client':
+        specifier: workspace:*
+        version: link:../client
+      '@syncengine/test-kit':
+        specifier: workspace:*
+        version: link:../test-kit
+      '@syncengine/transport':
+        specifier: workspace:*
+        version: link:../transport
 
   packages/store:
     dependencies:

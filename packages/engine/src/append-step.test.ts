@@ -130,6 +130,25 @@ describe("append step", () => {
     expect(commit.state).toEqual({ count: 1 });
   });
 
+  it("reports before and after state for accepted entries only", async () => {
+    const store = memoryLog();
+    const writer = new LogWriter({ store, room: "r", header, hashAlgorithm: sha });
+    const seen: string[] = [];
+    const commit = new RoomCommit<State, Act>({
+      room: "r",
+      app,
+      store,
+      append: new AppendStep({ writer, clock: { now: () => 1 } }),
+      initial: { count: 0 },
+      rngFor: () => ({ nextInt: () => 0 }),
+      onCommitted: (e, before, after) => void seen.push(`${e.seq}:${before.count}>${after.count}`),
+    });
+    const ctx = { room: "r", actor: "u", role: "member", time: 1 };
+    await commit.run(signed("a1", 2), ctx);
+    await commit.run(signed("a2", -1), ctx);
+    await commit.run(signed("a3", 3), ctx);
+    expect(seen).toEqual(["1:0>2", "2:2>5"]);
+  });
   it("never logs a rate-limited action (AC-6)", async () => {
     const store = memoryLog();
     const writer = new LogWriter({ store, room: "r", header, hashAlgorithm: sha });

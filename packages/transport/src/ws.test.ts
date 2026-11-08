@@ -151,6 +151,8 @@ describe("WebSocket heartbeat", () => {
     const ws = new WebSocket(url);
     await waitFor(() => events.length === 1);
     expect(clock.active()).toBe(0);
+    // The server sees the connection before the client finishes its handshake; closing earlier errors.
+    await waitFor(() => ws.readyState === WebSocket.OPEN);
     ws.close();
   });
 });

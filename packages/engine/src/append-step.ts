@@ -12,6 +12,7 @@ import type {
   SignedAction,
 } from "@syncengine/contracts";
 import type { LogWriter } from "@syncengine/log";
+import { checkConflict, type ConflictStageOptions } from "./conflict-stage.js";
 import { validateAndApply } from "./validate-apply.js";
 
 /** Accepted outcome that also carries the state produced by the appended entry. */
@@ -57,6 +58,16 @@ export interface RoomCommitOptions<S, A> {
   readonly initial: S;
   /** Builds the rule-visible random source for the entry at `seq`. */
   readonly rngFor: (seq: number) => SeededRng;
+  /**
+   * Called synchronously once an entry is appended and the state has advanced, with the
+   * state before and after it, so read models stay in step with the room.
+   */
+  readonly onCommitted?: (entry: LogEntry, before: S, after: S) => void;
+  /**
+   * Conflict stage, run before the rules. When absent every action goes straight to
+   * validation.
+   */
+  readonly conflict?: ConflictStageOptions;
 }
 
 /**
@@ -88,11 +99,19 @@ export class RoomCommit<S, A> {
       time: mctx.time,
       rng: rngFor(seq),
     };
-    const result = validateAndApply(app, this.current, signed.action as unknown as A, ctx);
+    let ruleCtx = ctx;
+    if (this.options.conflict !== undefined) {
+      const verdict = checkConflict(this.options.conflict, app, signed, seq - 1);
+      if (!verdict.ok) return verdict;
+      if (verdict.conflict !== undefined) ruleCtx = { ...ctx, conflict: verdict.conflict };
+    }
+    const result = validateAndApply(app, this.current, signed.action as unknown as A, ruleCtx);
     if (!result.ok) return result;
 
     const appended = await append.append(signed, result.state);
+    const before = this.current;
     this.current = appended.state;
+    this.options.onCommitted?.(appended.entry, before, this.current);
     return appended;
   };
 }

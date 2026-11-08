@@ -1268,6 +1268,16 @@
         "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
         "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
         "timestamp": 1794133765642
+      },
+      {
+        "executionId": "d920e7b5-26a6-4f9a-9864-5fa0e8964bca",
+        "chatSessionId": "sess_f3896c58-de19-42f3-9af7-78e12e56a574",
+        "timestamp": 1794152776841
+      },
+      {
+        "executionId": "d920e7b5-26a6-4f9a-9864-5fa0e8964bca",
+        "chatSessionId": "sess_f3896c58-de19-42f3-9af7-78e12e56a574",
+        "timestamp": 1794152930519
       }
     ],
     "14.2 Log format specification": [
@@ -1275,6 +1285,16 @@
         "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
         "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
         "timestamp": 1794133766421
+      },
+      {
+        "executionId": "d920e7b5-26a6-4f9a-9864-5fa0e8964bca",
+        "chatSessionId": "sess_f3896c58-de19-42f3-9af7-78e12e56a574",
+        "timestamp": 1794152933762
+      },
+      {
+        "executionId": "d920e7b5-26a6-4f9a-9864-5fa0e8964bca",
+        "chatSessionId": "sess_f3896c58-de19-42f3-9af7-78e12e56a574",
+        "timestamp": 1794153035654
       }
     ],
     "14.3 Author guide": [
@@ -1282,6 +1302,16 @@
         "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
         "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
         "timestamp": 1794133766995
+      },
+      {
+        "executionId": "d920e7b5-26a6-4f9a-9864-5fa0e8964bca",
+        "chatSessionId": "sess_f3896c58-de19-42f3-9af7-78e12e56a574",
+        "timestamp": 1794153039608
+      },
+      {
+        "executionId": "d920e7b5-26a6-4f9a-9864-5fa0e8964bca",
+        "chatSessionId": "sess_f3896c58-de19-42f3-9af7-78e12e56a574",
+        "timestamp": 1794153147262
       }
     ],
     "14.4 Conflict guide": [
@@ -1289,6 +1319,16 @@
         "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
         "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
         "timestamp": 1794133767377
+      },
+      {
+        "executionId": "d920e7b5-26a6-4f9a-9864-5fa0e8964bca",
+        "chatSessionId": "sess_f3896c58-de19-42f3-9af7-78e12e56a574",
+        "timestamp": 1794153151129
+      },
+      {
+        "executionId": "d920e7b5-26a6-4f9a-9864-5fa0e8964bca",
+        "chatSessionId": "sess_f3896c58-de19-42f3-9af7-78e12e56a574",
+        "timestamp": 1794153286921
       }
     ],
     "14.5 Module guide": [
@@ -1296,6 +1336,16 @@
         "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
         "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
         "timestamp": 1794133767724
+      },
+      {
+        "executionId": "d920e7b5-26a6-4f9a-9864-5fa0e8964bca",
+        "chatSessionId": "sess_f3896c58-de19-42f3-9af7-78e12e56a574",
+        "timestamp": 1794153291720
+      },
+      {
+        "executionId": "d920e7b5-26a6-4f9a-9864-5fa0e8964bca",
+        "chatSessionId": "sess_f3896c58-de19-42f3-9af7-78e12e56a574",
+        "timestamp": 1794153515195
       }
     ],
     "14.6 Verification guide": [
@@ -1303,6 +1353,16 @@
         "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
         "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
         "timestamp": 1794133768012
+      },
+      {
+        "executionId": "d920e7b5-26a6-4f9a-9864-5fa0e8964bca",
+        "chatSessionId": "sess_f3896c58-de19-42f3-9af7-78e12e56a574",
+        "timestamp": 1794153518758
+      },
+      {
+        "executionId": "d920e7b5-26a6-4f9a-9864-5fa0e8964bca",
+        "chatSessionId": "sess_f3896c58-de19-42f3-9af7-78e12e56a574",
+        "timestamp": 1794153636830
       }
     ],
     "15.1 signing: key handling and entry signing": [
@@ -1492,6 +1552,200 @@
         "executionId": "011b26d3-ed26-4ec1-91d2-4578ce4c51a8",
         "chatSessionId": "sess_831ba9d6-82e0-4731-9c7a-08a4bfb9a0e9",
         "timestamp": 1794152378791
+      }
+    ],
+    "14. Documentation": [
+      {
+        "executionId": "d920e7b5-26a6-4f9a-9864-5fa0e8964bca",
+        "chatSessionId": "sess_f3896c58-de19-42f3-9af7-78e12e56a574",
+        "timestamp": 1794153637090
+      }
+    ],
+    "15.0 One shared deterministic RNG": [
+      {
+        "executionId": "67f1bfb3-c9d0-4434-9e3b-29f5a5b0cb62",
+        "chatSessionId": "sess_f3896c58-de19-42f3-9af7-78e12e56a574",
+        "timestamp": 1794154570437
+      },
+      {
+        "executionId": "67f1bfb3-c9d0-4434-9e3b-29f5a5b0cb62",
+        "chatSessionId": "sess_f3896c58-de19-42f3-9af7-78e12e56a574",
+        "timestamp": 1794155012444
+      }
+    ],
+    "15.1 Blame index maintained per room": [
+      {
+        "executionId": "e7913048-7524-4c3b-865c-7b6428ed55f6",
+        "chatSessionId": "sess_e4ce3152-129c-417e-94f4-4df9ef34ead7",
+        "timestamp": 1794155206176
+      },
+      {
+        "executionId": "e7913048-7524-4c3b-865c-7b6428ed55f6",
+        "chatSessionId": "sess_e4ce3152-129c-417e-94f4-4df9ef34ead7",
+        "timestamp": 1794155483272
+      }
+    ],
+    "15.2 Conflict stage in the accept path (engine)": [
+      {
+        "executionId": "e7913048-7524-4c3b-865c-7b6428ed55f6",
+        "chatSessionId": "sess_e4ce3152-129c-417e-94f4-4df9ef34ead7",
+        "timestamp": 1794155490079
+      },
+      {
+        "executionId": "e7913048-7524-4c3b-865c-7b6428ed55f6",
+        "chatSessionId": "sess_e4ce3152-129c-417e-94f4-4df9ef34ead7",
+        "timestamp": 1794155653987
+      }
+    ],
+    "15.3 Conflict wired in the composition root, with end-to-end tests": [
+      {
+        "executionId": "e7913048-7524-4c3b-865c-7b6428ed55f6",
+        "chatSessionId": "sess_e4ce3152-129c-417e-94f4-4df9ef34ead7",
+        "timestamp": 1794155657450
+      },
+      {
+        "executionId": "e7913048-7524-4c3b-865c-7b6428ed55f6",
+        "chatSessionId": "sess_e4ce3152-129c-417e-94f4-4df9ef34ead7",
+        "timestamp": 1794155777904
+      }
+    ],
+    "15.4 Rooms open from snapshots; snapshot policy applied": [
+      {
+        "executionId": "e7913048-7524-4c3b-865c-7b6428ed55f6",
+        "chatSessionId": "sess_e4ce3152-129c-417e-94f4-4df9ef34ead7",
+        "timestamp": 1794155781772
+      },
+      {
+        "executionId": "e7913048-7524-4c3b-865c-7b6428ed55f6",
+        "chatSessionId": "sess_e4ce3152-129c-417e-94f4-4df9ef34ead7",
+        "timestamp": 1794155997696
+      }
+    ],
+    "15.5 Checkpoint policy applied": [
+      {
+        "executionId": "e7913048-7524-4c3b-865c-7b6428ed55f6",
+        "chatSessionId": "sess_e4ce3152-129c-417e-94f4-4df9ef34ead7",
+        "timestamp": 1794156004720
+      },
+      {
+        "executionId": "e7913048-7524-4c3b-865c-7b6428ed55f6",
+        "chatSessionId": "sess_e4ce3152-129c-417e-94f4-4df9ef34ead7",
+        "timestamp": 1794156185925
+      }
+    ],
+    "15.6 State-at-sequence served by the server": [
+      {
+        "executionId": "e7913048-7524-4c3b-865c-7b6428ed55f6",
+        "chatSessionId": "sess_e4ce3152-129c-417e-94f4-4df9ef34ead7",
+        "timestamp": 1794156189711
+      },
+      {
+        "executionId": "e7913048-7524-4c3b-865c-7b6428ed55f6",
+        "chatSessionId": "sess_e4ce3152-129c-417e-94f4-4df9ef34ead7",
+        "timestamp": 1794157267482
+      }
+    ],
+    "15.7 Builder extension points for modules": [
+      {
+        "executionId": "e7913048-7524-4c3b-865c-7b6428ed55f6",
+        "chatSessionId": "sess_e4ce3152-129c-417e-94f4-4df9ef34ead7",
+        "timestamp": 1794157272703
+      },
+      {
+        "executionId": "e7913048-7524-4c3b-865c-7b6428ed55f6",
+        "chatSessionId": "sess_e4ce3152-129c-417e-94f4-4df9ef34ead7",
+        "timestamp": 1794157498691
+      }
+    ],
+    "15.8 Export and verify from a running server": [
+      {
+        "executionId": "e7913048-7524-4c3b-865c-7b6428ed55f6",
+        "chatSessionId": "sess_e4ce3152-129c-417e-94f4-4df9ef34ead7",
+        "timestamp": 1794157506836
+      },
+      {
+        "executionId": "e7913048-7524-4c3b-865c-7b6428ed55f6",
+        "chatSessionId": "sess_e4ce3152-129c-417e-94f4-4df9ef34ead7",
+        "timestamp": 1794157876595
+      }
+    ],
+    "15.9 Ephemeral channel: protocol and server routing": [
+      {
+        "executionId": "e7913048-7524-4c3b-865c-7b6428ed55f6",
+        "chatSessionId": "sess_e4ce3152-129c-417e-94f4-4df9ef34ead7",
+        "timestamp": 1794157885448
+      },
+      {
+        "executionId": "e7913048-7524-4c3b-865c-7b6428ed55f6",
+        "chatSessionId": "sess_e4ce3152-129c-417e-94f4-4df9ef34ead7",
+        "timestamp": 1794158455881
+      }
+    ],
+    "15.10 Ephemeral channel: client API": [
+      {
+        "executionId": "e7913048-7524-4c3b-865c-7b6428ed55f6",
+        "chatSessionId": "sess_e4ce3152-129c-417e-94f4-4df9ef34ead7",
+        "timestamp": 1794158461017
+      },
+      {
+        "executionId": "e7913048-7524-4c3b-865c-7b6428ed55f6",
+        "chatSessionId": "sess_e4ce3152-129c-417e-94f4-4df9ef34ead7",
+        "timestamp": 1794158579822
+      }
+    ],
+    "15.11 Gateway: reusable connection routing": [
+      {
+        "executionId": "e7913048-7524-4c3b-865c-7b6428ed55f6",
+        "chatSessionId": "sess_e4ce3152-129c-417e-94f4-4df9ef34ead7",
+        "timestamp": 1794158584212
+      },
+      {
+        "executionId": "e7913048-7524-4c3b-865c-7b6428ed55f6",
+        "chatSessionId": "sess_e4ce3152-129c-417e-94f4-4df9ef34ead7",
+        "timestamp": 1794158776219
+      }
+    ],
+    "15.12 Gateway: authentication and identity": [
+      {
+        "executionId": "e7913048-7524-4c3b-865c-7b6428ed55f6",
+        "chatSessionId": "sess_e4ce3152-129c-417e-94f4-4df9ef34ead7",
+        "timestamp": 1794158780397
+      },
+      {
+        "executionId": "e7913048-7524-4c3b-865c-7b6428ed55f6",
+        "chatSessionId": "sess_e4ce3152-129c-417e-94f4-4df9ef34ead7",
+        "timestamp": 1794159168600
+      }
+    ],
+    "15.13 Real WebSocket end-to-end test": [
+      {
+        "executionId": "e7913048-7524-4c3b-865c-7b6428ed55f6",
+        "chatSessionId": "sess_e4ce3152-129c-417e-94f4-4df9ef34ead7",
+        "timestamp": 1794159173414
+      },
+      {
+        "executionId": "e7913048-7524-4c3b-865c-7b6428ed55f6",
+        "chatSessionId": "sess_e4ce3152-129c-417e-94f4-4df9ef34ead7",
+        "timestamp": 1794160105090
+      }
+    ],
+    "15.14 Migrate the example to the gateway and fix the docs": [
+      {
+        "executionId": "e7913048-7524-4c3b-865c-7b6428ed55f6",
+        "chatSessionId": "sess_e4ce3152-129c-417e-94f4-4df9ef34ead7",
+        "timestamp": 1794160109630
+      },
+      {
+        "executionId": "e7913048-7524-4c3b-865c-7b6428ed55f6",
+        "chatSessionId": "sess_e4ce3152-129c-417e-94f4-4df9ef34ead7",
+        "timestamp": 1794160950777
+      }
+    ],
+    "15. Integration wiring (make the finished packages work together)": [
+      {
+        "executionId": "e7913048-7524-4c3b-865c-7b6428ed55f6",
+        "chatSessionId": "sess_e4ce3152-129c-417e-94f4-4df9ef34ead7",
+        "timestamp": 1794160950997
       }
     ]
   }

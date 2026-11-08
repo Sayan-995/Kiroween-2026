@@ -1,4 +1,13 @@
-import type { ActorId, Clock, LogicalTime, RoomId, TransportMessage } from "@syncengine/contracts";
+import type {
+  ActorId,
+  Clock,
+  EphemeralChannelPort,
+  EphemeralHub,
+  EphemeralListener as ListenerPort,
+  EphemeralSendResult,
+  LogicalTime,
+  RoomId,
+} from "@syncengine/contracts";
 
 export const PACKAGE_NAME = "@syncengine/ephemeral";
 
@@ -14,28 +23,22 @@ export interface EphemeralChannelOptions {
   readonly room: RoomId;
   readonly clock: Clock;
   readonly rateLimit: RateLimit;
+  /** Called when the last subscriber leaves, so the owner can release the channel. */
+  readonly onEmpty?: () => void;
 }
 
 /** Receives ephemeral messages for one subscriber. */
-export type EphemeralListener = (from: ActorId, message: TransportMessage) => void;
+export type EphemeralListener = ListenerPort;
 
-export type SendResult = { readonly ok: true; readonly delivered: number } | { readonly ok: false; readonly reason: "rate-limited" };
+export type SendResult = EphemeralSendResult;
 
-export interface EphemeralChannel {
+/**
+ * Room-scoped relay. `send` relays to every other subscriber and never touches the log
+ * or rules. `disconnect` drops all listeners and the rate-limit bucket of an actor, so
+ * a reconnect starts with a fresh bucket.
+ */
+export interface EphemeralChannel extends EphemeralChannelPort {
   readonly room: RoomId;
-  /** Registers a listener for `actor`. Returns a function that removes it. */
-  subscribe(actor: ActorId, listener: EphemeralListener): () => void;
-  /**
-   * Relays `message` from `sender` to every other subscriber of this room.
-   * The message is never appended to the log and never reaches rules; it exists
-   * only in memory for the duration of the call.
-   */
-  send(sender: ActorId, message: TransportMessage): SendResult;
-  /**
-   * Drops everything held for `actor`: all its listeners and its rate-limit bucket.
-   * Afterwards no state remains for the actor; a reconnect starts with a fresh bucket.
-   */
-  disconnect(actor: ActorId): void;
 }
 
 interface Bucket {
@@ -55,7 +58,7 @@ function assertPositiveInt(name: string, value: number): void {
  * or log, which keeps this message path separate from action append.
  */
 export function createEphemeralChannel(options: EphemeralChannelOptions): EphemeralChannel {
-  const { room, clock, rateLimit } = options;
+  const { room, clock, rateLimit, onEmpty } = options;
   assertPositiveInt("capacity", rateLimit.capacity);
   assertPositiveInt("refillEvery", rateLimit.refillEvery);
 
@@ -95,11 +98,13 @@ export function createEphemeralChannel(options: EphemeralChannelOptions): Epheme
         if (current === undefined) return;
         current.delete(listener);
         if (current.size === 0) subscribers.delete(actor);
+        if (subscribers.size === 0) onEmpty?.();
       };
     },
     disconnect(actor) {
-      subscribers.delete(actor);
+      const had = subscribers.delete(actor);
       buckets.delete(actor);
+      if (had && subscribers.size === 0) onEmpty?.();
     },
     send(sender, message) {
       if (!take(sender)) return { ok: false, reason: "rate-limited" };
@@ -112,6 +117,36 @@ export function createEphemeralChannel(options: EphemeralChannelOptions): Epheme
         }
       }
       return { ok: true, delivered };
+    },
+  };
+}
+
+export interface EphemeralHubOptions {
+  readonly clock: Clock;
+  readonly rateLimit: RateLimit;
+}
+
+/**
+ * Creates one isolated channel per room on demand and releases it when its last
+ * subscriber leaves. The channel map belongs to the returned hub instance.
+ */
+export function createEphemeralHub(options: EphemeralHubOptions): EphemeralHub {
+  const channels = new Map<RoomId, EphemeralChannel>();
+  return {
+    channel(room) {
+      let channel = channels.get(room);
+      if (channel === undefined) {
+        const created: EphemeralChannel = createEphemeralChannel({
+          ...options,
+          room,
+          onEmpty: () => {
+            if (channels.get(room) === created) channels.delete(room);
+          },
+        });
+        channel = created;
+        channels.set(room, created);
+      }
+      return channel;
     },
   };
 }

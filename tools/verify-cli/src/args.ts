@@ -8,6 +8,8 @@ export interface CliOptions {
   readonly logPath: string;
   readonly appPath: string;
   readonly format: OutputFormat;
+  /** Room id the log was written in; seeds the default random source. */
+  readonly room: string;
 }
 
 /** Parsed command line: either a request for help or the options to run with. */
@@ -25,11 +27,15 @@ export class CliError extends Error {
   }
 }
 
+/** Room id used when `--room` is not given. */
+export const DEFAULT_ROOM = "default";
+
 export const USAGE = [
-  "Usage: verify-cli --app <module> [--format text|json] <log-file>",
+  "Usage: verify-cli --app <module> [--room <id>] [--format text|json] <log-file>",
   "",
   "  <log-file>        exported log: NDJSON (.ndjson/.jsonl, default) or JSON (.json)",
   "  -a, --app <path>  module exporting the AppDefinition (default export or `app`)",
+  "  -r, --room <id>   room id the log was written in (default: default); seeds ctx.rng",
   "  -f, --format <f>  output format: text (default) or json",
   "  -h, --help        show this help",
 ].join("\n");
@@ -47,6 +53,7 @@ export function parseCliArgs(argv: readonly string[]): ParsedArgs {
       allowPositionals: true,
       options: {
         app: { type: "string", short: "a" },
+        room: { type: "string", short: "r" },
         format: { type: "string", short: "f", default: "text" },
         help: { type: "boolean", short: "h" },
       },
@@ -63,5 +70,5 @@ export function parseCliArgs(argv: readonly string[]): ParsedArgs {
   const [logPath, ...extra] = positionals;
   if (logPath === undefined) throw new CliError("USAGE", "missing log file path");
   if (extra.length > 0) throw new CliError("USAGE", `unexpected argument "${extra[0] ?? ""}"`);
-  return { kind: "run", options: { logPath, appPath: values.app, format } };
+  return { kind: "run", options: { logPath, appPath: values.app, format, room: values.room ?? DEFAULT_ROOM } };
 }

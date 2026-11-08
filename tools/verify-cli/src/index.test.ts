@@ -14,8 +14,12 @@ describe("parseCliArgs", () => {
   it("parses path, app and format", () => {
     expect(parseCliArgs(["--app", "app.js", "-f", "json", "log.ndjson"])).toEqual({
       kind: "run",
-      options: { logPath: "log.ndjson", appPath: "app.js", format: "json" },
+      options: { logPath: "log.ndjson", appPath: "app.js", format: "json", room: "default" },
     });
+  });
+  it("reads --room", () => {
+    const parsed = parseCliArgs(["--room", "r1", "-a", "app.js", "log.ndjson"]);
+    expect(parsed.kind === "run" && parsed.options.room).toBe("r1");
   });
 
   it("defaults the format to text", () => {

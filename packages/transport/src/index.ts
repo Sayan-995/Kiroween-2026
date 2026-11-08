@@ -9,6 +9,8 @@ export type {
   CatchUpMessage,
   ClientMessage,
   EntryMessage,
+  EphemeralMessage,
+  EphemeralSendMessage,
   JoinMessage,
   MessageType,
   PingMessage,

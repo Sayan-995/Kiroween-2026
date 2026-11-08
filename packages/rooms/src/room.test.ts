@@ -106,6 +106,31 @@ describe("rooms", () => {
     expect(room.members().size).toBe(1);
   });
 
+  it("keeps a blame index current, rebuilds it on open and isolates rooms", async () => {
+    const { factory } = build();
+    const room = await factory.open("r");
+    expect(() => factory.create("x").lastChange("/total")).toThrow();
+    expect(room.lastChange("/total")).toBeUndefined();
+    room.setRole("u", "member");
+    room.setRole("v", "member");
+    await room.submit(act("a", 1, "u"));
+    await room.submit(act("b", 0, "v"));
+    await room.submit(act("c", 2, "v"));
+    await room.submit(act("d", -1, "u"));
+    expect(room.lastChange("/total")).toEqual({ seq: 3, actionId: "c", actor: "v" });
+    expect(room.lastChange("/total", 2)).toEqual({ seq: 1, actionId: "a", actor: "u" });
+    expect(room.history("/total").map((c) => c.seq)).toEqual([1, 3]);
+    expect(room.changedSince(["/total", "/nope"], 1)).toEqual([
+      { path: "/total", change: { seq: 3, actionId: "c", actor: "v" } },
+    ]);
+    expect(room.changedSince(["/total"], 3)).toEqual([]);
+    await room.close();
+    const reopened = await factory.open("r");
+    expect(reopened.history("/total")).toEqual(room.history("/total"));
+    expect(reopened.lastChange("/total")).toEqual(room.lastChange("/total"));
+    expect((await factory.open("other")).history("/total")).toEqual([]);
+  });
+
   it("serializes concurrent submits and recovers state from the log on open", async () => {
     const { factory } = build();
     const room = await factory.open("r");

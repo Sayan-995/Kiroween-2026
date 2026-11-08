@@ -10,6 +10,8 @@ export interface JoinMessage {
   readonly type: "join";
   readonly roomId: string;
   readonly lastSeq: Seq;
+  /** Optional opaque credential for the gateway's authenticator. */
+  readonly credentials?: string;
 }
 
 /** Client submits an action built on `signedAction.action.baseSeq`. */
@@ -66,6 +68,19 @@ export interface ReplayResultMessage {
   readonly seq: Seq;
   readonly state: unknown;
 }
+/** Client sends a transient payload to the other members of a room. Never logged. */
+export interface EphemeralSendMessage {
+  readonly type: "ephemeral-send";
+  readonly roomId: string;
+  readonly payload: unknown;
+}
+/** Server delivers another member's transient payload. `from` is the sender's connection id. */
+export interface EphemeralMessage {
+  readonly type: "ephemeral";
+  readonly roomId: string;
+  readonly from: string;
+  readonly payload: unknown;
+}
 /** Liveness probe. */
 export interface PingMessage {
   readonly type: "ping";
@@ -82,10 +97,12 @@ export type ClientMessage =
   | JoinMessage
   | ActionMessage
   | ReplayRequestMessage
+  | EphemeralSendMessage
   | PingMessage
   | PongMessage;
 export type ServerMessage =
   | ReplayResultMessage
+  | EphemeralMessage
   | EntryMessage
   | CatchUpMessage
   | AckMessage
@@ -103,6 +120,8 @@ export const MESSAGE_TYPES = [
   "reject",
   "replay",
   "replay-result",
+  "ephemeral-send",
+  "ephemeral",
   "ping",
   "pong",
 ] as const;

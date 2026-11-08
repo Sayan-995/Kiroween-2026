@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { Clock, LogStore } from "@syncengine/contracts";
-import { PACKAGE_NAME, createEphemeralChannel } from "./index.js";
+import { PACKAGE_NAME, createEphemeralChannel, createEphemeralHub } from "./index.js";
 
 function fakeClock(start = 0): Clock & { advance(n: number): void } {
   let t = start;
@@ -162,5 +162,34 @@ describe("ephemeral", () => {
         },
       ),
     );
+  });
+});
+
+describe("ephemeral hub", () => {
+  const rateLimit = { capacity: 1, refillEvery: 10 };
+
+  it("keeps one isolated channel per room", () => {
+    const hub = createEphemeralHub({ clock: fakeClock(), rateLimit });
+    expect(hub.channel("r1")).toBe(hub.channel("r1"));
+    let heard = 0;
+    hub.channel("r2").subscribe("b", () => (heard += 1));
+    hub.channel("r1").send("a", "x");
+    expect(heard).toBe(0);
+  });
+
+  it("releases a channel once its last subscriber leaves, so a rejoin starts fresh", () => {
+    const hub = createEphemeralHub({ clock: fakeClock(), rateLimit });
+    const first = hub.channel("r");
+    first.subscribe("a", () => undefined);
+    first.subscribe("b", () => undefined);
+    expect(first.send("a", "1").ok).toBe(true);
+    expect(first.send("a", "2").ok).toBe(false);
+    first.disconnect("a");
+    expect(hub.channel("r")).toBe(first);
+    first.disconnect("b");
+    const second = hub.channel("r");
+    expect(second).not.toBe(first);
+    second.subscribe("a", () => undefined);
+    expect(second.send("a", "3").ok).toBe(true);
   });
 });

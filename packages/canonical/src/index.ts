@@ -11,4 +11,5 @@ export {
   toHex,
 } from "./registry.js";
 export type { HashRegistryErrorCode } from "./registry.js";
+export { createSeededRng, rngForEntry } from "./seeded-rng.js";
 
