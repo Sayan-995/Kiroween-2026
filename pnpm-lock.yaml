@@ -355,6 +355,16 @@ importers:
       '@syncengine/contracts':
         specifier: workspace:*
         version: link:../contracts
+    devDependencies:
+      '@syncengine/blame':
+        specifier: workspace:*
+        version: link:../blame
+      '@syncengine/conflict':
+        specifier: workspace:*
+        version: link:../conflict
+      '@syncengine/datatypes':
+        specifier: workspace:*
+        version: link:../datatypes
 
   packages/transport:
     dependencies:

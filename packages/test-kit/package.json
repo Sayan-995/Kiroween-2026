@@ -20,5 +20,10 @@
   },
   "dependencies": {
     "@syncengine/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "@syncengine/blame": "workspace:*",
+    "@syncengine/conflict": "workspace:*",
+    "@syncengine/datatypes": "workspace:*"
   }
 }

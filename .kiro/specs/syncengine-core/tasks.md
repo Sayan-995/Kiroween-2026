@@ -131,30 +131,30 @@ Follows the suggested build order. Each task lists the requirements it satisfies
   - [x] 8.6 Brute-force comparison tests
     - _Requirements: R8, AC-17_
 
-- [ ] 9. Conflict module and datatypes
-  - [~] 9.1 Policy strategy interface and strict policy
+- [x] 9. Conflict module and datatypes
+  - [x] 9.1 Policy strategy interface and strict policy
     - _Requirements: R9_
-  - [~] 9.2 Rebase policy
+  - [x] 9.2 Rebase policy
     - _Requirements: R9_
-  - [~] 9.3 Resolver with structured ConflictError
+  - [x] 9.3 Resolver with structured ConflictError
     - _Requirements: R9_
-  - [~] 9.4 Touched-path declaration on action specs
+  - [x] 9.4 Touched-path declaration on action specs
     - _Requirements: R9_
-  - [~] 9.5 register and counter datatypes
+  - [x] 9.5 register and counter datatypes
     - _Requirements: R10_
-  - [~] 9.6 set and map datatypes
+  - [x] 9.6 set and map datatypes
     - _Requirements: R10_
-  - [~] 9.7 ordered-list position key generation (deterministic)
+  - [x] 9.7 ordered-list position key generation (deterministic)
     - _Requirements: R10_
-  - [~] 9.8 ordered-list insert, move, remove operations
+  - [x] 9.8 ordered-list insert, move, remove operations
     - _Requirements: R10_
-  - [~] 9.9 Concurrency tests for strict and rebase
+  - [x] 9.9 Concurrency tests for strict and rebase
     - _Requirements: AC-12, AC-13_
-  - [~] 9.10 Concurrency tests for counter and list
+  - [x] 9.10 Concurrency tests for counter and list
     - _Requirements: AC-14, AC-15_
 
 - [ ] 10. Ephemeral channel
-  - [~] 10.1 Ephemeral channel with per-sender rate limit; never logged
+  - [ ] 10.1 Ephemeral channel with per-sender rate limit; never logged
     - _Requirements: R13_
   - [~] 10.2 Cleanup on disconnect and tests
     - _Requirements: R13, AC-9_
