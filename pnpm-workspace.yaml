@@ -1,0 +1,9 @@
+packages:
+  - "packages/*"
+  - "modules/*"
+  - "tools/*"
+  - "examples/*"
+allowBuilds:
+  esbuild: set this to true or false
+onlyBuiltDependencies:
+  - esbuild

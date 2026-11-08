@@ -1,0 +1,77 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "./packages/contracts"
+    },
+    {
+      "path": "./packages/canonical"
+    },
+    {
+      "path": "./packages/log"
+    },
+    {
+      "path": "./packages/store"
+    },
+    {
+      "path": "./packages/replay"
+    },
+    {
+      "path": "./packages/blame"
+    },
+    {
+      "path": "./packages/conflict"
+    },
+    {
+      "path": "./packages/verify"
+    },
+    {
+      "path": "./packages/engine"
+    },
+    {
+      "path": "./packages/rooms"
+    },
+    {
+      "path": "./packages/transport"
+    },
+    {
+      "path": "./packages/datatypes"
+    },
+    {
+      "path": "./packages/ephemeral"
+    },
+    {
+      "path": "./packages/client"
+    },
+    {
+      "path": "./packages/test-kit"
+    },
+    {
+      "path": "./modules/signing"
+    },
+    {
+      "path": "./modules/seed-commit"
+    },
+    {
+      "path": "./modules/anchor"
+    },
+    {
+      "path": "./modules/persistence-sqlite"
+    },
+    {
+      "path": "./modules/optimistic-client"
+    },
+    {
+      "path": "./modules/summary"
+    },
+    {
+      "path": "./tools/verify-cli"
+    },
+    {
+      "path": "./tools/inspector"
+    },
+    {
+      "path": "./examples/basic-app"
+    }
+  ]
+}
