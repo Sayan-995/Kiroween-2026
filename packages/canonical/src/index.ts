@@ -12,4 +12,6 @@ export {
 } from "./registry.js";
 export type { HashRegistryErrorCode } from "./registry.js";
 export { createSeededRng, rngForEntry } from "./seeded-rng.js";
+export { CANONICAL_VECTORS_VERSION, canonicalVectors, rejectionVectors } from "./vectors.js";
+export type { CanonicalVector, RejectionVector } from "./vectors.js";
 

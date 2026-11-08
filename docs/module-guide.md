@@ -1,4 +1,4 @@
-﻿# Module guide
+# Module guide
 
 Modules add optional features to SyncEngine without touching the core. Signing, anchoring, SQLite storage and similar features are all modules. This guide describes the contract as it exists in the code today, which modules are planned, and how to write one.
 
@@ -104,11 +104,11 @@ Inspected in `modules/`. Every module package exists, builds, and is wired into 
 | Module | Planned role | Tasks | Status |
 | --- | --- | --- | --- |
 | `signing` | Sign and verify actions; fills `signature`, `publicKey`, `signatureAlgorithm`; adds a verify step | 16.1, 16.2 | Skeleton. `src/index.ts` exports only `PACKAGE_NAME`. |
-| `seed-commit` | Commit to the room's randomness seed in the header (`seedCommitment`) | 16.3 | Skeleton. Same as above. |
-| `anchor` | Publish checkpoint digests through an `AnchorAdapter`, keep `Receipt`s in a `ReceiptStore`, with an "unanchored" fallback when the service is unavailable | 16.4, 16.5 | Skeleton. No adapter and no fallback yet. |
-| `persistence-sqlite` | `LogStore` backed by SQLite | 16.6, 16.7 | Skeleton. |
-| `optimistic-client` | Client-side optimistic application of pending actions | 16.8 | Skeleton. |
-| `summary` | Read-only summaries derived from the log | 16.9 | Skeleton. |
+| `seed-commit` | Commit to the room's randomness seed in the header (`seedCommitment`) | 16.3 | Implemented. `commitSeed` / `verifyReveal` via the injected `HashAlgorithm`; `createSeedCommitModule({ reveal })` adds the `seed-commit` verify step. The host writes the commitment into the header. |
+| `anchor` | Publish checkpoint digests through an `AnchorAdapter`, keep `Receipt`s in a `ReceiptStore`, with an "unanchored" fallback when the service is unavailable | 16.4, 16.5 | Implemented. `createAnchorModule(adapter, receipts, { verifyRoom })` anchors checkpoints in the background and adds the `anchors` verify step. `createUnanchoredAdapter()` is the no-service fallback; `getAnchorStatus` reports `anchored`, `partial` or `unanchored`. |
+| `persistence-sqlite` | `LogStore`, `SnapshotStore`, `ReceiptStore` and `CheckpointStore` backed by SQLite | 16.6, 16.7 | Implemented. Each store takes an injected `better-sqlite3` handle or a file path; `createSqliteStores({ database })` builds all four over one database. Rows are keyed by room, so rooms stay isolated, and log and checkpoint reads page through the primary key. Reopening the file restores state and `verifyRoom` still passes. |
+| `optimistic-client` | Client-side optimistic application of pending actions | 16.8 | Implemented. `createOptimisticView({ app, client, actor, rngFor })` replays pending actions over the client's confirmed state using the app's `validate` and `apply`, so `getState()` shows them at once. A pending action is dropped on reject (the structured `Rejection` is returned from `submit`) or once the confirmed seq reaches its ack seq. Each confirmed change rebases the rest; actions the rules now refuse are hidden but stay pending. The client is a structural port (`SyncClient` fits), and state is per view. |
+| `summary` | Read-only summaries derived from the log | 16.9 | Implemented. `summarizeEntry(app, entry)` uses the app's optional `describe`, falling back to `<type> by <actor>` when it is absent, empty or throws. `summarizeRange` streams any entry iterable into a deterministic digest (counts per actor and type, sorted, plus at most `maxLines` entry summaries); `summarizeRoom` reads it from a `LogStore`; `renderDigest` gives plain text. `createSummaryModule(app, sink)` registers an `onEntry` hook that passes each summary to the sink and keeps no state. |
 
 Each skeleton has `package.json` (depends on `@syncengine/contracts` only), `tsconfig.json`, an `index.ts` with `PACKAGE_NAME`, and a one-assertion test. See `.kiro/specs/syncengine-core/tasks.md` for the live task state.
 
@@ -116,7 +116,7 @@ What already exists in `contracts` for them: the `AnchorAdapter` port (`name`, `
 
 ### Anchor fallback (design intent)
 
-When publishing fails or no adapter is configured, the module records the checkpoint as unanchored instead of failing the room. Anchoring is a `LifecycleHook` (`onCheckpoint`), so an outage cannot block writes. This is not implemented yet.
+When publishing fails or no adapter is configured, the module records the checkpoint as unanchored instead of failing the room. Anchoring is a `LifecycleHook` (`onCheckpoint`), so an outage cannot block writes. With no external service, use `createUnanchoredAdapter()`: its receipts have `anchor: "unanchored"` and `proof: null`, and its `verify` accepts only that shape. The verify step passes them, and `getAnchorStatus(receipts, room)` tells callers the room is unanchored. A failed publish with a real adapter goes to `onError` and leaves no receipt.
 
 ## 5. Writing a new module
 

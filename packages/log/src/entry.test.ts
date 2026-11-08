@@ -24,7 +24,7 @@ describe("entry hash", () => {
   it("is the hash of the canonical covered fields", () => {
     const e = chainEntry(sha, "p", 1, 5, act(1));
     const expected = toHex(
-      sha.digest(canonicalize({ signedAction: e.signedAction, prevHash: "p", seq: 1, time: 5 })),
+      sha.digest(canonicalize({ signedAction: e.signedAction, prevHash: "p", seq: 1, time: 5 } as unknown as Parameters<typeof canonicalize>[0])),
     );
     expect(e.hash).toBe(expected);
     expect(computeEntryHash(sha, e)).toBe(expected);

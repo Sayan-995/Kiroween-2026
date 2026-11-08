@@ -1,4 +1,4 @@
-﻿import { randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import { createSha256, rngForEntry } from "@syncengine/canonical";
 import { createSyncClient } from "@syncengine/client";
@@ -166,7 +166,7 @@ describe("end-to-end over real WebSockets", () => {
     const conflicting = c.set("shared", 99);
     const independent = c.set("c-extra", 5);
     c.timers.pending.shift()!();
-    const [lost, kept]: ActionResult[] = await Promise.all([conflicting, independent]);
+    const [lost, kept] = (await Promise.all([conflicting, independent])) as [ActionResult, ActionResult];
 
     expect(lost.ok).toBe(false);
     if (!lost.ok) {

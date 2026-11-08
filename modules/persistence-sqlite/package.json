@@ -19,6 +19,15 @@
     "clean": "tsc -b --clean"
   },
   "dependencies": {
-    "@syncengine/contracts": "workspace:*"
+    "@syncengine/contracts": "workspace:*",
+    "better-sqlite3": "12.2.0"
+  },
+  "devDependencies": {
+    "@syncengine/canonical": "workspace:*",
+    "@syncengine/replay": "workspace:*",
+    "@syncengine/rooms": "workspace:*",
+    "@syncengine/store": "workspace:*",
+    "@syncengine/test-kit": "workspace:*",
+    "@types/better-sqlite3": "7.6.13"
   }
 }
