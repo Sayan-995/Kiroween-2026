@@ -94,6 +94,11 @@ function serialize(value: unknown, path: Path, ancestors: readonly object[]): st
       return fail("UNSUPPORTED_TYPE", path, `unsupported type ${typeof value}`);
   }
 }
+/** Returns the JCS canonical form of `value` as text (the string `canonicalize` encodes). */
+export function canonicalizeToString(value: CanonicalValue): string {
+  return serialize(value, [], []);
+}
+
 /** Returns the JCS canonical form of `value` encoded as UTF-8. */
 export function canonicalize(value: CanonicalValue): Uint8Array {
   return utf8ToBytes(serialize(value, [], []));

@@ -153,6 +153,16 @@
         "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
         "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
         "timestamp": 1794133735182
+      },
+      {
+        "executionId": "3cea0839-d6fa-4f3a-8d1b-75f184c9e207",
+        "chatSessionId": "sess_12469c8b-de05-4819-a09f-76108f4bfd3e",
+        "timestamp": 1794136875106
+      },
+      {
+        "executionId": "3cea0839-d6fa-4f3a-8d1b-75f184c9e207",
+        "chatSessionId": "sess_12469c8b-de05-4819-a09f-76108f4bfd3e",
+        "timestamp": 1794137457522
       }
     ],
     "4.2 Entry hash chaining": [
@@ -160,6 +170,16 @@
         "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
         "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
         "timestamp": 1794133736118
+      },
+      {
+        "executionId": "3cea0839-d6fa-4f3a-8d1b-75f184c9e207",
+        "chatSessionId": "sess_12469c8b-de05-4819-a09f-76108f4bfd3e",
+        "timestamp": 1794137461040
+      },
+      {
+        "executionId": "3cea0839-d6fa-4f3a-8d1b-75f184c9e207",
+        "chatSessionId": "sess_12469c8b-de05-4819-a09f-76108f4bfd3e",
+        "timestamp": 1794137526567
       }
     ],
     "4.3 Append-only writer with sequence continuity checks": [
@@ -167,6 +187,16 @@
         "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
         "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
         "timestamp": 1794133737565
+      },
+      {
+        "executionId": "3cea0839-d6fa-4f3a-8d1b-75f184c9e207",
+        "chatSessionId": "sess_12469c8b-de05-4819-a09f-76108f4bfd3e",
+        "timestamp": 1794137534050
+      },
+      {
+        "executionId": "3cea0839-d6fa-4f3a-8d1b-75f184c9e207",
+        "chatSessionId": "sess_12469c8b-de05-4819-a09f-76108f4bfd3e",
+        "timestamp": 1794137605642
       }
     ],
     "4.4 Streaming log reader": [
@@ -174,6 +204,16 @@
         "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
         "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
         "timestamp": 1794133738088
+      },
+      {
+        "executionId": "3cea0839-d6fa-4f3a-8d1b-75f184c9e207",
+        "chatSessionId": "sess_12469c8b-de05-4819-a09f-76108f4bfd3e",
+        "timestamp": 1794137609509
+      },
+      {
+        "executionId": "3cea0839-d6fa-4f3a-8d1b-75f184c9e207",
+        "chatSessionId": "sess_12469c8b-de05-4819-a09f-76108f4bfd3e",
+        "timestamp": 1794137672537
       }
     ],
     "4.5 Export file format": [
@@ -181,6 +221,16 @@
         "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
         "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
         "timestamp": 1794133738761
+      },
+      {
+        "executionId": "3cea0839-d6fa-4f3a-8d1b-75f184c9e207",
+        "chatSessionId": "sess_12469c8b-de05-4819-a09f-76108f4bfd3e",
+        "timestamp": 1794137675976
+      },
+      {
+        "executionId": "3cea0839-d6fa-4f3a-8d1b-75f184c9e207",
+        "chatSessionId": "sess_12469c8b-de05-4819-a09f-76108f4bfd3e",
+        "timestamp": 1794137817836
       }
     ],
     "4.6 Import with format-version refusal": [
@@ -188,6 +238,16 @@
         "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
         "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
         "timestamp": 1794133739403
+      },
+      {
+        "executionId": "3cea0839-d6fa-4f3a-8d1b-75f184c9e207",
+        "chatSessionId": "sess_12469c8b-de05-4819-a09f-76108f4bfd3e",
+        "timestamp": 1794137821415
+      },
+      {
+        "executionId": "3cea0839-d6fa-4f3a-8d1b-75f184c9e207",
+        "chatSessionId": "sess_12469c8b-de05-4819-a09f-76108f4bfd3e",
+        "timestamp": 1794137913607
       }
     ],
     "4.7 In-memory LogStore": [
@@ -195,6 +255,16 @@
         "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
         "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
         "timestamp": 1794133739842
+      },
+      {
+        "executionId": "3cea0839-d6fa-4f3a-8d1b-75f184c9e207",
+        "chatSessionId": "sess_12469c8b-de05-4819-a09f-76108f4bfd3e",
+        "timestamp": 1794137917086
+      },
+      {
+        "executionId": "3cea0839-d6fa-4f3a-8d1b-75f184c9e207",
+        "chatSessionId": "sess_12469c8b-de05-4819-a09f-76108f4bfd3e",
+        "timestamp": 1794138003156
       }
     ],
     "4.8 In-memory SnapshotStore and ReceiptStore": [
@@ -202,6 +272,16 @@
         "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
         "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
         "timestamp": 1794133740276
+      },
+      {
+        "executionId": "3cea0839-d6fa-4f3a-8d1b-75f184c9e207",
+        "chatSessionId": "sess_12469c8b-de05-4819-a09f-76108f4bfd3e",
+        "timestamp": 1794138006317
+      },
+      {
+        "executionId": "3cea0839-d6fa-4f3a-8d1b-75f184c9e207",
+        "chatSessionId": "sess_12469c8b-de05-4819-a09f-76108f4bfd3e",
+        "timestamp": 1794138105628
       }
     ],
     "5.1 Per-room mailbox with single-writer guarantee": [
@@ -762,6 +842,13 @@
         "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
         "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
         "timestamp": 1794134789788
+      }
+    ],
+    "4. Log and in-memory store": [
+      {
+        "executionId": "3cea0839-d6fa-4f3a-8d1b-75f184c9e207",
+        "chatSessionId": "sess_12469c8b-de05-4819-a09f-76108f4bfd3e",
+        "timestamp": 1794138105846
       }
     ]
   }
