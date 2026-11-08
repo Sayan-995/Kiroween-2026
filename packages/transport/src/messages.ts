@@ -1,0 +1,87 @@
+import type { LogEntry, Rejection, Seq, SignedAction } from "@syncengine/contracts";
+
+/**
+ * Wire message envelopes (R6). Plain JSON-compatible data; the adapter owns framing.
+ * Large numbers are never sent as floats; sequence numbers are safe integers.
+ */
+
+/** Client asks to join a room, resuming after `lastSeq` (0 for a fresh join). */
+export interface JoinMessage {
+  readonly type: "join";
+  readonly roomId: string;
+  readonly lastSeq: Seq;
+}
+
+/** Client submits an action built on `signedAction.action.baseSeq`. */
+export interface ActionMessage {
+  readonly type: "action";
+  readonly roomId: string;
+  readonly signedAction: SignedAction;
+}
+
+/** Server broadcasts one newly appended entry. */
+export interface EntryMessage {
+  readonly type: "entry";
+  readonly roomId: string;
+  readonly entry: LogEntry;
+}
+
+/** Server streams a batch of entries after the client's `lastSeq`. */
+export interface CatchUpMessage {
+  readonly type: "catch-up";
+  readonly roomId: string;
+  readonly entries: readonly LogEntry[];
+  /** True on the final batch of the catch-up stream. */
+  readonly done: boolean;
+}
+
+/** Server confirms an action was appended at `seq`. */
+export interface AckMessage {
+  readonly type: "ack";
+  readonly roomId: string;
+  readonly actionId: string;
+  readonly seq: Seq;
+}
+
+/** Server reports an action was rejected. Rejected actions are never logged. */
+export interface RejectMessage {
+  readonly type: "reject";
+  readonly roomId: string;
+  readonly actionId: string;
+  readonly rejection: Rejection;
+}
+
+/** Liveness probe. */
+export interface PingMessage {
+  readonly type: "ping";
+  readonly nonce: string;
+}
+
+/** Liveness reply echoing the probe's nonce. */
+export interface PongMessage {
+  readonly type: "pong";
+  readonly nonce: string;
+}
+
+export type ClientMessage = JoinMessage | ActionMessage | PingMessage | PongMessage;
+export type ServerMessage =
+  | EntryMessage
+  | CatchUpMessage
+  | AckMessage
+  | RejectMessage
+  | PingMessage
+  | PongMessage;
+export type ProtocolMessage = ClientMessage | ServerMessage;
+
+export const MESSAGE_TYPES = [
+  "join",
+  "action",
+  "entry",
+  "catch-up",
+  "ack",
+  "reject",
+  "ping",
+  "pong",
+] as const;
+
+export type MessageType = (typeof MESSAGE_TYPES)[number];

@@ -510,6 +510,16 @@
         "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
         "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
         "timestamp": 1794133747580
+      },
+      {
+        "executionId": "7831b087-50ef-48a8-a934-8f85bde046da",
+        "chatSessionId": "sess_47970117-47e9-42fe-afd3-52a8ba91e8be",
+        "timestamp": 1794142467311
+      },
+      {
+        "executionId": "7831b087-50ef-48a8-a934-8f85bde046da",
+        "chatSessionId": "sess_47970117-47e9-42fe-afd3-52a8ba91e8be",
+        "timestamp": 1794142599052
       }
     ],
     "6.2 WebSocket adapter: connect, send, receive": [
@@ -517,6 +527,16 @@
         "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
         "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
         "timestamp": 1794133747875
+      },
+      {
+        "executionId": "7831b087-50ef-48a8-a934-8f85bde046da",
+        "chatSessionId": "sess_47970117-47e9-42fe-afd3-52a8ba91e8be",
+        "timestamp": 1794142603232
+      },
+      {
+        "executionId": "7831b087-50ef-48a8-a934-8f85bde046da",
+        "chatSessionId": "sess_47970117-47e9-42fe-afd3-52a8ba91e8be",
+        "timestamp": 1794142748599
       }
     ],
     "6.3 WebSocket heartbeat": [
@@ -524,6 +544,16 @@
         "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
         "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
         "timestamp": 1794133748238
+      },
+      {
+        "executionId": "7831b087-50ef-48a8-a934-8f85bde046da",
+        "chatSessionId": "sess_47970117-47e9-42fe-afd3-52a8ba91e8be",
+        "timestamp": 1794142756847
+      },
+      {
+        "executionId": "7831b087-50ef-48a8-a934-8f85bde046da",
+        "chatSessionId": "sess_47970117-47e9-42fe-afd3-52a8ba91e8be",
+        "timestamp": 1794142897431
       }
     ],
     "6.4 WebSocket backpressure handling": [
@@ -531,6 +561,16 @@
         "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
         "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
         "timestamp": 1794133749091
+      },
+      {
+        "executionId": "7831b087-50ef-48a8-a934-8f85bde046da",
+        "chatSessionId": "sess_47970117-47e9-42fe-afd3-52a8ba91e8be",
+        "timestamp": 1794142901915
+      },
+      {
+        "executionId": "7831b087-50ef-48a8-a934-8f85bde046da",
+        "chatSessionId": "sess_47970117-47e9-42fe-afd3-52a8ba91e8be",
+        "timestamp": 1794143002088
       }
     ],
     "6.5 Reconnect catch-up handshake (server side)": [
@@ -538,6 +578,16 @@
         "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
         "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
         "timestamp": 1794133749892
+      },
+      {
+        "executionId": "7831b087-50ef-48a8-a934-8f85bde046da",
+        "chatSessionId": "sess_47970117-47e9-42fe-afd3-52a8ba91e8be",
+        "timestamp": 1794143006125
+      },
+      {
+        "executionId": "7831b087-50ef-48a8-a934-8f85bde046da",
+        "chatSessionId": "sess_47970117-47e9-42fe-afd3-52a8ba91e8be",
+        "timestamp": 1794143166653
       }
     ],
     "6.6 SyncClient connection state machine": [
@@ -545,6 +595,16 @@
         "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
         "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
         "timestamp": 1794133750205
+      },
+      {
+        "executionId": "7831b087-50ef-48a8-a934-8f85bde046da",
+        "chatSessionId": "sess_47970117-47e9-42fe-afd3-52a8ba91e8be",
+        "timestamp": 1794143171975
+      },
+      {
+        "executionId": "7831b087-50ef-48a8-a934-8f85bde046da",
+        "chatSessionId": "sess_47970117-47e9-42fe-afd3-52a8ba91e8be",
+        "timestamp": 1794143809109
       }
     ],
     "6.7 SyncClient send with base sequence": [
@@ -552,6 +612,16 @@
         "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
         "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
         "timestamp": 1794133750803
+      },
+      {
+        "executionId": "7831b087-50ef-48a8-a934-8f85bde046da",
+        "chatSessionId": "sess_47970117-47e9-42fe-afd3-52a8ba91e8be",
+        "timestamp": 1794143814363
+      },
+      {
+        "executionId": "7831b087-50ef-48a8-a934-8f85bde046da",
+        "chatSessionId": "sess_47970117-47e9-42fe-afd3-52a8ba91e8be",
+        "timestamp": 1794143910706
       }
     ],
     "6.8 SyncClient local mirror and catch-up handling": [
@@ -559,6 +629,16 @@
         "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
         "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
         "timestamp": 1794133751135
+      },
+      {
+        "executionId": "7831b087-50ef-48a8-a934-8f85bde046da",
+        "chatSessionId": "sess_47970117-47e9-42fe-afd3-52a8ba91e8be",
+        "timestamp": 1794143915185
+      },
+      {
+        "executionId": "7831b087-50ef-48a8-a934-8f85bde046da",
+        "chatSessionId": "sess_47970117-47e9-42fe-afd3-52a8ba91e8be",
+        "timestamp": 1794144083077
       }
     ],
     "7.1 StateReconstructor: replay from genesis": [
@@ -986,6 +1066,13 @@
         "executionId": "f054f4b2-8f27-4544-9477-d17d99efbbe8",
         "chatSessionId": "sess_e2fa8f58-0f38-4cd4-88c6-7c80b303f532",
         "timestamp": 1794141324562
+      }
+    ],
+    "6. Transport and client": [
+      {
+        "executionId": "7831b087-50ef-48a8-a934-8f85bde046da",
+        "chatSessionId": "sess_47970117-47e9-42fe-afd3-52a8ba91e8be",
+        "timestamp": 1794144083898
       }
     ]
   }
