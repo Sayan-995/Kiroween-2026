@@ -19,6 +19,7 @@
     "clean": "tsc -b --clean"
   },
   "dependencies": {
+    "@syncengine/canonical": "workspace:*",
     "@syncengine/log": "workspace:*",
     "@syncengine/contracts": "workspace:*"
   }
