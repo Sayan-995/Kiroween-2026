@@ -58,32 +58,32 @@ Follows the suggested build order. Each task lists the requirements it satisfies
   - [x] 4.8 In-memory SnapshotStore and ReceiptStore
     - _Requirements: R3_
 
-- [ ] 5. Engine, middleware, rooms
-  - [~] 5.1 Per-room mailbox with single-writer guarantee
+- [x] 5. Engine, middleware, rooms
+  - [x] 5.1 Per-room mailbox with single-writer guarantee
     - _Requirements: R4_
-  - [~] 5.2 Middleware chain runner (Chain of Responsibility)
+  - [x] 5.2 Middleware chain runner (Chain of Responsibility)
     - _Requirements: R4, CC-1_
-  - [~] 5.3 Shape validation middleware
+  - [x] 5.3 Shape validation middleware
     - _Requirements: R4_
-  - [~] 5.4 Rate limit middleware
+  - [x] 5.4 Rate limit middleware
     - _Requirements: R4_
-  - [~] 5.5 Permission middleware
+  - [x] 5.5 Permission middleware
     - _Requirements: R4_
-  - [~] 5.6 Dedupe with stored outcomes
+  - [x] 5.6 Dedupe with stored outcomes
     - _Requirements: R4, AC-5_
-  - [~] 5.7 Validate and apply step
+  - [x] 5.7 Validate and apply step
     - _Requirements: R4_
-  - [~] 5.8 Append step; rejected actions are never logged
+  - [x] 5.8 Append step; rejected actions are never logged
     - _Requirements: R4, AC-6_
-  - [~] 5.9 Non-blocking lifecycle hooks
+  - [x] 5.9 Non-blocking lifecycle hooks
     - _Requirements: R5, CC-1_
-  - [~] 5.10 Room and RoomFactory with roles
+  - [x] 5.10 Room and RoomFactory with roles
     - _Requirements: R5_
-  - [~] 5.11 Room registry with idle eviction and reload
+  - [x] 5.11 Room registry with idle eviction and reload
     - _Requirements: R5_
-  - [~] 5.12 In-process RoomLease
+  - [x] 5.12 In-process RoomLease
     - _Requirements: R5, CC-1_
-  - [~] 5.13 `createServer()` builder
+  - [x] 5.13 `createServer()` builder
     - _Requirements: R5_
 
 - [ ] 6. Transport and client

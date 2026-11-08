@@ -18,6 +18,9 @@
     "build": "tsc -b",
     "clean": "tsc -b --clean"
   },
+  "devDependencies": {
+    "@syncengine/canonical": "workspace:*"
+  },
   "dependencies": {
     "@syncengine/log": "workspace:*",
     "@syncengine/contracts": "workspace:*"

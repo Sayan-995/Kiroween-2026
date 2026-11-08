@@ -11,9 +11,10 @@
     "src/**/*.test.ts"
   ],
   "references": [
-    {
-      "path": "../../packages/engine"
-    },
+    { "path": "../../packages/canonical" },
+    { "path": "../../packages/engine" },
+    { "path": "../../packages/log" },
+    { "path": "../../packages/store" },
     {
       "path": "../../packages/contracts"
     }
