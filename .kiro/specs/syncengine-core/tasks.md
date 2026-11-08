@@ -17,7 +17,7 @@ Follows the suggested build order. Each task lists the requirements it satisfies
   - _Requirements: CC-2_
 
 - [ ] 2. Contracts
-  - [ ] 2.1 Core ids and primitives: application, context, role, error codes
+  - [x] 2.1 Core ids and primitives: application, context, role, error codes
     - _Requirements: R1_
   - [ ] 2.2 Action and entry types: action, entry, header, checkpoint, format version constants
     - _Requirements: R1, R3_
