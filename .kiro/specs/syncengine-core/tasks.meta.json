@@ -79,6 +79,690 @@
         "chatSessionId": "sess_77e0e824-dbce-4e36-ac8f-dd4bbe6bef1f",
         "timestamp": 1794132236114
       }
+    ],
+    "3.1 JCS canonicalizer: key ordering, string and array handling": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133732160
+      },
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133778111
+      },
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133872568
+      }
+    ],
+    "3.2 Safe-integer enforcement, rejection of floats, NaN and unsupported values": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133732701
+      },
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133876336
+      },
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794134014651
+      }
+    ],
+    "3.3 Hash algorithm registry with SHA-256 default": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133732961
+      },
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794134017890
+      },
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794134099558
+      }
+    ],
+    "3.4 Cross-run stability tests and published test vectors": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133733312
+      },
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794134102694
+      },
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794134789405
+      }
+    ],
+    "4.1 Header creation and format version stamping": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133735182
+      }
+    ],
+    "4.2 Entry hash chaining": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133736118
+      }
+    ],
+    "4.3 Append-only writer with sequence continuity checks": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133737565
+      }
+    ],
+    "4.4 Streaming log reader": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133738088
+      }
+    ],
+    "4.5 Export file format": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133738761
+      }
+    ],
+    "4.6 Import with format-version refusal": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133739403
+      }
+    ],
+    "4.7 In-memory LogStore": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133739842
+      }
+    ],
+    "4.8 In-memory SnapshotStore and ReceiptStore": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133740276
+      }
+    ],
+    "5.1 Per-room mailbox with single-writer guarantee": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133740708
+      }
+    ],
+    "5.2 Middleware chain runner (Chain of Responsibility)": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133741485
+      }
+    ],
+    "5.3 Shape validation middleware": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133742442
+      }
+    ],
+    "5.4 Rate limit middleware": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133743053
+      }
+    ],
+    "5.5 Permission middleware": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133743583
+      }
+    ],
+    "5.6 Dedupe with stored outcomes": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133744013
+      }
+    ],
+    "5.7 Validate and apply step": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133744506
+      }
+    ],
+    "5.8 Append step; rejected actions are never logged": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133745230
+      }
+    ],
+    "5.9 Non-blocking lifecycle hooks": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133745815
+      }
+    ],
+    "5.10 Room and RoomFactory with roles": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133746185
+      }
+    ],
+    "5.11 Room registry with idle eviction and reload": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133746674
+      }
+    ],
+    "5.12 In-process RoomLease": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133746968
+      }
+    ],
+    "5.13 `createServer()` builder": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133747276
+      }
+    ],
+    "6.1 Transport port wiring and message envelope types": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133747580
+      }
+    ],
+    "6.2 WebSocket adapter: connect, send, receive": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133747875
+      }
+    ],
+    "6.3 WebSocket heartbeat": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133748238
+      }
+    ],
+    "6.4 WebSocket backpressure handling": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133749091
+      }
+    ],
+    "6.5 Reconnect catch-up handshake (server side)": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133749892
+      }
+    ],
+    "6.6 SyncClient connection state machine": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133750205
+      }
+    ],
+    "6.7 SyncClient send with base sequence": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133750803
+      }
+    ],
+    "6.8 SyncClient local mirror and catch-up handling": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133751135
+      }
+    ],
+    "7.1 StateReconstructor: replay from genesis": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133751605
+      }
+    ],
+    "7.2 StateReconstructor: start from nearest snapshot": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133752014
+      }
+    ],
+    "7.3 Snapshot policy": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133752511
+      }
+    ],
+    "7.4 Checkpoint policy": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133752881
+      }
+    ],
+    "7.5 Client replay request": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133753239
+      }
+    ],
+    "8.1 Path diffing of before/after state": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133753822
+      }
+    ],
+    "8.2 Index structure and lastChange query": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133754117
+      }
+    ],
+    "8.3 history query": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133754434
+      }
+    ],
+    "8.4 changedSince for present and past sequence numbers": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133755045
+      }
+    ],
+    "8.5 Rebuild from log": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133755525
+      }
+    ],
+    "8.6 Brute-force comparison tests": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133756064
+      }
+    ],
+    "9.1 Policy strategy interface and strict policy": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133756441
+      }
+    ],
+    "9.2 Rebase policy": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133756823
+      }
+    ],
+    "9.3 Resolver with structured ConflictError": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133757172
+      }
+    ],
+    "9.4 Touched-path declaration on action specs": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133757724
+      }
+    ],
+    "9.5 register and counter datatypes": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133758334
+      }
+    ],
+    "9.6 set and map datatypes": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133758579
+      }
+    ],
+    "9.7 ordered-list position key generation (deterministic)": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133758944
+      }
+    ],
+    "9.8 ordered-list insert, move, remove operations": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133759485
+      }
+    ],
+    "9.9 Concurrency tests for strict and rebase": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133759840
+      }
+    ],
+    "9.10 Concurrency tests for counter and list": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133760128
+      }
+    ],
+    "10.1 Ephemeral channel with per-sender rate limit; never logged": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133760457
+      }
+    ],
+    "10.2 Cleanup on disconnect and tests": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133760794
+      }
+    ],
+    "11.1 Verification pipeline skeleton and hash chain step": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133761092
+      }
+    ],
+    "11.2 Replay step": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133761394
+      }
+    ],
+    "11.3 Checkpoint step": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133761648
+      }
+    ],
+    "11.4 Streaming reads and first-failure reporting": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133761895
+      }
+    ],
+    "11.5 verify-cli: argument parsing and file loading": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133762179
+      }
+    ],
+    "11.6 verify-cli: output and exit codes": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133762493
+      }
+    ],
+    "12.1 FakeClock": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133763106
+      }
+    ],
+    "12.2 SeededRng": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133763343
+      }
+    ],
+    "12.3 FakeTransport": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133763582
+      }
+    ],
+    "12.4 Log and state assertions": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133763837
+      }
+    ],
+    "12.5 Conflict and blame assertions": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133764353
+      }
+    ],
+    "13.1 Shared counter app using public contracts only": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133764769
+      }
+    ],
+    "13.2 End-to-end test": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133765163
+      }
+    ],
+    "14.1 Architecture overview": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133765642
+      }
+    ],
+    "14.2 Log format specification": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133766421
+      }
+    ],
+    "14.3 Author guide": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133766995
+      }
+    ],
+    "14.4 Conflict guide": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133767377
+      }
+    ],
+    "14.5 Module guide": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133767724
+      }
+    ],
+    "14.6 Verification guide": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133768012
+      }
+    ],
+    "15.1 signing: key handling and entry signing": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133768296
+      }
+    ],
+    "15.2 signing: verification and tests": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133768618
+      }
+    ],
+    "15.3 seed-commit: commit and reveal": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133768932
+      }
+    ],
+    "15.4 anchor: adapter and checkpoint anchoring": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133769252
+      }
+    ],
+    "15.5 anchor: unanchored fallback and tests": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133769833
+      }
+    ],
+    "15.6 persistence-sqlite: LogStore": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133770115
+      }
+    ],
+    "15.7 persistence-sqlite: SnapshotStore, ReceiptStore and tests": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133770346
+      }
+    ],
+    "15.8 optimistic-client": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133770554
+      }
+    ],
+    "15.9 summary": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133770767
+      }
+    ],
+    "15.10 Test: removing all modules leaves a working system": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133771008
+      }
+    ],
+    "16.1 Log loading and entry listing": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133771239
+      }
+    ],
+    "16.2 State-at-sequence and blame views": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133771469
+      }
+    ],
+    "17.1 AC-1 to AC-4": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133771835
+      }
+    ],
+    "17.2 AC-5 to AC-9": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133772140
+      }
+    ],
+    "17.3 AC-10 to AC-14": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133772517
+      }
+    ],
+    "17.4 AC-15 to AC-17": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794133772860
+      }
+    ],
+    "3. Canonical serialization": [
+      {
+        "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
+        "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
+        "timestamp": 1794134789788
+      }
     ]
   }
 }
