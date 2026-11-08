@@ -24,6 +24,61 @@
         "chatSessionId": "sess_2a8f6cd8-43eb-420f-a4d2-8fa68a4fb5bd",
         "timestamp": 1794129396766
       }
+    ],
+    "2.2 Action and entry types: action, entry, header, checkpoint, format version constants": [
+      {
+        "executionId": "f9631b51-27d8-462a-882a-7205cbfb7011",
+        "chatSessionId": "sess_c39f8f75-9a5d-40f5-99ed-deecd2153987",
+        "timestamp": 1794130835076
+      },
+      {
+        "executionId": "f9631b51-27d8-462a-882a-7205cbfb7011",
+        "chatSessionId": "sess_c39f8f75-9a5d-40f5-99ed-deecd2153987",
+        "timestamp": 1794130903841
+      }
+    ],
+    "2.3 Storage ports: LogStore, SnapshotStore, ReceiptStore": [
+      {
+        "executionId": "1ccecdbe-5f23-4caa-8d74-acc229a9248d",
+        "chatSessionId": "sess_1dbda2a3-f628-4566-b652-79cd1188aa93",
+        "timestamp": 1794131615030
+      },
+      {
+        "executionId": "1ccecdbe-5f23-4caa-8d74-acc229a9248d",
+        "chatSessionId": "sess_1dbda2a3-f628-4566-b652-79cd1188aa93",
+        "timestamp": 1794131948615
+      }
+    ],
+    "2.4 Runtime ports: Transport, Clock, RoomLease, HashAlgorithm": [
+      {
+        "executionId": "4a77eae8-462e-4900-b9c3-6e604a13d543",
+        "chatSessionId": "sess_f2a79bf7-3b60-4915-a846-0e0cda3e7714",
+        "timestamp": 1794132053125
+      },
+      {
+        "executionId": "4a77eae8-462e-4900-b9c3-6e604a13d543",
+        "chatSessionId": "sess_f2a79bf7-3b60-4915-a846-0e0cda3e7714",
+        "timestamp": 1794132141339
+      }
+    ],
+    "2.5 Extension ports: Middleware, LifecycleHook, AnchorAdapter": [
+      {
+        "executionId": "885f9718-94b8-4519-b339-66d12d07a981",
+        "chatSessionId": "sess_77e0e824-dbce-4e36-ac8f-dd4bbe6bef1f",
+        "timestamp": 1794132165215
+      },
+      {
+        "executionId": "885f9718-94b8-4519-b339-66d12d07a981",
+        "chatSessionId": "sess_77e0e824-dbce-4e36-ac8f-dd4bbe6bef1f",
+        "timestamp": 1794132235724
+      }
+    ],
+    "2. Contracts": [
+      {
+        "executionId": "885f9718-94b8-4519-b339-66d12d07a981",
+        "chatSessionId": "sess_77e0e824-dbce-4e36-ac8f-dd4bbe6bef1f",
+        "timestamp": 1794132236114
+      }
     ]
   }
 }

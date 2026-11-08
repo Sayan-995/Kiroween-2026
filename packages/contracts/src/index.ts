@@ -12,5 +12,41 @@ export type {
   Seq,
 } from "./ids.js";
 export type { ConflictDetails, Context, InitContext, SeededRng } from "./context.js";
+export { CONTRACTS_VERSION, ENTRY_HASH_FIELDS, LOG_FORMAT_VERSION } from "./log.js";
+export type {
+  Action,
+  Checkpoint,
+  LogEntry,
+  LogExport,
+  LogHeader,
+  SignedAction,
+} from "./log.js";
+export type {
+  Accepted,
+  AnchorAdapter,
+  LifecycleHook,
+  Middleware,
+  MiddlewareContext,
+  Next,
+  Outcome,
+} from "./extensions.js";
+export type {
+  Clock,
+  ConnectionId,
+  HashAlgorithm,
+  Lease,
+  RoomLease,
+  Transport,
+  TransportHandler,
+  TransportMessage,
+} from "./runtime.js";
+export type {
+  Head,
+  LogStore,
+  Receipt,
+  ReceiptStore,
+  Snapshot,
+  SnapshotStore,
+} from "./storage.js";
 export { ErrorCodes } from "./errors.js";
 export type { ConflictRejection, ErrorCode, Rejection } from "./errors.js";

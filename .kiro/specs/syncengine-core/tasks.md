@@ -16,16 +16,16 @@ Follows the suggested build order. Each task lists the requirements it satisfies
   - pnpm workspace, `tsconfig.base.json` (strict), lint, test runner, package skeletons per folder layout
   - _Requirements: CC-2_
 
-- [ ] 2. Contracts
+- [x] 2. Contracts
   - [x] 2.1 Core ids and primitives: application, context, role, error codes
     - _Requirements: R1_
-  - [ ] 2.2 Action and entry types: action, entry, header, checkpoint, format version constants
+  - [x] 2.2 Action and entry types: action, entry, header, checkpoint, format version constants
     - _Requirements: R1, R3_
-  - [ ] 2.3 Storage ports: LogStore, SnapshotStore, ReceiptStore
+  - [x] 2.3 Storage ports: LogStore, SnapshotStore, ReceiptStore
     - _Requirements: R1, CC-1_
-  - [ ] 2.4 Runtime ports: Transport, Clock, RoomLease, HashAlgorithm
+  - [x] 2.4 Runtime ports: Transport, Clock, RoomLease, HashAlgorithm
     - _Requirements: R1, CC-1_
-  - [ ] 2.5 Extension ports: Middleware, LifecycleHook, AnchorAdapter
+  - [x] 2.5 Extension ports: Middleware, LifecycleHook, AnchorAdapter
     - _Requirements: R1, CC-1_
 
 - [ ] 3. Canonical serialization
