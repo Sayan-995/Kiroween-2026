@@ -86,23 +86,23 @@ Follows the suggested build order. Each task lists the requirements it satisfies
   - [x] 5.13 `createServer()` builder
     - _Requirements: R5_
 
-- [ ] 6. Transport and client
-  - [~] 6.1 Transport port wiring and message envelope types
+- [x] 6. Transport and client
+  - [x] 6.1 Transport port wiring and message envelope types
     - _Requirements: R6_
-  - [~] 6.2 WebSocket adapter: connect, send, receive
+  - [x] 6.2 WebSocket adapter: connect, send, receive
     - Use the `ws` library on the server and the platform `WebSocket` on the client; do not implement the protocol
     - _Requirements: R6_
-  - [~] 6.3 WebSocket heartbeat
+  - [x] 6.3 WebSocket heartbeat
     - _Requirements: R6_
-  - [~] 6.4 WebSocket backpressure handling
+  - [x] 6.4 WebSocket backpressure handling
     - _Requirements: R6_
-  - [~] 6.5 Reconnect catch-up handshake (server side)
+  - [x] 6.5 Reconnect catch-up handshake (server side)
     - _Requirements: R6, AC-4_
-  - [~] 6.6 SyncClient connection state machine
+  - [x] 6.6 SyncClient connection state machine
     - _Requirements: R14_
-  - [~] 6.7 SyncClient send with base sequence
+  - [x] 6.7 SyncClient send with base sequence
     - _Requirements: R14_
-  - [~] 6.8 SyncClient local mirror and catch-up handling
+  - [x] 6.8 SyncClient local mirror and catch-up handling
     - _Requirements: R14, AC-16_
 
 - [ ] 7. Replay, snapshots, checkpoints

@@ -12,9 +12,6 @@
   ],
   "references": [
     {
-      "path": "../../packages/engine"
-    },
-    {
       "path": "../../packages/contracts"
     }
   ]
