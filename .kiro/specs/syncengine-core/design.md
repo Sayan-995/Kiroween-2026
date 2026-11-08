@@ -85,7 +85,7 @@ interface HashAlgorithm { name; digest(bytes): Uint8Array }
 ```
 
 ### canonical
-`canonicalize(value): Uint8Array` (JCS, safe-integer check). `hash(alg, bytes)`. Algorithms resolved by name from the header via a registry.
+`canonicalize(value): Uint8Array` (JCS, safe-integer check). `hash(alg, bytes)`. Algorithms resolved by name from the header via a registry. SHA-256 and UTF-8 encoding come from `@noble/hashes` (pinned, audited, synchronous, runs in Node and browsers); the package only wraps it behind the `HashAlgorithm` port.
 
 ### log
 `LogWriter` appends entries: `hash = H(canon({signedAction, prevHash, seq, time}))`. `LogReader` streams. `exportLog` / `importLog` define the file format:
@@ -150,5 +150,19 @@ Typed error codes in contracts: `INVALID_SHAPE`, `RATE_LIMITED`, `FORBIDDEN`, `B
 ## 7. Testing strategy
 Property tests for canonical stability, datatype commutativity, blame vs brute force. Integration tests with test-kit for each acceptance criterion. Example app runs as an end-to-end test.
 
-## 8. Decisions
+## 8. Build versus reuse
+
+Non-domain primitives are never hand-written. Reuse established libraries, pinned to exact versions, and hide them behind `contracts` ports where they are swappable.
+
+| Need | Library | Where |
+|---|---|---|
+| SHA-256, UTF-8, hex | `@noble/hashes` | canonical |
+| Entry signatures (Ed25519) | `@noble/ed25519` or `@noble/curves` | signing module |
+| WebSocket server and client | `ws` (server), platform `WebSocket` (client) | transport |
+| SQLite | `better-sqlite3` or the platform driver | persistence-sqlite |
+| Property-based tests | `fast-check` | test suites |
+
+In-repo code covers only the domain: JCS rules and safe-integer policy, log format, conflict policies, datatypes, blame, verification.
+
+## 9. Decisions
 See `docs/decisions.md`.

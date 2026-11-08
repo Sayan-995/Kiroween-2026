@@ -1,4 +1,4 @@
-﻿# Implementation Plan: SyncEngine Core
+# Implementation Plan: SyncEngine Core
 
 Follows the suggested build order. Each task lists the requirements it satisfies.
 
@@ -9,6 +9,7 @@ Follows the suggested build order. Each task lists the requirements it satisfies
 - Each task ships its own tests and passes build, lint and test before review.
 - Tasks are ordered so each one builds on already-merged work. Do not start a task until its predecessor is merged.
 - Packages depend only on `contracts` ports, never on concrete siblings.
+- Do not hand-write general-purpose primitives (hashing, signatures, encoding, WebSocket protocol, SQL drivers, ID generation). Use a well-maintained library pinned to an exact version. See design section 8.
 
 ## Tasks
 
@@ -34,6 +35,7 @@ Follows the suggested build order. Each task lists the requirements it satisfies
   - [x] 3.2 Safe-integer enforcement, rejection of floats, NaN and unsupported values
     - _Requirements: R2_
   - [x] 3.3 Hash algorithm registry with SHA-256 default
+    - SHA-256, UTF-8 and hex come from `@noble/hashes`; no in-repo hash implementation
     - _Requirements: R2_
   - [x] 3.4 Cross-run stability tests and published test vectors
     - _Requirements: R2, AC-3_
@@ -88,6 +90,7 @@ Follows the suggested build order. Each task lists the requirements it satisfies
   - [~] 6.1 Transport port wiring and message envelope types
     - _Requirements: R6_
   - [~] 6.2 WebSocket adapter: connect, send, receive
+    - Use the `ws` library on the server and the platform `WebSocket` on the client; do not implement the protocol
     - _Requirements: R6_
   - [~] 6.3 WebSocket heartbeat
     - _Requirements: R6_
@@ -204,6 +207,7 @@ Follows the suggested build order. Each task lists the requirements it satisfies
 
 - [ ] 15. Optional modules (each independently)
   - [~] 15.1 signing: key handling and entry signing
+    - Use an audited Ed25519 library (`@noble/curves` or `@noble/ed25519`); do not implement the curve
     - _Requirements: R16_
   - [~] 15.2 signing: verification and tests
     - _Requirements: R16_
@@ -214,6 +218,7 @@ Follows the suggested build order. Each task lists the requirements it satisfies
   - [~] 15.5 anchor: unanchored fallback and tests
     - _Requirements: R16_
   - [~] 15.6 persistence-sqlite: LogStore
+    - Use an existing SQLite driver (for example `better-sqlite3`) behind the LogStore port
     - _Requirements: R16_
   - [~] 15.7 persistence-sqlite: SnapshotStore, ReceiptStore and tests
     - _Requirements: R16_

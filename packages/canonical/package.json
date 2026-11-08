@@ -19,6 +19,7 @@
     "clean": "tsc -b --clean"
   },
   "dependencies": {
+    "@noble/hashes": "1.8.0",
     "@syncengine/contracts": "workspace:*"
   }
 }
