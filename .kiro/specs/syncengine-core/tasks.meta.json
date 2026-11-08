@@ -12,6 +12,18 @@
         "chatSessionId": "sess_f2f59ab8-ad7d-4504-8a81-10e1d7fb118f",
         "timestamp": 1794127347482
       }
+    ],
+    "2.1 Core ids and primitives: application, context, role, error codes": [
+      {
+        "executionId": "a5c65084-8c1e-4844-aea8-5055c6935166",
+        "chatSessionId": "sess_2a8f6cd8-43eb-420f-a4d2-8fa68a4fb5bd",
+        "timestamp": 1794129327996
+      },
+      {
+        "executionId": "a5c65084-8c1e-4844-aea8-5055c6935166",
+        "chatSessionId": "sess_2a8f6cd8-43eb-420f-a4d2-8fa68a4fb5bd",
+        "timestamp": 1794129396766
+      }
     ]
   }
 }
