@@ -731,6 +731,16 @@
         "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
         "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
         "timestamp": 1794133753822
+      },
+      {
+        "executionId": "0c9c6d74-3191-45a9-8737-eed213d7b963",
+        "chatSessionId": "sess_65176c95-98d4-4da6-82bb-d68c00462919",
+        "timestamp": 1794145578171
+      },
+      {
+        "executionId": "0c9c6d74-3191-45a9-8737-eed213d7b963",
+        "chatSessionId": "sess_65176c95-98d4-4da6-82bb-d68c00462919",
+        "timestamp": 1794145638995
       }
     ],
     "8.2 Index structure and lastChange query": [
@@ -738,6 +748,16 @@
         "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
         "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
         "timestamp": 1794133754117
+      },
+      {
+        "executionId": "0c9c6d74-3191-45a9-8737-eed213d7b963",
+        "chatSessionId": "sess_65176c95-98d4-4da6-82bb-d68c00462919",
+        "timestamp": 1794145642558
+      },
+      {
+        "executionId": "0c9c6d74-3191-45a9-8737-eed213d7b963",
+        "chatSessionId": "sess_65176c95-98d4-4da6-82bb-d68c00462919",
+        "timestamp": 1794145752241
       }
     ],
     "8.3 history query": [
@@ -745,6 +765,16 @@
         "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
         "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
         "timestamp": 1794133754434
+      },
+      {
+        "executionId": "0c9c6d74-3191-45a9-8737-eed213d7b963",
+        "chatSessionId": "sess_65176c95-98d4-4da6-82bb-d68c00462919",
+        "timestamp": 1794145755410
+      },
+      {
+        "executionId": "0c9c6d74-3191-45a9-8737-eed213d7b963",
+        "chatSessionId": "sess_65176c95-98d4-4da6-82bb-d68c00462919",
+        "timestamp": 1794145797765
       }
     ],
     "8.4 changedSince for present and past sequence numbers": [
@@ -752,6 +782,16 @@
         "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
         "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
         "timestamp": 1794133755045
+      },
+      {
+        "executionId": "0c9c6d74-3191-45a9-8737-eed213d7b963",
+        "chatSessionId": "sess_65176c95-98d4-4da6-82bb-d68c00462919",
+        "timestamp": 1794145801004
+      },
+      {
+        "executionId": "0c9c6d74-3191-45a9-8737-eed213d7b963",
+        "chatSessionId": "sess_65176c95-98d4-4da6-82bb-d68c00462919",
+        "timestamp": 1794146142349
       }
     ],
     "8.5 Rebuild from log": [
@@ -759,6 +799,16 @@
         "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
         "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
         "timestamp": 1794133755525
+      },
+      {
+        "executionId": "0c9c6d74-3191-45a9-8737-eed213d7b963",
+        "chatSessionId": "sess_65176c95-98d4-4da6-82bb-d68c00462919",
+        "timestamp": 1794146147307
+      },
+      {
+        "executionId": "0c9c6d74-3191-45a9-8737-eed213d7b963",
+        "chatSessionId": "sess_65176c95-98d4-4da6-82bb-d68c00462919",
+        "timestamp": 1794146259090
       }
     ],
     "8.6 Brute-force comparison tests": [
@@ -766,6 +816,16 @@
         "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
         "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
         "timestamp": 1794133756064
+      },
+      {
+        "executionId": "0c9c6d74-3191-45a9-8737-eed213d7b963",
+        "chatSessionId": "sess_65176c95-98d4-4da6-82bb-d68c00462919",
+        "timestamp": 1794146264243
+      },
+      {
+        "executionId": "0c9c6d74-3191-45a9-8737-eed213d7b963",
+        "chatSessionId": "sess_65176c95-98d4-4da6-82bb-d68c00462919",
+        "timestamp": 1794146387262
       }
     ],
     "9.1 Policy strategy interface and strict policy": [
@@ -1130,6 +1190,13 @@
         "executionId": "05d0c03a-c82e-4125-9e1e-4e28baf45591",
         "chatSessionId": "sess_8709c489-7c21-4484-93c0-2f59b608adbb",
         "timestamp": 1794145277341
+      }
+    ],
+    "8. Blame index": [
+      {
+        "executionId": "0c9c6d74-3191-45a9-8737-eed213d7b963",
+        "chatSessionId": "sess_65176c95-98d4-4da6-82bb-d68c00462919",
+        "timestamp": 1794146388192
       }
     ]
   }
