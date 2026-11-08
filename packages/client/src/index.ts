@@ -24,3 +24,5 @@ export type {
   ActionSenderOptions,
   ActionSubmission,
 } from "./sender.js";
+export { createReplayRequester } from "./replay.js";
+export type { ReplayRequester, ReplayRequesterOptions, ReplayResult } from "./replay.js";

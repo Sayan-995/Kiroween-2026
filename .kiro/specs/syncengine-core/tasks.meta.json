@@ -646,6 +646,16 @@
         "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
         "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
         "timestamp": 1794133751605
+      },
+      {
+        "executionId": "05d0c03a-c82e-4125-9e1e-4e28baf45591",
+        "chatSessionId": "sess_8709c489-7c21-4484-93c0-2f59b608adbb",
+        "timestamp": 1794144466443
+      },
+      {
+        "executionId": "05d0c03a-c82e-4125-9e1e-4e28baf45591",
+        "chatSessionId": "sess_8709c489-7c21-4484-93c0-2f59b608adbb",
+        "timestamp": 1794144696114
       }
     ],
     "7.2 StateReconstructor: start from nearest snapshot": [
@@ -653,6 +663,16 @@
         "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
         "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
         "timestamp": 1794133752014
+      },
+      {
+        "executionId": "05d0c03a-c82e-4125-9e1e-4e28baf45591",
+        "chatSessionId": "sess_8709c489-7c21-4484-93c0-2f59b608adbb",
+        "timestamp": 1794144700498
+      },
+      {
+        "executionId": "05d0c03a-c82e-4125-9e1e-4e28baf45591",
+        "chatSessionId": "sess_8709c489-7c21-4484-93c0-2f59b608adbb",
+        "timestamp": 1794144769884
       }
     ],
     "7.3 Snapshot policy": [
@@ -660,6 +680,16 @@
         "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
         "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
         "timestamp": 1794133752511
+      },
+      {
+        "executionId": "05d0c03a-c82e-4125-9e1e-4e28baf45591",
+        "chatSessionId": "sess_8709c489-7c21-4484-93c0-2f59b608adbb",
+        "timestamp": 1794144773133
+      },
+      {
+        "executionId": "05d0c03a-c82e-4125-9e1e-4e28baf45591",
+        "chatSessionId": "sess_8709c489-7c21-4484-93c0-2f59b608adbb",
+        "timestamp": 1794144828514
       }
     ],
     "7.4 Checkpoint policy": [
@@ -667,6 +697,16 @@
         "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
         "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
         "timestamp": 1794133752881
+      },
+      {
+        "executionId": "05d0c03a-c82e-4125-9e1e-4e28baf45591",
+        "chatSessionId": "sess_8709c489-7c21-4484-93c0-2f59b608adbb",
+        "timestamp": 1794144832251
+      },
+      {
+        "executionId": "05d0c03a-c82e-4125-9e1e-4e28baf45591",
+        "chatSessionId": "sess_8709c489-7c21-4484-93c0-2f59b608adbb",
+        "timestamp": 1794144884858
       }
     ],
     "7.5 Client replay request": [
@@ -674,6 +714,16 @@
         "executionId": "b9209427-4881-42cb-9363-20f003558d6d",
         "chatSessionId": "sess_7cb0718c-401d-4c08-a6ac-751406c72ae7",
         "timestamp": 1794133753239
+      },
+      {
+        "executionId": "05d0c03a-c82e-4125-9e1e-4e28baf45591",
+        "chatSessionId": "sess_8709c489-7c21-4484-93c0-2f59b608adbb",
+        "timestamp": 1794144887902
+      },
+      {
+        "executionId": "05d0c03a-c82e-4125-9e1e-4e28baf45591",
+        "chatSessionId": "sess_8709c489-7c21-4484-93c0-2f59b608adbb",
+        "timestamp": 1794145276945
       }
     ],
     "8.1 Path diffing of before/after state": [
@@ -1073,6 +1123,13 @@
         "executionId": "7831b087-50ef-48a8-a934-8f85bde046da",
         "chatSessionId": "sess_47970117-47e9-42fe-afd3-52a8ba91e8be",
         "timestamp": 1794144083898
+      }
+    ],
+    "7. Replay, snapshots, checkpoints": [
+      {
+        "executionId": "05d0c03a-c82e-4125-9e1e-4e28baf45591",
+        "chatSessionId": "sess_8709c489-7c21-4484-93c0-2f59b608adbb",
+        "timestamp": 1794145277341
       }
     ]
   }

@@ -15,6 +15,8 @@ export type {
   PongMessage,
   ProtocolMessage,
   RejectMessage,
+  ReplayRequestMessage,
+  ReplayResultMessage,
   ServerMessage,
 } from "./messages.js";
 export { SLOW_CONSUMER_CLOSE_CODE, SLOW_CONSUMER_CLOSE_REASON } from "./backpressure.js";
