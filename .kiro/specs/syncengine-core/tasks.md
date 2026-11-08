@@ -40,22 +40,22 @@ Follows the suggested build order. Each task lists the requirements it satisfies
   - [x] 3.4 Cross-run stability tests and published test vectors
     - _Requirements: R2, AC-3_
 
-- [ ] 4. Log and in-memory store
-  - [~] 4.1 Header creation and format version stamping
+- [x] 4. Log and in-memory store
+  - [x] 4.1 Header creation and format version stamping
     - _Requirements: R3_
-  - [~] 4.2 Entry hash chaining
+  - [x] 4.2 Entry hash chaining
     - _Requirements: R3_
-  - [~] 4.3 Append-only writer with sequence continuity checks
+  - [x] 4.3 Append-only writer with sequence continuity checks
     - _Requirements: R3_
-  - [~] 4.4 Streaming log reader
+  - [x] 4.4 Streaming log reader
     - _Requirements: R3, R12_
-  - [~] 4.5 Export file format
+  - [x] 4.5 Export file format
     - _Requirements: R12_
-  - [~] 4.6 Import with format-version refusal
+  - [x] 4.6 Import with format-version refusal
     - _Requirements: R12, AC-2_
-  - [~] 4.7 In-memory LogStore
+  - [x] 4.7 In-memory LogStore
     - _Requirements: R3_
-  - [~] 4.8 In-memory SnapshotStore and ReceiptStore
+  - [x] 4.8 In-memory SnapshotStore and ReceiptStore
     - _Requirements: R3_
 
 - [ ] 5. Engine, middleware, rooms

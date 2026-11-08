@@ -1,1 +1,13 @@
 export const PACKAGE_NAME = "@syncengine/log";
+export { HeaderError, assertSupportedFormat, createHeader, hashHeader } from "./header.js";
+export { chainEntry, computeEntryHash, findChainBreak, verifyEntryHash } from "./entry.js";
+export type { ChainBreak, ChainBreakReason, EntryHashInput } from "./entry.js";
+export { LogWriteError, LogWriter } from "./writer.js";
+export { LogReader } from "./reader.js";
+export type { LogReaderOptions } from "./reader.js";
+export { exportLog, exportLogLines } from "./export.js";
+export { ImportError, importLogFile, importLogLines } from "./import.js";
+export type { ImportErrorCode, ImportedLog } from "./import.js";
+export type { ExportLogOptions, LogFile, LogRecord } from "./export.js";
+export type { LogWriteErrorCode, LogWriterOptions } from "./writer.js";
+export type { CreateHeaderInput, HeaderErrorCode } from "./header.js";

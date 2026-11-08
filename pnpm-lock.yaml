@@ -323,6 +323,10 @@ importers:
       '@syncengine/contracts':
         specifier: workspace:*
         version: link:../contracts
+    devDependencies:
+      '@syncengine/canonical':
+        specifier: workspace:*
+        version: link:../canonical
       '@syncengine/log':
         specifier: workspace:*
         version: link:../log

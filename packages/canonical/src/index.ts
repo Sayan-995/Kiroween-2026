@@ -1,5 +1,5 @@
 export const PACKAGE_NAME = "@syncengine/canonical";
-export { canonicalize, CanonicalizeError } from "./jcs.js";
+export { canonicalize, canonicalizeToString, CanonicalizeError } from "./jcs.js";
 export type { CanonicalValue, CanonicalizeErrorCode } from "./jcs.js";
 export { SHA256_NAME, createSha256, sha256 } from "./sha256.js";
 export {
