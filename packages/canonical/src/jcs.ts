@@ -4,6 +4,8 @@
  * Numbers: only safe integers are accepted; anything unsupported throws CanonicalizeError.
  */
 
+import { utf8ToBytes } from "@noble/hashes/utils";
+
 export type CanonicalValue =
   | null
   | boolean
@@ -34,26 +36,6 @@ export class CanonicalizeError extends TypeError {
     this.path = path;
   }
 }
-/** Dependency-free UTF-8 encoder (the base lib has no TextEncoder). Input is well-formed: lone surrogates are escaped. */
-function utf8(s: string): Uint8Array {
-  const out: number[] = [];
-  for (let i = 0; i < s.length; i++) {
-    let c = s.charCodeAt(i);
-    if (c >= 0xd800 && c <= 0xdbff && i + 1 < s.length) {
-      const d = s.charCodeAt(i + 1);
-      if (d >= 0xdc00 && d <= 0xdfff) {
-        c = 0x10000 + ((c - 0xd800) << 10) + (d - 0xdc00);
-        i++;
-      }
-    }
-    if (c < 0x80) out.push(c);
-    else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 63));
-    else if (c < 0x10000) out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
-    else out.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
-  }
-  return Uint8Array.from(out);
-}
-
 function compareUtf16(a: string, b: string): number {
   // JS string comparison is by UTF-16 code unit, exactly what RFC 8785 requires.
   return a < b ? -1 : a > b ? 1 : 0;
@@ -114,5 +96,5 @@ function serialize(value: unknown, path: Path, ancestors: readonly object[]): st
 }
 /** Returns the JCS canonical form of `value` encoded as UTF-8. */
 export function canonicalize(value: CanonicalValue): Uint8Array {
-  return utf8(serialize(value, [], []));
+  return utf8ToBytes(serialize(value, [], []));
 }

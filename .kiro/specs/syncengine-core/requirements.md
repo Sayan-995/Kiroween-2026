@@ -30,6 +30,7 @@ The room log is the source of truth. State, snapshots, blame index and checkpoin
 1. Code SHALL follow SOLID and ports-and-adapters.
 2. Patterns SHALL be used where they fit and be named in design docs: Strategy, Chain of Responsibility, Observer, Event Sourcing, Repository, Adapter, Pipeline, Factory, Registry.
 3. Public API changes SHALL bump a contracts version.
+4. General-purpose primitives (cryptographic hashes and signatures, byte and text encoding, WebSocket protocol, database drivers, ID generation) SHALL come from well-maintained, audited libraries pinned to exact versions, not from in-repo implementations. Domain logic stays in-repo.
 
 ### CC-3 Determinism
 1. Rules SHALL NOT access wall-clock time, unseeded randomness, floats, network or files.

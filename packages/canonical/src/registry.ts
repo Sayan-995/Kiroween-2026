@@ -2,6 +2,7 @@
  * Hash algorithm registry: names from the log header resolve to algorithm
  * implementations. Instance-based: no module-level mutable state.
  */
+import { bytesToHex } from "@noble/hashes/utils";
 import type { HashAlgorithm } from "@syncengine/contracts";
 import { canonicalize } from "./jcs.js";
 import type { CanonicalValue } from "./jcs.js";
@@ -61,9 +62,7 @@ export function createDefaultHashRegistry(): HashAlgorithmRegistry {
 
 /** Lowercase hex encoding of `bytes`. */
 export function toHex(bytes: Uint8Array): string {
-  let out = "";
-  for (const b of bytes) out += (b < 16 ? "0" : "") + b.toString(16);
-  return out;
+  return bytesToHex(bytes);
 }
 
 /** Digest of the canonical bytes of `value`. */
