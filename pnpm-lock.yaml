@@ -381,6 +381,9 @@ importers:
 
   packages/verify:
     dependencies:
+      '@syncengine/canonical':
+        specifier: workspace:*
+        version: link:../canonical
       '@syncengine/contracts':
         specifier: workspace:*
         version: link:../contracts
@@ -399,12 +402,19 @@ importers:
 
   tools/verify-cli:
     dependencies:
+      '@syncengine/canonical':
+        specifier: workspace:*
+        version: link:../../packages/canonical
       '@syncengine/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
       '@syncengine/verify':
         specifier: workspace:*
         version: link:../../packages/verify
+    devDependencies:
+      '@syncengine/log':
+        specifier: workspace:*
+        version: link:../../packages/log
 
 packages:
 

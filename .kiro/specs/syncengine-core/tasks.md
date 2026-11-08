@@ -153,24 +153,24 @@ Follows the suggested build order. Each task lists the requirements it satisfies
   - [x] 9.10 Concurrency tests for counter and list
     - _Requirements: AC-14, AC-15_
 
-- [ ] 10. Ephemeral channel
-  - [ ] 10.1 Ephemeral channel with per-sender rate limit; never logged
+- [x] 10. Ephemeral channel
+  - [x] 10.1 Ephemeral channel with per-sender rate limit; never logged
     - _Requirements: R13_
-  - [~] 10.2 Cleanup on disconnect and tests
+  - [x] 10.2 Cleanup on disconnect and tests
     - _Requirements: R13, AC-9_
 
-- [ ] 11. Verifier and CLI
-  - [~] 11.1 Verification pipeline skeleton and hash chain step
+- [x] 11. Verifier and CLI
+  - [x] 11.1 Verification pipeline skeleton and hash chain step
     - _Requirements: R11_
-  - [~] 11.2 Replay step
+  - [x] 11.2 Replay step
     - _Requirements: R11_
-  - [~] 11.3 Checkpoint step
+  - [x] 11.3 Checkpoint step
     - _Requirements: R11_
-  - [~] 11.4 Streaming reads and first-failure reporting
+  - [x] 11.4 Streaming reads and first-failure reporting
     - _Requirements: R11, AC-2_
-  - [~] 11.5 verify-cli: argument parsing and file loading
+  - [x] 11.5 verify-cli: argument parsing and file loading
     - _Requirements: R17_
-  - [~] 11.6 verify-cli: output and exit codes
+  - [x] 11.6 verify-cli: output and exit codes
     - _Requirements: R17_
 
 - [ ] 12. Test-kit
