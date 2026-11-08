@@ -173,22 +173,22 @@ Follows the suggested build order. Each task lists the requirements it satisfies
   - [x] 11.6 verify-cli: output and exit codes
     - _Requirements: R17_
 
-- [ ] 12. Test-kit
-  - [~] 12.1 FakeClock
+- [x] 12. Test-kit
+  - [x] 12.1 FakeClock
     - _Requirements: R15_
-  - [~] 12.2 SeededRng
+  - [x] 12.2 SeededRng
     - _Requirements: R15_
-  - [~] 12.3 FakeTransport
+  - [x] 12.3 FakeTransport
     - _Requirements: R15_
-  - [~] 12.4 Log and state assertions
+  - [x] 12.4 Log and state assertions
     - _Requirements: R15_
-  - [~] 12.5 Conflict and blame assertions
+  - [x] 12.5 Conflict and blame assertions
     - _Requirements: R15_
 
-- [ ] 13. Minimal example
-  - [~] 13.1 Shared counter app using public contracts only
+- [x] 13. Minimal example
+  - [x] 13.1 Shared counter app using public contracts only
     - _Requirements: R19_
-  - [~] 13.2 End-to-end test
+  - [x] 13.2 End-to-end test
     - _Requirements: R19, AC-10, AC-11_
 
 - [ ] 14. Documentation

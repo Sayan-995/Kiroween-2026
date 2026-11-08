@@ -19,11 +19,16 @@
     "clean": "tsc -b --clean"
   },
   "dependencies": {
-    "@syncengine/contracts": "workspace:*"
+    "@syncengine/blame": "workspace:*",
+    "@syncengine/canonical": "workspace:*",
+    "@syncengine/contracts": "workspace:*",
+    "@syncengine/replay": "workspace:*",
+    "@syncengine/verify": "workspace:*"
   },
   "devDependencies": {
-    "@syncengine/blame": "workspace:*",
     "@syncengine/conflict": "workspace:*",
-    "@syncengine/datatypes": "workspace:*"
+    "@syncengine/datatypes": "workspace:*",
+    "@syncengine/log": "workspace:*",
+    "@syncengine/store": "workspace:*"
   }
 }

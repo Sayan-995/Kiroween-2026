@@ -205,6 +205,25 @@ importers:
       '@syncengine/transport':
         specifier: workspace:*
         version: link:../../packages/transport
+    devDependencies:
+      '@syncengine/canonical':
+        specifier: workspace:*
+        version: link:../../packages/canonical
+      '@syncengine/log':
+        specifier: workspace:*
+        version: link:../../packages/log
+      '@syncengine/replay':
+        specifier: workspace:*
+        version: link:../../packages/replay
+      '@syncengine/store':
+        specifier: workspace:*
+        version: link:../../packages/store
+      '@syncengine/test-kit':
+        specifier: workspace:*
+        version: link:../../packages/test-kit
+      '@syncengine/verify':
+        specifier: workspace:*
+        version: link:../../packages/verify
 
   modules/anchor:
     dependencies:
@@ -352,19 +371,34 @@ importers:
 
   packages/test-kit:
     dependencies:
-      '@syncengine/contracts':
-        specifier: workspace:*
-        version: link:../contracts
-    devDependencies:
       '@syncengine/blame':
         specifier: workspace:*
         version: link:../blame
+      '@syncengine/canonical':
+        specifier: workspace:*
+        version: link:../canonical
+      '@syncengine/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@syncengine/replay':
+        specifier: workspace:*
+        version: link:../replay
+      '@syncengine/verify':
+        specifier: workspace:*
+        version: link:../verify
+    devDependencies:
       '@syncengine/conflict':
         specifier: workspace:*
         version: link:../conflict
       '@syncengine/datatypes':
         specifier: workspace:*
         version: link:../datatypes
+      '@syncengine/log':
+        specifier: workspace:*
+        version: link:../log
+      '@syncengine/store':
+        specifier: workspace:*
+        version: link:../store
 
   packages/transport:
     dependencies:

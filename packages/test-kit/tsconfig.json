@@ -12,7 +12,19 @@
   ],
   "references": [
     {
+      "path": "../../packages/blame"
+    },
+    {
       "path": "../../packages/contracts"
+    },
+    {
+      "path": "../../packages/canonical"
+    },
+    {
+      "path": "../../packages/replay"
+    },
+    {
+      "path": "../../packages/verify"
     }
   ]
 }
