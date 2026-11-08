@@ -34,7 +34,7 @@ function memoryLog(initial: Record<string, LogEntry[]> = {}): LogStore & { reads
 
 /** Terminal that appends accepted actions to the log, counting applications. */
 function setup(log: LogStore, options: { windowSize?: number; reject?: () => boolean } = {}) {
-  const dedupe = new Dedupe({ log, windowSize: options.windowSize });
+  const dedupe = new Dedupe({ log, ...(options.windowSize === undefined ? {} : { windowSize: options.windowSize }) });
   const chain = new MiddlewareChain([dedupe]);
   const counter = { applied: 0 };
   const send = (room: string, s: SignedAction) =>

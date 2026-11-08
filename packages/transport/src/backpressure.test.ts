@@ -26,7 +26,7 @@ class FakeServerSocket extends EventEmitter {
   terminate(): void {}
 }
 
-function fakeClientSocket(): ClientSocket & { sent: unknown[]; closed: [number | undefined, string | undefined][]; buffered: number } {
+function fakeClientSocket(): ClientSocket & { readyState: number; sent: unknown[]; closed: [number | undefined, string | undefined][]; buffered: number } {
   const s = {
     readyState: 0,
     buffered: 0,

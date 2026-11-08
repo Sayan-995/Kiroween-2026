@@ -75,6 +75,9 @@
     },
     {
       "path": "./examples/basic-app"
+    },
+    {
+      "path": "./examples/module-removal"
     }
   ]
 }

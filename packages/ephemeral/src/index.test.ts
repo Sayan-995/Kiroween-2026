@@ -130,7 +130,7 @@ describe("ephemeral", () => {
     };
     const { channel } = make(10, 10);
     channel.subscribe("b", () => undefined);
-    channel.send("a", { cursor: 1 });
+    channel.send("a", new Uint8Array([1]));
     channel.send("a", "typing");
     channel.disconnect("b");
     expect(calls).toEqual([]);

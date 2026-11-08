@@ -20,5 +20,11 @@
   },
   "dependencies": {
     "@syncengine/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "@syncengine/canonical": "workspace:*",
+    "@syncengine/rooms": "workspace:*",
+    "@syncengine/store": "workspace:*",
+    "@syncengine/test-kit": "workspace:*"
   }
 }

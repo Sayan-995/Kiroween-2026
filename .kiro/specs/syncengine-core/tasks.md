@@ -253,46 +253,46 @@ Follows the suggested build order. Each task lists the requirements it satisfies
     - Replace the e2e test's private `harness()` with the gateway; update `architecture.md`, `author-guide.md`, `conflict-guide.md` and `module-guide.md` so no text says a piece is "not wired yet"
     - _Requirements: R19, all_
 
-- [ ] 16. Optional modules (each independently)
-  - [~] 16.1 signing: key handling and entry signing
+- [x] 16. Optional modules (each independently)
+  - [x] 16.1 signing: key handling and entry signing
     - Use an audited Ed25519 library (`@noble/curves` or `@noble/ed25519`); do not implement the curve
     - _Requirements: R16_
-  - [~] 16.2 signing: verification and tests
+  - [x] 16.2 signing: verification and tests
     - Includes a verify step registered through the builder and gateway rejection of bad signatures
     - _Requirements: R16_
-  - [~] 16.3 seed-commit: commit and reveal
+  - [x] 16.3 seed-commit: commit and reveal
     - _Requirements: R16_
-  - [~] 16.4 anchor: adapter and checkpoint anchoring
+  - [x] 16.4 anchor: adapter and checkpoint anchoring
     - _Requirements: R16_
-  - [~] 16.5 anchor: unanchored fallback and tests
+  - [x] 16.5 anchor: unanchored fallback and tests
     - _Requirements: R16_
-  - [~] 16.6 persistence-sqlite: LogStore
+  - [x] 16.6 persistence-sqlite: LogStore
     - Use an existing SQLite driver (for example `better-sqlite3`) behind the LogStore port
     - _Requirements: R16_
-  - [~] 16.7 persistence-sqlite: SnapshotStore, ReceiptStore and tests
+  - [x] 16.7 persistence-sqlite: SnapshotStore, ReceiptStore and tests
     - _Requirements: R16_
-  - [~] 16.8 optimistic-client
+  - [x] 16.8 optimistic-client
     - _Requirements: R16_
-  - [~] 16.9 summary
+  - [x] 16.9 summary
     - _Requirements: R16_
-  - [~] 16.10 Test: removing all modules leaves a working system
+  - [x] 16.10 Test: removing all modules leaves a working system
     - _Requirements: R18, AC-10_
 
-- [ ] 17. Inspector
-  - [~] 17.1 Log loading and entry listing
+- [x] 17. Inspector
+  - [x] 17.1 Log loading and entry listing
     - _Requirements: R17_
-  - [~] 17.2 State-at-sequence and blame views
+  - [x] 17.2 State-at-sequence and blame views
     - _Requirements: R17_
 
-- [ ] 18. Acceptance suite
-  - [~] 18.1 AC-1 to AC-4
+- [x] 18. Acceptance suite
+  - [x] 18.1 AC-1 to AC-4
     - _Requirements: all_
-  - [~] 18.2 AC-5 to AC-9
+  - [x] 18.2 AC-5 to AC-9
     - _Requirements: all_
-  - [~] 18.3 AC-10 to AC-14
+  - [x] 18.3 AC-10 to AC-14
     - _Requirements: all_
-  - [~] 18.4 AC-15 to AC-17
+  - [x] 18.4 AC-15 to AC-17
     - _Requirements: all_
-  - [~] 18.5 Release readiness check
+  - [x] 18.5 Release readiness check
     - No package left as a `PACKAGE_NAME`-only skeleton, no TODO or stub code, no module-level mutable state; docs match the code; `pnpm build`, lint and the full test suite pass from a clean checkout
     - _Requirements: all_

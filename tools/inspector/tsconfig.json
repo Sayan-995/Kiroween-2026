@@ -1,8 +1,9 @@
-{
+﻿{
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "rootDir": "src",
-    "outDir": "dist"
+    "outDir": "dist",
+    "types": ["node"]
   },
   "include": [
     "src"
@@ -12,10 +13,20 @@
   ],
   "references": [
     {
+      "path": "../../packages/blame"
+    },
+    {
       "path": "../../packages/contracts"
+    },
+    {
+      "path": "../../packages/log"
+    },
+    {
+      "path": "../../packages/replay"
     },
     {
       "path": "../../packages/verify"
     }
   ]
 }
+

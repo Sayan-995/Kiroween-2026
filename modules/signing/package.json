@@ -19,6 +19,15 @@
     "clean": "tsc -b --clean"
   },
   "dependencies": {
+    "@noble/curves": "1.9.7",
     "@syncengine/contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "@syncengine/canonical": "workspace:*",
+    "@syncengine/gateway": "workspace:*",
+    "@syncengine/rooms": "workspace:*",
+    "@syncengine/store": "workspace:*",
+    "@syncengine/test-kit": "workspace:*",
+    "@syncengine/transport": "workspace:*"
   }
 }
