@@ -48,5 +48,7 @@ export type {
   Snapshot,
   SnapshotStore,
 } from "./storage.js";
+export type { AppDefinition, Result } from "./app.js";
+export type { ActionSpec, Schema, SchemaResult } from "./schema.js";
 export { ErrorCodes } from "./errors.js";
 export type { ConflictRejection, ErrorCode, Rejection } from "./errors.js";

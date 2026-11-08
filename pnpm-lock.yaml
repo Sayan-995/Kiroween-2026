@@ -284,6 +284,10 @@ importers:
       '@syncengine/log':
         specifier: workspace:*
         version: link:../log
+    devDependencies:
+      '@syncengine/canonical':
+        specifier: workspace:*
+        version: link:../canonical
 
   packages/ephemeral:
     dependencies:
@@ -311,12 +315,21 @@ importers:
 
   packages/rooms:
     dependencies:
+      '@syncengine/canonical':
+        specifier: workspace:*
+        version: link:../canonical
       '@syncengine/contracts':
         specifier: workspace:*
         version: link:../contracts
       '@syncengine/engine':
         specifier: workspace:*
         version: link:../engine
+      '@syncengine/log':
+        specifier: workspace:*
+        version: link:../log
+      '@syncengine/store':
+        specifier: workspace:*
+        version: link:../store
 
   packages/store:
     dependencies:
