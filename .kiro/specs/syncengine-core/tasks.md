@@ -117,18 +117,18 @@ Follows the suggested build order. Each task lists the requirements it satisfies
   - [x] 7.5 Client replay request
     - _Requirements: R7, AC-7_
 
-- [ ] 8. Blame index
-  - [~] 8.1 Path diffing of before/after state
+- [x] 8. Blame index
+  - [x] 8.1 Path diffing of before/after state
     - _Requirements: R8_
-  - [~] 8.2 Index structure and lastChange query
+  - [x] 8.2 Index structure and lastChange query
     - _Requirements: R8_
-  - [~] 8.3 history query
+  - [x] 8.3 history query
     - _Requirements: R8_
-  - [~] 8.4 changedSince for present and past sequence numbers
+  - [x] 8.4 changedSince for present and past sequence numbers
     - _Requirements: R8, AC-8_
-  - [~] 8.5 Rebuild from log
+  - [x] 8.5 Rebuild from log
     - _Requirements: R8_
-  - [~] 8.6 Brute-force comparison tests
+  - [x] 8.6 Brute-force comparison tests
     - _Requirements: R8, AC-17_
 
 - [ ] 9. Conflict module and datatypes
