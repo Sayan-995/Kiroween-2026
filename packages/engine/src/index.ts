@@ -22,6 +22,12 @@ export {
 } from "./validate-apply.js";
 
 export {
+  checkConflict,
+  type ConflictStageOptions,
+  type ConflictStageResult,
+} from "./conflict-stage.js";
+
+export {
   AppendStep,
   RoomCommit,
   type Appended,

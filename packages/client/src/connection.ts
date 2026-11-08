@@ -34,6 +34,8 @@ export interface ConnectionOptions {
   readonly backoff?: BackoffPolicy;
   /** Injected source in [0, 1) used only for jitter. Default is deterministic (0). */
   readonly random?: () => number;
+  /** Opaque credential sent with every join for the gateway's authenticator. */
+  readonly credentials?: string;
   /** Hook point for server messages (mirror and catch-up handling attach here). */
   readonly onMessage?: (msg: ProtocolMessage) => void;
 }
@@ -84,7 +86,12 @@ export function createConnection(options: ConnectionOptions): SyncConnection {
       onConnect(conn) {
         if (!current()) return;
         session.conn = conn;
-        link.send(conn, { type: "join", roomId: options.roomId, lastSeq: options.lastSeq() });
+        link.send(conn, {
+          type: "join",
+          roomId: options.roomId,
+          lastSeq: options.lastSeq(),
+          ...(options.credentials !== undefined ? { credentials: options.credentials } : {}),
+        });
         attempt = 0;
         setState("joined");
       },

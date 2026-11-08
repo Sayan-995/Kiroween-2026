@@ -1,31 +1,7 @@
-import type { Checkpoint, HashAlgorithm, LogEntry, LogHeader, Seq } from "@syncengine/contracts";
+import type { Seq, VerifyContext, VerifyStep } from "@syncengine/contracts";
 
-/** Produces a fresh checkpoint stream per call. */
-export type CheckpointSource = () => AsyncIterable<Checkpoint> | Iterable<Checkpoint>;
-
-/** Produces a fresh entry stream per call, so every step reads the log independently. */
-export type EntrySource = () => AsyncIterable<LogEntry>;
-
-/** Everything a step may read. Steps hold no state between runs. */
-export interface VerifyContext {
-  readonly header: LogHeader;
-  readonly hashAlgorithm: HashAlgorithm;
-  readonly entries: EntrySource;
-  /** Checkpoints in ascending seq order, fresh per call; absent when the log has none to check. */
-  readonly checkpoints?: CheckpointSource;
-}
-
-/** A failure reported by a single step. */
-export interface StepFailure {
-  readonly failedAtSeq: Seq;
-  readonly reason: string;
-}
-
-export interface VerifyStep {
-  readonly name: string;
-  /** Resolves to the first failure, or `undefined` when the step passes. */
-  run(ctx: VerifyContext): Promise<StepFailure | undefined>;
-}
+// The step types live in contracts so modules can contribute steps without importing verify.
+export type { CheckpointSource, EntrySource, StepFailure, VerifyContext, VerifyStep } from "@syncengine/contracts";
 
 export type VerifyResult =
   | { readonly ok: true }

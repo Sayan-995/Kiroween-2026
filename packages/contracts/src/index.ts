@@ -41,6 +41,7 @@ export type {
   TransportMessage,
 } from "./runtime.js";
 export type {
+  CheckpointStore,
   Head,
   LogStore,
   Receipt,
@@ -48,7 +49,32 @@ export type {
   Snapshot,
   SnapshotStore,
 } from "./storage.js";
+export type { ChangeLookup, ChangeRecord, PathChangeRecord } from "./change.js";
+export type {
+  ConflictFailure,
+  ConflictQuery,
+  ConflictResolverPort,
+  ConflictVerdict,
+  ProceedVerdict,
+  ProceedWithConflictVerdict,
+  RebaseVerdict,
+} from "./conflict.js";
+export type { Module, ServerBuilderHost } from "./module.js";
+export type {
+  CheckpointSource,
+  EntrySource,
+  StepFailure,
+  VerifyContext,
+  VerifyStep,
+} from "./verify.js";
 export type { StateAtPort, StateAtResult } from "./state.js";
+export type {
+  EphemeralChannelPort,
+  EphemeralHub,
+  EphemeralListener,
+  EphemeralSendResult,
+} from "./ephemeral.js";
+export type { AuthRequest, Authenticator, Identity } from "./auth.js";
 export type { AppDefinition, Result } from "./app.js";
 export type { ActionSpec, Schema, SchemaResult } from "./schema.js";
 export { ErrorCodes } from "./errors.js";

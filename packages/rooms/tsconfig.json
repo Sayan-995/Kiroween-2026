@@ -11,10 +11,15 @@
     "src/**/*.test.ts"
   ],
   "references": [
+    { "path": "../../packages/blame" },
     { "path": "../../packages/canonical" },
+    { "path": "../../packages/conflict" },
     { "path": "../../packages/engine" },
+    { "path": "../../packages/ephemeral" },
     { "path": "../../packages/log" },
+    { "path": "../../packages/replay" },
     { "path": "../../packages/store" },
+    { "path": "../../packages/verify" },
     {
       "path": "../../packages/contracts"
     }

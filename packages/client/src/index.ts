@@ -24,5 +24,7 @@ export type {
   ActionSenderOptions,
   ActionSubmission,
 } from "./sender.js";
+export { EPHEMERAL_ACTION_ID, createEphemeralChannel } from "./ephemeral.js";
+export type { EphemeralChannel, EphemeralChannelOptions, EphemeralEvent } from "./ephemeral.js";
 export { createReplayRequester } from "./replay.js";
 export type { ReplayRequester, ReplayRequesterOptions, ReplayResult } from "./replay.js";

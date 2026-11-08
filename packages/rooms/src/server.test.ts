@@ -3,7 +3,9 @@ import type { AppDefinition, RoomId, Schema, SignedAction } from "@syncengine/co
 import { createMemoryLogStore } from "@syncengine/store";
 import { describe, expect, it } from "vitest";
 import { InProcessRoomLease } from "./lease.js";
-import { RoomLeaseError, createServer, type Module } from "./server.js";
+import type { Module, VerifyStep } from "@syncengine/contracts";
+import { createMemoryReceiptStore, createMemorySnapshotStore, createMemoryCheckpointStore } from "@syncengine/store";
+import { RoomLeaseError, createServer } from "./server.js";
 
 interface State {
   total: number;
@@ -105,6 +107,31 @@ describe("createServer", () => {
     await server.submit(r("m"), act("1", 1));
     await server.close();
     expect(seen).toEqual(["mw:1", "entry:1"]);
+  });
+
+  it("lets a module set stores and add verify steps through the host", async () => {
+    const { clock } = setup();
+    const receipts = createMemoryReceiptStore();
+    const snapshots = createMemorySnapshotStore();
+    const checkpoints = createMemoryCheckpointStore();
+    const step = (name: string): VerifyStep => ({ name, run: async () => undefined });
+    const mod: Module = {
+      name: "extras",
+      install(host) {
+        host.receiptStore(receipts);
+        host.snapshotStore(snapshots);
+        host.checkpointStore(checkpoints);
+        host.verifyStep(step("one"));
+        host.verifyStep(step("two"));
+      },
+    };
+    const server = createServer(app).clock(clock).module(mod).build();
+    expect(server.receipts).toBe(receipts);
+    expect(server.verifySteps.map((s) => s.name)).toEqual(["one", "two"]);
+
+    const bare = createServer(app).clock(clock).build();
+    expect(bare.receipts).toBeUndefined();
+    expect(bare.verifySteps).toEqual([]);
   });
 
   it("requires a clock", () => {

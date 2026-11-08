@@ -1,0 +1,35 @@
+{
+  "name": "@syncengine/gateway",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -b",
+    "clean": "tsc -b --clean"
+  },
+  "dependencies": {
+    "@syncengine/contracts": "workspace:*",
+    "@syncengine/transport": "workspace:*"
+  },
+  "devDependencies": {
+    "@syncengine/canonical": "workspace:*",
+    "@syncengine/client": "workspace:*",
+    "@syncengine/rooms": "workspace:*",
+    "@syncengine/store": "workspace:*",
+    "@syncengine/test-kit": "workspace:*",
+    "@syncengine/verify": "workspace:*",
+    "@types/ws": "8.18.2",
+    "ws": "8.22.1"
+  }
+}

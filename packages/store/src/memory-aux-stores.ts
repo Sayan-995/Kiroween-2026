@@ -3,7 +3,16 @@
  * per-room state, so rooms are isolated and nothing is shared between instances.
  * Values are deep-copied on the way in and out so callers cannot mutate stored data.
  */
-import type { Receipt, ReceiptStore, RoomId, Seq, Snapshot, SnapshotStore } from "@syncengine/contracts";
+import type {
+  Checkpoint,
+  CheckpointStore,
+  Receipt,
+  ReceiptStore,
+  RoomId,
+  Seq,
+  Snapshot,
+  SnapshotStore,
+} from "@syncengine/contracts";
 
 /** Deep copy of a JSON-compatible value (snapshot state and receipt proofs are JSON by contract). */
 function copy<T>(value: T): T {
@@ -68,6 +77,34 @@ export class MemoryReceiptStore implements ReceiptStore {
   list(room: RoomId): Promise<readonly Receipt[]> {
     return Promise.resolve((this.rooms.get(room) ?? []).map((r) => copy(r)));
   }
+}
+
+export class MemoryCheckpointStore implements CheckpointStore {
+  private readonly rooms = new Map<RoomId, Checkpoint[]>();
+
+  put(room: RoomId, checkpoint: Checkpoint): Promise<void> {
+    const checkpoints = this.rooms.get(room) ?? [];
+    insertBySeq(checkpoints, { ...checkpoint }, true);
+    this.rooms.set(room, checkpoints);
+    return Promise.resolve();
+  }
+
+  latest(room: RoomId): Promise<Checkpoint | undefined> {
+    const last = this.rooms.get(room)?.at(-1);
+    return Promise.resolve(last === undefined ? undefined : { ...last });
+  }
+
+  async *list(room: RoomId): AsyncGenerator<Checkpoint, void, undefined> {
+    // Iterate a copy so puts during iteration do not disturb the stream.
+    for (const checkpoint of [...(this.rooms.get(room) ?? [])]) {
+      yield await Promise.resolve({ ...checkpoint });
+    }
+  }
+}
+
+/** Creates an empty, independent in-memory checkpoint store. */
+export function createMemoryCheckpointStore(): CheckpointStore {
+  return new MemoryCheckpointStore();
 }
 
 /** Creates an empty, independent in-memory snapshot store. */

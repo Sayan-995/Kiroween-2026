@@ -1,57 +1,34 @@
-import { canonicalize } from "@syncengine/canonical";
-import type { HashAlgorithm, SeededRng as SeededRngPort } from "@syncengine/contracts";
-
-/** Digest bytes consumed per draw. 6 bytes = 48 bits, within the safe integer range. */
-const DRAW_BYTES = 6;
-const DRAW_RANGE = 2 ** (8 * DRAW_BYTES);
-
-function assertMax(maxExclusive: number): void {
-  if (!Number.isSafeInteger(maxExclusive) || maxExclusive < 1) {
-    throw new RangeError(`maxExclusive must be a positive safe integer, got ${String(maxExclusive)}`);
-  }
-}
+import { createSeededRng, rngForEntry } from "@syncengine/canonical";
+import type { CanonicalValue } from "@syncengine/canonical";
+import type { HashAlgorithm, RoomId, SeededRng as SeededRngPort } from "@syncengine/contracts";
 
 /**
- * Deterministic random source for tests. Each draw hashes the seed and a counter
- * with the injected hash algorithm, so the stream is reproducible and the module
- * contains no generator of its own. Output is integers only, and each instance
- * holds its own counter.
+ * Deterministic random source for tests, built on the shared `createSeededRng`.
+ * `SeededRng.forEntry(alg, room, seq)` draws exactly what the server, replay and
+ * verifier draw for that entry.
  */
 export class SeededRng implements SeededRngPort {
-  private counter = 0;
+  private readonly inner: SeededRngPort;
 
   constructor(
     private readonly hash: HashAlgorithm,
-    private readonly seed: string,
-  ) {}
+    private readonly seed: CanonicalValue,
+  ) {
+    this.inner = createSeededRng(hash, seed);
+  }
 
-  /** Integer in [0, maxExclusive), using rejection sampling so results are unbiased. */
+  /** The generator the engine uses for the entry at `seq` in `room`. */
+  static forEntry(hash: HashAlgorithm, room: RoomId, seq: number): SeededRngPort {
+    return rngForEntry(hash, room, seq);
+  }
+
+  /** Integer in [0, maxExclusive), unbiased. */
   nextInt(maxExclusive: number): number {
-    assertMax(maxExclusive);
-    if (maxExclusive === 1) {
-      this.draw();
-      return 0;
-    }
-    // Largest multiple of maxExclusive that fits in the draw range; larger draws are rejected.
-    const limit = DRAW_RANGE - (DRAW_RANGE % maxExclusive);
-    if (maxExclusive > DRAW_RANGE) {
-      throw new RangeError(`maxExclusive must be at most ${DRAW_RANGE}, got ${maxExclusive}`);
-    }
-    for (;;) {
-      const n = this.draw();
-      if (n < limit) return n % maxExclusive;
-    }
+    return this.inner.nextInt(maxExclusive);
   }
 
   /** Returns an independent generator whose stream depends only on this seed and `label`. */
   fork(label: string): SeededRng {
-    return new SeededRng(this.hash, `${this.seed}/${label}`);
-  }
-
-  private draw(): number {
-    const digest = this.hash.digest(canonicalize({ seed: this.seed, counter: this.counter++ }));
-    let n = 0;
-    for (let i = 0; i < DRAW_BYTES; i++) n = n * 256 + (digest[i] ?? 0);
-    return n;
+    return new SeededRng(this.hash, { seed: this.seed, label });
   }
 }

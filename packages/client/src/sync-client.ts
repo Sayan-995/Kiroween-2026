@@ -1,4 +1,6 @@
-import type { Seq } from "@syncengine/contracts";
+import type { Rejection, Seq } from "@syncengine/contracts";
+import { createEphemeralChannel } from "./ephemeral.js";
+import type { EphemeralEvent } from "./ephemeral.js";
 import { createConnection } from "./connection.js";
 import type { ConnectionOptions, StateListener } from "./connection.js";
 import { createMirror } from "./mirror.js";
@@ -19,6 +21,12 @@ export interface SyncClient<S> {
   submit(submission: ActionSubmission): Promise<ActionResult>;
   /** Asks the server for the room state after `seq` (R7). */
   requestReplay<R = S>(seq: Seq): Promise<ReplayResult<R>>;
+  /** Sends a transient payload to the other members; false when not joined. Never logged or mirrored. */
+  sendEphemeral(payload: unknown): boolean;
+  /** Observes transient payloads from other members. */
+  onEphemeral(listener: (event: EphemeralEvent) => void): () => void;
+  /** Observes server refusals of ephemeral sends, such as rate limiting. */
+  onEphemeralError(listener: (rejection: Rejection) => void): () => void;
   getState(): S;
   /** Observes the mirrored state after each applied entry. */
   onChange(listener: (state: S, seq: Seq) => void): () => void;
@@ -36,16 +44,27 @@ export function createSyncClient<S, A>(options: SyncClientOptions<S, A>): SyncCl
       mirror.handleMessage(msg);
       sender.handleMessage(msg);
       replayer.handleMessage(msg);
+      ephemeral.handleMessage(msg);
     },
   });
   const mirror = createMirror<S, A>({
     ...options,
-    onGap: (last) => void connection.send({ type: "join", roomId: options.roomId, lastSeq: last }),
+    onGap: (last) =>
+      void connection.send({
+        type: "join",
+        roomId: options.roomId,
+        lastSeq: last,
+        ...(options.credentials !== undefined ? { credentials: options.credentials } : {}),
+      }),
   });
   const sender = createActionSender({ ...options, connection, lastSeq });
 
   const replayer = createReplayRequester({ roomId: options.roomId, connection });
+  const ephemeral = createEphemeralChannel({ roomId: options.roomId, connection });
   return {
+    sendEphemeral: (payload) => ephemeral.send(payload),
+    onEphemeral: (listener) => ephemeral.onMessage(listener),
+    onEphemeralError: (listener) => ephemeral.onError(listener),
     start: () => connection.start(),
     close: () => connection.close(),
     submit: (submission) => sender.submit(submission),

@@ -18,7 +18,7 @@ class FakeTransport implements Transport {
   }
 }
 
-function setup(lastSeq: () => number = () => 0) {
+function setup(lastSeq: () => number = () => 0, credentials?: string) {
   const transports: FakeTransport[] = [];
   const timers: { delay: number; run: () => void; cancelled: boolean }[] = [];
   const scheduler: Scheduler = {
@@ -35,6 +35,7 @@ function setup(lastSeq: () => number = () => 0) {
     roomId: "r1",
     lastSeq,
     scheduler,
+    ...(credentials !== undefined ? { credentials } : {}),
     backoff: { baseMs: 100, maxMs: 400 },
     createTransport: () => {
       const t = new FakeTransport();
@@ -57,6 +58,17 @@ describe("SyncClient connection", () => {
     expect(conn.state).toBe("joined");
     expect(JSON.parse(transports[0]!.sent[0]!)).toEqual({ type: "join", roomId: "r1", lastSeq: 7 });
     expect(states).toEqual(["connecting", "joined"]);
+  });
+
+  it("sends credentials with every join when configured", () => {
+    const { conn, transports, timers } = setup(() => 0, "token");
+    conn.start();
+    transports[0]!.handler!.onConnect("c");
+    expect(JSON.parse(transports[0]!.sent[0]!)).toEqual({ type: "join", roomId: "r1", lastSeq: 0, credentials: "token" });
+    transports[0]!.handler!.onClose("c");
+    timers[0]!.run();
+    transports[1]!.handler!.onConnect("c");
+    expect(JSON.parse(transports[1]!.sent[0]!).credentials).toBe("token");
   });
 
   it("reconnects with backoff and rejoins from the latest seq", () => {
