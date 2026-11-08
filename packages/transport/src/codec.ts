@@ -34,6 +34,8 @@ const CHECKS: Record<MessageType, (m: Rec) => boolean> = {
     isRec(m.rejection) &&
     m.rejection.ok === false &&
     isStr(m.rejection.code),
+  replay: (m) => isStr(m.roomId) && isStr(m.requestId) && isSeq(m.seq),
+  "replay-result": (m) => isStr(m.roomId) && isStr(m.requestId) && isSeq(m.seq) && "state" in m,
   ping: (m) => isStr(m.nonce),
   pong: (m) => isStr(m.nonce),
 };

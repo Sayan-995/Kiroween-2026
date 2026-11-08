@@ -1,6 +1,6 @@
 import { ErrorCodes } from "@syncengine/contracts";
-import type { ConnectionId, LogEntry, LogStore, RoomId, Seq } from "@syncengine/contracts";
-import type { JoinMessage } from "./messages.js";
+import type { ConnectionId, LogEntry, LogStore, RoomId, Seq, StateAtPort } from "@syncengine/contracts";
+import type { JoinMessage, ReplayRequestMessage } from "./messages.js";
 import type { MessageTransport } from "./typed-transport.js";
 
 export const DEFAULT_CATCH_UP_PAGE_SIZE = 100;
@@ -12,12 +12,16 @@ export interface SessionOptions {
   readonly pageSize?: number;
   /** Optional room existence check; rooms it rejects get an error reply. */
   readonly hasRoom?: (room: RoomId) => boolean | Promise<boolean>;
+  /** State-at-sequence port (replay package). Without it, replay requests are rejected. */
+  readonly stateAt?: StateAtPort;
 }
 
 /** Reconnect handshake and live fan-out, with per-connection state only. */
 export interface Session {
   /** Handles a `join`: streams entries after `lastSeq`, then live entries. */
   join(conn: ConnectionId, msg: JoinMessage): Promise<void>;
+  /** Answers a `replay` request with the room state at the requested sequence. */
+  replay(conn: ConnectionId, msg: ReplayRequestMessage): Promise<void>;
   /** Offers a newly appended entry to every connection joined to its room. */
   publish(room: RoomId, entry: LogEntry): void;
   /** Drops the connection's state. */
@@ -39,11 +43,11 @@ export function createSession(options: SessionOptions): Session {
   const pageSize = Math.max(1, options.pageSize ?? DEFAULT_CATCH_UP_PAGE_SIZE);
   const conns = new Map<ConnectionId, ConnState>();
 
-  const reject = (conn: ConnectionId, room: RoomId, message: string): void => {
+  const reject = (conn: ConnectionId, room: RoomId, message: string, actionId = "join"): void => {
     transport.send(conn, {
       type: "reject",
       roomId: room,
-      actionId: "join",
+      actionId,
       rejection: { ok: false, code: ErrorCodes.INVALID, message },
     });
   };
@@ -126,6 +130,24 @@ export function createSession(options: SessionOptions): Session {
       }
     },
 
+    async replay(conn, msg) {
+      const room = msg.roomId;
+      const fail = (message: string): void => reject(conn, room, message, msg.requestId);
+      if (options.stateAt === undefined) return fail("replay is not supported");
+      try {
+        if (options.hasRoom && !(await options.hasRoom(room))) return fail(`unknown room ${room}`);
+        const result = await options.stateAt.at(room, msg.seq);
+        transport.send(conn, {
+          type: "replay-result",
+          roomId: room,
+          requestId: msg.requestId,
+          seq: result.seq,
+          state: result.state,
+        });
+      } catch (err) {
+        fail(err instanceof Error ? err.message : "replay failed");
+      }
+    },
     publish(room, entry) {
       for (const [conn, st] of conns) {
         if (st.room !== room || entry.seq <= st.sent) continue;

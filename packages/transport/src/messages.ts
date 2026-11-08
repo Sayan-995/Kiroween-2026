@@ -51,6 +51,21 @@ export interface RejectMessage {
   readonly rejection: Rejection;
 }
 
+/** Client asks for the room state after `seq` (R7). `requestId` correlates the reply. */
+export interface ReplayRequestMessage {
+  readonly type: "replay";
+  readonly roomId: string;
+  readonly requestId: string;
+  readonly seq: Seq;
+}
+/** Server answers a replay request. Failures come back as `reject` with `actionId = requestId`. */
+export interface ReplayResultMessage {
+  readonly type: "replay-result";
+  readonly roomId: string;
+  readonly requestId: string;
+  readonly seq: Seq;
+  readonly state: unknown;
+}
 /** Liveness probe. */
 export interface PingMessage {
   readonly type: "ping";
@@ -63,8 +78,14 @@ export interface PongMessage {
   readonly nonce: string;
 }
 
-export type ClientMessage = JoinMessage | ActionMessage | PingMessage | PongMessage;
+export type ClientMessage =
+  | JoinMessage
+  | ActionMessage
+  | ReplayRequestMessage
+  | PingMessage
+  | PongMessage;
 export type ServerMessage =
+  | ReplayResultMessage
   | EntryMessage
   | CatchUpMessage
   | AckMessage
@@ -80,6 +101,8 @@ export const MESSAGE_TYPES = [
   "catch-up",
   "ack",
   "reject",
+  "replay",
+  "replay-result",
   "ping",
   "pong",
 ] as const;

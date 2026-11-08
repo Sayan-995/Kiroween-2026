@@ -105,16 +105,16 @@ Follows the suggested build order. Each task lists the requirements it satisfies
   - [x] 6.8 SyncClient local mirror and catch-up handling
     - _Requirements: R14, AC-16_
 
-- [ ] 7. Replay, snapshots, checkpoints
-  - [~] 7.1 StateReconstructor: replay from genesis
+- [x] 7. Replay, snapshots, checkpoints
+  - [x] 7.1 StateReconstructor: replay from genesis
     - _Requirements: R7, AC-1_
-  - [~] 7.2 StateReconstructor: start from nearest snapshot
+  - [x] 7.2 StateReconstructor: start from nearest snapshot
     - _Requirements: R7, AC-1_
-  - [~] 7.3 Snapshot policy
+  - [x] 7.3 Snapshot policy
     - _Requirements: R7_
-  - [~] 7.4 Checkpoint policy
+  - [x] 7.4 Checkpoint policy
     - _Requirements: R7_
-  - [~] 7.5 Client replay request
+  - [x] 7.5 Client replay request
     - _Requirements: R7, AC-7_
 
 - [ ] 8. Blame index
