@@ -44,6 +44,9 @@
       "path": "./packages/client"
     },
     {
+      "path": "./packages/gateway"
+    },
+    {
       "path": "./packages/test-kit"
     },
     {
@@ -72,6 +75,9 @@
     },
     {
       "path": "./examples/basic-app"
+    },
+    {
+      "path": "./examples/module-removal"
     }
   ]
 }

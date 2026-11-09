@@ -18,8 +18,22 @@
     "build": "tsc -b",
     "clean": "tsc -b --clean"
   },
+  "devDependencies": {
+    "@syncengine/client": "workspace:*",
+    "@syncengine/test-kit": "workspace:*",
+    "@syncengine/transport": "workspace:*"
+  },
+
   "dependencies": {
+    "@syncengine/blame": "workspace:*",
+    "@syncengine/canonical": "workspace:*",
+    "@syncengine/conflict": "workspace:*",
     "@syncengine/engine": "workspace:*",
+    "@syncengine/ephemeral": "workspace:*",
+    "@syncengine/log": "workspace:*",
+    "@syncengine/replay": "workspace:*",
+    "@syncengine/store": "workspace:*",
+    "@syncengine/verify": "workspace:*",
     "@syncengine/contracts": "workspace:*"
   }
 }

@@ -11,6 +11,9 @@
       "default": "./dist/index.js"
     }
   },
+  "bin": {
+    "verify-cli": "dist/bin.js"
+  },
   "files": [
     "dist"
   ],
@@ -19,7 +22,11 @@
     "clean": "tsc -b --clean"
   },
   "dependencies": {
+    "@syncengine/canonical": "workspace:*",
     "@syncengine/contracts": "workspace:*",
     "@syncengine/verify": "workspace:*"
+  },
+  "devDependencies": {
+    "@syncengine/log": "workspace:*"
   }
 }
