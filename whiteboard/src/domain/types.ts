@@ -1,0 +1,91 @@
+import type { ActorId, LogicalTime, Seq } from "@syncengine/contracts";
+
+export type GeometricShapeKind = "rectangle" | "ellipse" | "sticky_note";
+export type ShapeKind = GeometricShapeKind | "connector";
+
+export interface BaseShape {
+  readonly id: string;
+  readonly kind: GeometricShapeKind;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly color: string;
+  readonly label?: string;
+  readonly createdAt: LogicalTime;
+  readonly createdBy: ActorId;
+}
+
+export interface ConnectorShape extends Omit<BaseShape, "kind"> {
+  readonly kind: "connector";
+  readonly fromShapeId: string;
+  readonly toShapeId: string;
+  readonly style?: "solid" | "dashed";
+}
+
+export type Shape = BaseShape | ConnectorShape;
+
+export interface ElementClaim {
+  readonly actor: ActorId;
+  readonly seq: Seq;
+  readonly time: LogicalTime;
+}
+
+export interface WhiteboardState {
+  readonly shapes: Readonly<Record<string, Shape>>;
+  readonly claims: Readonly<Record<string, ElementClaim>>;
+  readonly deletedShapes: Readonly<Record<string, Shape>>;
+}
+
+export interface CreateShapePayload {
+  readonly shape: Shape;
+}
+
+export interface MoveShapePayload {
+  readonly id: string;
+  readonly dx: number;
+  readonly dy: number;
+}
+
+export interface ResizeShapePayload {
+  readonly id: string;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface LabelShapePayload {
+  readonly id: string;
+  readonly label: string;
+}
+
+export interface DeleteShapePayload {
+  readonly id: string;
+}
+
+export interface RestoreShapePayload {
+  readonly id: string;
+}
+
+export interface ClaimElementPayload {
+  readonly id: string;
+}
+
+export interface ReleaseElementPayload {
+  readonly id: string;
+}
+
+export interface RestoreBoardPayload {
+  readonly targetSeq: number;
+  readonly snapshotState: WhiteboardState;
+}
+
+export type WhiteboardAction =
+  | { readonly type: "create_shape"; readonly payload: CreateShapePayload }
+  | { readonly type: "move_shape"; readonly payload: MoveShapePayload }
+  | { readonly type: "resize_shape"; readonly payload: ResizeShapePayload }
+  | { readonly type: "label_shape"; readonly payload: LabelShapePayload }
+  | { readonly type: "delete_shape"; readonly payload: DeleteShapePayload }
+  | { readonly type: "restore_shape"; readonly payload: RestoreShapePayload }
+  | { readonly type: "claim_element"; readonly payload: ClaimElementPayload }
+  | { readonly type: "release_element"; readonly payload: ReleaseElementPayload }
+  | { readonly type: "restore_board"; readonly payload: RestoreBoardPayload };

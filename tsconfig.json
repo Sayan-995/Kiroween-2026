@@ -73,11 +73,6 @@
     {
       "path": "./tools/inspector"
     },
-    {
-      "path": "./examples/basic-app"
-    },
-    {
-      "path": "./examples/module-removal"
-    }
+    { "path": "./whiteboard" }
   ]
 }

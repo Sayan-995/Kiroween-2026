@@ -1,0 +1,229 @@
+import { describe, expect, it } from "vitest";
+import {
+  createShapeSchema,
+  moveShapeSchema,
+  resizeShapeSchema,
+  labelShapeSchema,
+  idOnlySchema,
+  restoreBoardSchema,
+  whiteboardSchemas,
+} from "../src/domain/schemas.js";
+
+describe("whiteboard action schemas", () => {
+  describe("createShapeSchema", () => {
+    it("accepts a valid rectangle shape payload", () => {
+      const res = createShapeSchema.safeParse({
+        shape: {
+          id: "rect-1",
+          kind: "rectangle",
+          x: 100,
+          y: 200,
+          width: 150,
+          height: 80,
+          color: "#4f46e5",
+          label: "Architecture Box",
+          createdAt: 1,
+          createdBy: "user-1",
+        },
+      });
+      expect(res.success).toBe(true);
+    });
+
+    it("accepts a valid connector shape payload", () => {
+      const res = createShapeSchema.safeParse({
+        shape: {
+          id: "conn-1",
+          kind: "connector",
+          x: 0,
+          y: 0,
+          width: 100,
+          height: 100,
+          color: "#000000",
+          fromShapeId: "rect-1",
+          toShapeId: "rect-2",
+          style: "solid",
+          createdAt: 2,
+          createdBy: "user-1",
+        },
+      });
+      expect(res.success).toBe(true);
+    });
+
+    it("rejects floating-point coordinates (strict determinism requirement)", () => {
+      const res = createShapeSchema.safeParse({
+        shape: {
+          id: "rect-1",
+          kind: "rectangle",
+          x: 100.5,
+          y: 200,
+          width: 150,
+          height: 80,
+          color: "#ffffff",
+        },
+      });
+      expect(res.success).toBe(false);
+      if (!res.success) {
+        expect(res.message).toContain("safe integer");
+      }
+    });
+
+    it("rejects non-positive dimensions", () => {
+      const resZero = createShapeSchema.safeParse({
+        shape: {
+          id: "rect-1",
+          kind: "rectangle",
+          x: 100,
+          y: 200,
+          width: 0,
+          height: 80,
+          color: "#ffffff",
+        },
+      });
+      expect(resZero.success).toBe(false);
+
+      const resNeg = createShapeSchema.safeParse({
+        shape: {
+          id: "rect-1",
+          kind: "rectangle",
+          x: 100,
+          y: 200,
+          width: 100,
+          height: -50,
+          color: "#ffffff",
+        },
+      });
+      expect(resNeg.success).toBe(false);
+    });
+
+    it("rejects unknown shape kind", () => {
+      const res = createShapeSchema.safeParse({
+        shape: {
+          id: "x-1",
+          kind: "triangle",
+          x: 10,
+          y: 10,
+          width: 50,
+          height: 50,
+          color: "#000",
+        },
+      });
+      expect(res.success).toBe(false);
+    });
+
+    it("rejects connector missing fromShapeId or toShapeId", () => {
+      const res = createShapeSchema.safeParse({
+        shape: {
+          id: "conn-1",
+          kind: "connector",
+          x: 0,
+          y: 0,
+          width: 10,
+          height: 10,
+          color: "#000",
+          fromShapeId: "rect-1",
+        },
+      });
+      expect(res.success).toBe(false);
+    });
+  });
+
+  describe("moveShapeSchema", () => {
+    it("accepts valid integer dx and dy deltas", () => {
+      const res = moveShapeSchema.safeParse({ id: "shape-1", dx: -15, dy: 30 });
+      expect(res.success).toBe(true);
+    });
+
+    it("rejects floating-point deltas", () => {
+      const res = moveShapeSchema.safeParse({ id: "shape-1", dx: 12.34, dy: 0 });
+      expect(res.success).toBe(false);
+    });
+
+    it("rejects empty id", () => {
+      const res = moveShapeSchema.safeParse({ id: "", dx: 10, dy: 20 });
+      expect(res.success).toBe(false);
+    });
+  });
+
+  describe("resizeShapeSchema", () => {
+    it("accepts valid positive integer dimensions", () => {
+      const res = resizeShapeSchema.safeParse({ id: "shape-1", width: 200, height: 120 });
+      expect(res.success).toBe(true);
+    });
+
+    it("rejects non-positive or float dimensions", () => {
+      expect(resizeShapeSchema.safeParse({ id: "shape-1", width: 0, height: 100 }).success).toBe(false);
+      expect(resizeShapeSchema.safeParse({ id: "shape-1", width: 100.5, height: 100 }).success).toBe(false);
+    });
+  });
+
+  describe("labelShapeSchema", () => {
+    it("accepts string label", () => {
+      const res = labelShapeSchema.safeParse({ id: "shape-1", label: "New Title" });
+      expect(res.success).toBe(true);
+    });
+
+    it("rejects non-string label", () => {
+      const res = labelShapeSchema.safeParse({ id: "shape-1", label: 123 });
+      expect(res.success).toBe(false);
+    });
+  });
+
+  describe("idOnlySchema (claim, release, delete, restore)", () => {
+    it("accepts valid id", () => {
+      expect(idOnlySchema.safeParse({ id: "shape-1" }).success).toBe(true);
+    });
+
+    it("rejects non-object or missing id", () => {
+      expect(idOnlySchema.safeParse("shape-1").success).toBe(false);
+      expect(idOnlySchema.safeParse({}).success).toBe(false);
+      expect(idOnlySchema.safeParse({ id: "" }).success).toBe(false);
+    });
+  });
+
+  describe("restoreBoardSchema", () => {
+    it("accepts valid targetSeq and snapshotState", () => {
+      const res = restoreBoardSchema.safeParse({
+        targetSeq: 42,
+        snapshotState: {
+          shapes: {},
+          claims: {},
+          deletedShapes: {},
+        },
+      });
+      expect(res.success).toBe(true);
+    });
+
+    it("rejects negative targetSeq", () => {
+      const res = restoreBoardSchema.safeParse({
+        targetSeq: -1,
+        snapshotState: { shapes: {}, claims: {}, deletedShapes: {} },
+      });
+      expect(res.success).toBe(false);
+    });
+
+    it("rejects missing snapshot fields", () => {
+      const res = restoreBoardSchema.safeParse({
+        targetSeq: 5,
+        snapshotState: { shapes: {} },
+      });
+      expect(res.success).toBe(false);
+    });
+  });
+
+  describe("whiteboardSchemas mapping", () => {
+    it("defines schemas for all 9 action types", () => {
+      const keys = Object.keys(whiteboardSchemas);
+      expect(keys).toEqual([
+        "create_shape",
+        "move_shape",
+        "resize_shape",
+        "label_shape",
+        "delete_shape",
+        "restore_shape",
+        "claim_element",
+        "release_element",
+        "restore_board",
+      ]);
+    });
+  });
+});

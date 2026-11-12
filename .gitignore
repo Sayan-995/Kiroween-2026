@@ -3,3 +3,9 @@ dist/
 *.tsbuildinfo
 examples
 .vscode
+.agents/
+AGENTS.MD
+explanation.md
+overview.md
+tradeoffs.md
+.DS_Store

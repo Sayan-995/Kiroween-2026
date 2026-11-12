@@ -1,0 +1,29 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist"
+  },
+  "include": [
+    "src"
+  ],
+  "exclude": [
+    "src/**/*.test.ts",
+    "test/**/*.ts"
+  ],
+  "references": [
+    { "path": "../packages/contracts" },
+    { "path": "../packages/canonical" },
+    { "path": "../packages/datatypes" },
+    { "path": "../packages/rooms" },
+    { "path": "../packages/client" },
+    { "path": "../packages/gateway" },
+    { "path": "../packages/transport" },
+    { "path": "../packages/store" },
+    { "path": "../packages/replay" },
+    { "path": "../packages/verify" },
+    { "path": "../packages/blame" },
+    { "path": "../packages/engine" },
+    { "path": "../packages/log" }
+  ]
+}

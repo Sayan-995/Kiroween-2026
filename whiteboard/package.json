@@ -1,0 +1,32 @@
+{
+  "name": "@syncengine/whiteboard",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -b",
+    "clean": "tsc -b --clean",
+    "dev": "vite",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@syncengine/blame": "workspace:*",
+    "@syncengine/canonical": "workspace:*",
+    "@syncengine/client": "workspace:*",
+    "@syncengine/contracts": "workspace:*",
+    "@syncengine/datatypes": "workspace:*",
+    "@syncengine/engine": "workspace:*",
+    "@syncengine/gateway": "workspace:*",
+    "@syncengine/log": "workspace:*",
+    "@syncengine/replay": "workspace:*",
+    "@syncengine/rooms": "workspace:*",
+    "@syncengine/store": "workspace:*",
+    "@syncengine/transport": "workspace:*",
+    "@syncengine/verify": "workspace:*"
+  },
+  "devDependencies": {
+    "@syncengine/test-kit": "workspace:*"
+  }
+}
