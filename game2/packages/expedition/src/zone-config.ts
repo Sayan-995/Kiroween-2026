@@ -6,7 +6,9 @@ import { sha256Bytes } from './state-hash.js';
 
 const ruleIntSchema = z.number().int().safe();
 const pointSchema = z.tuple([ruleIntSchema, ruleIntSchema]);
-const poiSchema = z.object({ id: z.string().min(1), at: z.tuple([ruleIntSchema, ruleIntSchema, ruleIntSchema]), elevated: z.boolean().optional() });
+const point3Schema = z.tuple([ruleIntSchema, ruleIntSchema, ruleIntSchema]);
+const normalisedPoint3Schema = z.object({ x: ruleIntSchema, y: ruleIntSchema, z: ruleIntSchema });
+const poiSchema = z.object({ id: z.string().min(1), at: z.union([point3Schema, normalisedPoint3Schema]), elevated: z.boolean().optional() });
 const zoneSchema = z.object({ id: z.string().min(1), name: z.string().min(1), polygon: z.array(pointSchema).min(3).max(64), points: z.array(poiSchema) });
 const configSchema = z.object({ formatVersion: z.literal(1), zones: z.array(zoneSchema).min(6) });
 
@@ -72,11 +74,16 @@ export function validateZoneConfig(input: unknown): Result<ZoneConfig, ZoneConfi
       id: zone.id as ZoneConfig['zones'][number]['id'],
       name: zone.name,
       polygon: zone.polygon as unknown as ZoneConfig['zones'][number]['polygon'],
-      points: zone.points.map((point) => ({
-        id: point.id as ZoneConfig['zones'][number]['points'][number]['id'],
-        at: { x: point.at[0] as RuleInt, y: point.at[1] as RuleInt, z: point.at[2] as RuleInt },
-        ...(point.elevated === undefined ? {} : { elevated: point.elevated }),
-      })),
+      points: zone.points.map((point) => {
+        const at = Array.isArray(point.at)
+          ? { x: point.at[0] as RuleInt, y: point.at[1] as RuleInt, z: point.at[2] as RuleInt }
+          : { x: point.at.x as RuleInt, y: point.at.y as RuleInt, z: point.at.z as RuleInt };
+        return {
+          id: point.id as ZoneConfig['zones'][number]['points'][number]['id'],
+          at,
+          ...(point.elevated === undefined ? {} : { elevated: point.elevated }),
+        };
+      }),
     })),
   };
   const ids = new Set<string>();

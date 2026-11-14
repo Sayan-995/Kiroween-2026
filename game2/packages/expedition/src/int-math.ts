@@ -9,11 +9,11 @@ function ruleInt(value: number): RuleInt {
 }
 
 export function cmFromMetres(metres: number): RuleInt {
-  return ruleInt(Math.sign(metres) * Math.round(Math.abs(metres) * 100));
+  return ruleInt(Math.sign(metres) * Math.round((Math.abs(metres) + Number.EPSILON) * 100));
 }
 
 export function mradFromRadians(radians: number): RuleInt {
-  return ruleInt(Math.sign(radians) * Math.round(Math.abs(radians) * 1000));
+  return ruleInt(Math.sign(radians) * Math.round((Math.abs(radians) + Number.EPSILON) * 1000));
 }
 
 export function clamp(value: RuleInt, minimum: RuleInt, maximum: RuleInt): RuleInt {
