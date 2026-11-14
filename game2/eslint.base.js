@@ -22,17 +22,21 @@ const MODULE_SCOPE_RULES = [
 ];
 
 /**
- * @param {{ forbiddenImports?: string[]; deterministic?: boolean }} options
+ * @param {{ forbiddenImports?: string[]; deterministic?: boolean; workspaceOnlyContracts?: boolean }} options
  */
 export function createConfig(options = {}) {
-  const { forbiddenImports = [], deterministic = false } = options;
+  const { forbiddenImports = [], deterministic = false, workspaceOnlyContracts = false } = options;
   const rules = {
     "no-restricted-syntax": ["error", ...MODULE_SCOPE_RULES],
   };
-  if (forbiddenImports.length > 0) {
+  if (forbiddenImports.length > 0 || workspaceOnlyContracts) {
+    const patterns = [...forbiddenImports];
+    if (workspaceOnlyContracts) {
+      patterns.push("@game2/*", "!@game2/contracts");
+    }
     rules["no-restricted-imports"] = [
       "error",
-      { patterns: [{ group: forbiddenImports, message: "This package may not import this module (see design.md, package layout)." }] },
+      { patterns: [{ group: patterns, message: "This package may not import this module (see design.md, package layout)." }] },
     ];
   }
   if (deterministic) {
@@ -40,6 +44,7 @@ export function createConfig(options = {}) {
       "error",
       { name: "window", message: "No DOM in deterministic code." },
       { name: "document", message: "No DOM in deterministic code." },
+      { name: "Date", message: "No wall-clock time in deterministic code. Use the injected Clock." },
       { name: "performance", message: "No wall-clock time in deterministic code. Use the injected Clock." },
     ];
     rules["no-restricted-properties"] = [

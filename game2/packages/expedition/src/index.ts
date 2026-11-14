@@ -1,0 +1,13 @@
+export { cmFromMetres, mradFromRadians, clamp, distSq, pointInPolygon, assertRuleInts, findNonRuleInt } from './int-math.js';
+export { createModuleRng } from './rng.js';
+export { stateHash, sha256Bytes } from './state-hash.js';
+export { createMemoryLogStore } from './log-memory.js';
+export { buildModuleGraph } from './registry.js';
+export type { RegistryError, ModuleRegistry } from './registry.js';
+export { validateZoneConfig, zoneConfigSha256 } from './zone-config.js';
+export type { ZoneConfigError } from './zone-config.js';
+export { createExpeditionEngine } from './engine.js';
+export type { ExpeditionEngine, EngineDependencies, EngineError, TickResult } from './engine.js';
+export { replay, verify } from './replay.js';
+export type { ReplayDependencies, ReplayError, VerifyError } from './replay.js';
+export type { MatchState } from './core-module.js';

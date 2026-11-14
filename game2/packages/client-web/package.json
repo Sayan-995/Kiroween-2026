@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@game2/contracts": "workspace:*",
+    "@game2/expedition": "workspace:*",
     "@game2/physics-rapier": "workspace:*",
     "@game2/sim": "workspace:*",
     "@game2/terrain-assets": "workspace:*",

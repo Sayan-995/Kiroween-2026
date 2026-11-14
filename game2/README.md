@@ -1,8 +1,8 @@
-# game2
+# Astrolabe Island
 
-First-person battle royale shooter. Separate from `game/`; the old `showdown-arena-environment` specs do not apply here.
+Astrolabe Island is a cooperative first-person expedition game. It builds on the existing island terrain, movement, first-person camera, M16 viewmodel, weapon behavior, HUD, debug tools and terrain asset pipeline.
 
-First feature (`.kiro/specs/shooter-roam-terrain`): the shooter roams the terrain with W, A, S, D and Space and cannot pass through cliffs, buildings, rocks or tree trunks.
+The completed `shooter-roam-terrain` spec remains the base for the expedition work. Read the [game design](docs/game-design.md) and [expedition roadmap](docs/expedition-roadmap.md) for the cooperative game direction and its feature sequence.
 
 ## Run
 
