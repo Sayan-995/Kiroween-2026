@@ -1,0 +1,93 @@
+import type { Vec3 } from '@game2/contracts';
+import type { PerspectiveCamera } from 'three';
+import type { ClientOptions } from '../client-options.js';
+
+export interface FppCameraHooks {
+  /** Called when pointer lock is gained or lost. */
+  readonly onLockChange: (locked: boolean) => void;
+  /** Called when the browser refuses pointer lock. */
+  readonly onLockError: () => void;
+}
+
+export interface FppCamera {
+  /** Heading in radians. The same yaw goes into every Input_Frame. Yaw 0 looks along -Z. */
+  readonly yaw: number;
+  /** Looking angle in radians. Positive looks up. */
+  readonly pitch: number;
+  readonly locked: boolean;
+  attach(): void;
+  dispose(): void;
+  /** Adds an upward kick that fades out. Only the drawn view moves, not the aim used by the simulation. */
+  kick(pitchRad: number): void;
+  /** Puts the camera at the eyes of a character standing at `feet`. */
+  update(camera: PerspectiveCamera, feet: Vec3, deltaSeconds: number): void;
+}
+
+const DEG_TO_RAD = Math.PI / 180;
+/** How fast the kick fades, per second. */
+const KICK_DECAY = 9;
+
+export function createFppCamera(canvas: HTMLCanvasElement, doc: Document, options: ClientOptions, hooks: FppCameraHooks): FppCamera {
+  const pitchLimit = options.pitchLimitDeg * DEG_TO_RAD;
+  let yaw = 0;
+  let pitch = 0;
+  let punch = 0;
+  let attached = false;
+
+  const isLocked = (): boolean => doc.pointerLockElement === canvas;
+
+  const onMouseMove = (event: MouseEvent): void => {
+    if (!isLocked()) return;
+    // Moving the mouse right turns the view right, which is a negative yaw (forward is -Z at yaw 0).
+    yaw -= event.movementX * options.lookSensitivity;
+    // Moving the mouse down looks down.
+    pitch = Math.min(pitchLimit, Math.max(-pitchLimit, pitch - event.movementY * options.lookSensitivity));
+  };
+  const onClick = (): void => {
+    if (isLocked()) return;
+    try {
+      void Promise.resolve(canvas.requestPointerLock()).catch(() => hooks.onLockError());
+    } catch {
+      hooks.onLockError();
+    }
+  };
+  const onLockChange = (): void => hooks.onLockChange(isLocked());
+  const onLockError = (): void => hooks.onLockError();
+
+  return {
+    get yaw(): number {
+      return yaw;
+    },
+    get pitch(): number {
+      return pitch;
+    },
+    get locked(): boolean {
+      return isLocked();
+    },
+    attach(): void {
+      if (attached) return;
+      attached = true;
+      doc.addEventListener('mousemove', onMouseMove);
+      doc.addEventListener('pointerlockchange', onLockChange);
+      doc.addEventListener('pointerlockerror', onLockError);
+      canvas.addEventListener('click', onClick);
+    },
+    dispose(): void {
+      if (!attached) return;
+      attached = false;
+      doc.removeEventListener('mousemove', onMouseMove);
+      doc.removeEventListener('pointerlockchange', onLockChange);
+      doc.removeEventListener('pointerlockerror', onLockError);
+      canvas.removeEventListener('click', onClick);
+    },
+    kick(pitchRad: number): void {
+      punch += pitchRad;
+    },
+    update(camera, feet, deltaSeconds): void {
+      punch *= Math.exp(-KICK_DECAY * deltaSeconds);
+      camera.position.set(feet.x, feet.y + options.eyeHeight, feet.z);
+      camera.rotation.order = 'YXZ';
+      camera.rotation.set(Math.min(pitchLimit, pitch + punch), yaw, 0);
+    },
+  };
+}

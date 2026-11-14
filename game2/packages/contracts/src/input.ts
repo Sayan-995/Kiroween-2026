@@ -1,0 +1,22 @@
+/** The input for one simulation step. Axes are integers so that the frame is exact data. */
+export interface InputFrame {
+  /** D is +1, A is -1. */
+  readonly moveX: -1 | 0 | 1;
+  /** W (forward) is +1, S is -1. */
+  readonly moveZ: -1 | 0 | 1;
+  /** True on the one step that consumes a jump press. */
+  readonly jump: boolean;
+  /** Heading in radians. Yaw 0 looks along -Z. */
+  readonly yaw: number;
+  /** Shift held. Sprinting also needs forward movement. */
+  readonly sprint: boolean;
+  /** Fire held, or pressed since the previous step. */
+  readonly fire: boolean;
+  /** True on the one step that consumes a reload press. */
+  readonly reload: boolean;
+}
+
+/** Produces one InputFrame per fixed step. `yaw` is the current camera heading. */
+export interface InputSource {
+  sample(yaw: number): InputFrame;
+}

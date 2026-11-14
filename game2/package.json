@@ -1,0 +1,29 @@
+{
+  "name": "game2",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.18.0",
+  "scripts": {
+    "build": "pnpm -r build",
+    "test": "pnpm -r test",
+    "lint": "pnpm -r lint",
+    "assets:prepare": "pnpm --filter @game2/terrain-assets prepare-assets",
+    "dev": "pnpm -r --filter \"!@game2/client-web\" build && pnpm --filter @game2/client-web dev",
+    "spike": "node --experimental-transform-types --no-warnings --import ./tools/register-ts-hooks.mjs spike/rapier-terrain.ts"
+  },
+  "dependencies": {
+    "@game2/contracts": "workspace:*",
+    "@game2/physics-rapier": "workspace:*",
+    "@game2/sim": "workspace:*",
+    "@game2/terrain-assets": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "@typescript/native": "npm:typescript@7.0.2",
+    "eslint": "10.14.0",
+    "pure-rand": "8.4.2",
+    "typescript": "npm:@typescript/typescript6@6.0.2",
+    "typescript-eslint": "8.72.2"
+  }
+}

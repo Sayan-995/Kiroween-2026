@@ -1,0 +1,50 @@
+/** Client-side settings for the first-person view. Movement and weapon rules live in the simulation. */
+export interface ClientOptions {
+  /** URL prefix of the prepared assets. */
+  readonly assetBase: string;
+  /** Height of the eyes above the feet in metres. */
+  readonly eyeHeight: number;
+  readonly fovDeg: number;
+  /** Extra field of view while sprinting. */
+  readonly sprintFovBonusDeg: number;
+  /** Field of view of the weapon layer, which is drawn on top of the world. */
+  readonly viewmodelFovDeg: number;
+  readonly lookSensitivity: number;
+  readonly pitchLimitDeg: number;
+  /** Upward camera kick per shot, in radians. */
+  readonly recoilPitchRad: number;
+  /** Longest distance a shot can reach, in metres. */
+  readonly shotRange: number;
+}
+
+export const DEFAULT_CLIENT_OPTIONS: ClientOptions = Object.freeze({
+  assetBase: '/assets',
+  eyeHeight: 1.62,
+  fovDeg: 75,
+  sprintFovBonusDeg: 8,
+  viewmodelFovDeg: 70,
+  lookSensitivity: 0.0022,
+  pitchLimitDeg: 85,
+  recoilPitchRad: 0.012,
+  shotRange: 300,
+});
+
+/** Returns a list of problems, empty when the options are usable. */
+export function validateClientOptions(options: ClientOptions): readonly string[] {
+  const problems: string[] = [];
+  const positive: ReadonlyArray<readonly [keyof ClientOptions, number]> = [
+    ['eyeHeight', options.eyeHeight],
+    ['fovDeg', options.fovDeg],
+    ['viewmodelFovDeg', options.viewmodelFovDeg],
+    ['lookSensitivity', options.lookSensitivity],
+    ['pitchLimitDeg', options.pitchLimitDeg],
+    ['shotRange', options.shotRange],
+  ];
+  for (const [key, value] of positive) {
+    if (!Number.isFinite(value) || value <= 0) problems.push(`${key} must be a number greater than 0`);
+  }
+  if (!Number.isFinite(options.sprintFovBonusDeg) || options.sprintFovBonusDeg < 0) problems.push('sprintFovBonusDeg must be 0 or more');
+  if (!Number.isFinite(options.recoilPitchRad) || options.recoilPitchRad < 0) problems.push('recoilPitchRad must be 0 or more');
+  if (options.pitchLimitDeg >= 90) problems.push('pitchLimitDeg must be less than 90');
+  return problems;
+}

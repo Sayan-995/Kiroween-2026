@@ -1,0 +1,11 @@
+Model Information:
+* title:	Animated Assault Rifle
+* source:	https://sketchfab.com/3d-models/animated-assault-rifle-46a12c6d46fe488191d4b08db97d2d2e
+* author:	JUST (https://sketchfab.com/teenjust500)
+
+Model License:
+* license type:	CC-BY-NC-4.0 (http://creativecommons.org/licenses/by-nc/4.0/)
+* requirements:	Author must be credited. No commercial use.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Animated Assault Rifle" (https://sketchfab.com/3d-models/animated-assault-rifle-46a12c6d46fe488191d4b08db97d2d2e) by JUST (https://sketchfab.com/teenjust500) licensed under CC-BY-NC-4.0 (http://creativecommons.org/licenses/by-nc/4.0/)

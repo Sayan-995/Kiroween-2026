@@ -1,0 +1,4 @@
+{
+  "include": ["Terrain_1", "Cliffs_2", "Haven_3", "Roads_5", "TerrainBase_6", "Object_17", "Object_19"],
+  "maxTriangles": 500000
+}
