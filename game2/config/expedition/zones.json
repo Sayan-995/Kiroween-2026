@@ -1,0 +1,44 @@
+{
+  "formatVersion": 1,
+  "zones": [
+    {
+      "id": "shipwreck-cove",
+      "name": "Shipwreck Cove",
+      "polygon": [[4600, 1000], [8000, 1000], [8000, 4600], [4600, 4600]],
+      "points": [
+        { "id": "spawn", "at": [6000, 405, 2800] },
+        { "id": "camp", "at": [6400, 405, 3200] }
+      ]
+    },
+    {
+      "id": "tidal-shrine",
+      "name": "Tidal Shrine",
+      "polygon": [[-17600, -13600], [-14400, -13600], [-14400, -10400], [-17600, -10400]],
+      "points": [{ "id": "shrine-door", "at": [-16000, 405, -12000] }]
+    },
+    {
+      "id": "jungle-observatory",
+      "name": "Jungle Observatory",
+      "polygon": [[-11600, -3600], [-8400, -3600], [-8400, -400], [-11600, -400]],
+      "points": [{ "id": "observatory", "at": [-10000, 3835, -2000] }]
+    },
+    {
+      "id": "cliff-settlement",
+      "name": "Cliff Settlement",
+      "polygon": [[1000, 1400], [4500, 1400], [4500, 4200], [1000, 4200]],
+      "points": [{ "id": "haven", "at": [2800, 725, 2800] }]
+    },
+    {
+      "id": "true-vault",
+      "name": "True Vault",
+      "polygon": [[10400, -9600], [13600, -9600], [13600, -6400], [10400, -6400]],
+      "points": [{ "id": "entrance", "at": [12000, 1725, -8000] }]
+    },
+    {
+      "id": "decoy-vault",
+      "name": "Decoy Vault",
+      "polygon": [[-5600, 10400], [-2400, 10400], [-2400, 13600], [-5600, 13600]],
+      "points": [{ "id": "entrance", "at": [-4000, 405, 12000] }]
+    }
+  ]
+}

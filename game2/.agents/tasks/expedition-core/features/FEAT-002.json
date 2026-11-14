@@ -1,0 +1,29 @@
+{
+  "id": "FEAT-002",
+  "type": "feat",
+  "description": "Author, validate, and approve the six real-terrain expedition zones. This feature depends on FEAT-001's ZoneConfig schema/hash but is deliberately separate because the approved specification requires the owner to choose final polygons from real collision candidates before implementation proceeds to the bridge.",
+  "status": "completed",
+  "steps": [
+    "Add the game2 package script zones:choose and create tools/choose-zones.ts following spike/rapier-terrain.ts's Node TypeScript runner pattern. The tool must load packages/client-web/public/assets/terrain/terrain.collision.json with readCollisionFile, create a Rapier world with createRapierWorldFactory, resolve the movement config, scan a 4 m downward-ray grid, retain walkable hits at or below maxSlopeClimbAngleDeg, and report candidate clusters by height, map-edge distance, and proximity to the Haven_3 bounds (X 14..41, Z 18..38). Its --check <file> path must load FEAT-001's zone schema and validate every non-elevated POI with resolveSpawn; dispose the physics world on every completed check path.",
+    "Run pnpm assets:prepare and pnpm zones:choose, then provide the owner a printed candidate table or top-down F6-overlay image identifying the proposed shipwreck-cove, tidal-shrine, jungle-observatory, cliff-settlement, true-vault, and decoy-vault polygons. Call send_message with severity warning and wait for the owner to approve or change the final polygons. Do not write final zones.json, remove spawn.json, or mark this feature completed until that approval arrives.",
+    "After approval, create config/expedition/zones.json with formatVersion 1 and the approved simple centimetre XZ polygons. Include all six exact ids, name each zone, include Shipwreck Cove spawn and camp, contain the Haven_3 cluster in cliff-settlement, and mark only POIs that cannot be ground-resolved as elevated. Run --check against this exact file and retain its candidate/ground-resolution result in findings.",
+    "Modify packages/terrain-assets/scripts/prepare.ts to create public/assets/expedition and copy config/expedition/zones.json there instead of copying config/spawn.json. Delete config/spawn.json only after zones.json is approved and copied. Update README.md's asset/spawn description to state that Shipwreck Cove's spawn lives in config/expedition/zones.json. Do not modify terrain source assets or unrelated generated assets.",
+    "Add packages/client-web/test/zones-on-terrain.test.ts because client-web already has runtime dependencies on terrain-assets, physics-rapier, and sim while @game2/expedition must not. Load the real generated collision file and approved zones file, run the expedition zone parser, create/dispose a Rapier world, and assert resolveSpawn succeeds for every POI unless elevated. Run it after pnpm assets:prepare."
+  ],
+  "acceptance_criteria": [
+    "Requirements 11.1–11.5: zones.json is version 1; defines the six required zones with 3–64-corner centimetre polygons; gives Shipwreck Cove spawn/camp; contains Haven_3 in cliff-settlement; validates IDs, containment, non-overlap, and SHA-256.",
+    "Requirement 11.3: final positions originate from real Collision_File raycasts/slope checks and each POI either resolves with resolveSpawn or is explicitly elevated.",
+    "Requirement 11.7: static asset preparation publishes zones.json, and the legacy config/spawn.json is removed only after approved zone data replaces it.",
+    "Requirement 14.5: Node integration test validates every real POI against the real Collision_File."
+  ],
+  "verification": [
+    "pnpm assets:prepare",
+    "pnpm zones:choose -- --check config/expedition/zones.json",
+    "pnpm --filter @game2/client-web test",
+    "pnpm build",
+    "pnpm lint",
+    "pnpm test"
+  ],
+  "blocked_reason": null,
+  "findings": "Owner approved the real-terrain candidates: Shipwreck Cove (60, 4.0, 28), Tidal Shrine (-160, 4.0, -120), Jungle Observatory (-100, 38.3, -20), Cliff Settlement (28, 7.2, 28), True Vault (120, 17.2, -80), and Decoy Vault (-40, 4.0, 120), all in metres. The validator found the originally approved Shipwreck Cove and Cliff Settlement polygons overlapped; the owner then approved moving Shipwreck Cove's west edge from X 40 m to X 46 m. The final zone file SHA-256 is a5e252ea7eac157f44ea62e4c75b09864bb473cdf3d24c10120aa1104d694965. Its check resolved all seven non-elevated POIs: cove spawn/camp, shrine door, observatory, Haven, true-vault entrance, and decoy-vault entrance. `npx pnpm@12.18.0 assets:prepare`, `build`, and `zones:choose -- --check config/expedition/zones.json` passed. Direct equivalent client real-terrain testing passed after preparation. The required pnpm client and workspace test commands are blocked by Vite/Oxc loading the parent baseline tsconfig.json, whose missing ../../../examples/basic-app project reference is outside game2. Workspace lint is blocked only by the baseline-uncommitted client-web/src/render-capacity.ts module-scope mutable-state errors. Bare pnpm is unavailable and Corepack fails its registry signing-key check."
+}

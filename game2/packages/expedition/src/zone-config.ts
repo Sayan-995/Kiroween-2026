@@ -66,29 +66,42 @@ function polygonsOverlap(left: readonly PolygonPoint[], right: readonly PolygonP
 export function validateZoneConfig(input: unknown): Result<ZoneConfig, ZoneConfigError> {
   const parsed = configSchema.safeParse(input);
   if (!parsed.success) return err({ message: `Zone config ${parsed.error.issues[0]?.path.join('.') ?? 'value'} is invalid` });
+  const config: ZoneConfig = {
+    formatVersion: parsed.data.formatVersion,
+    zones: parsed.data.zones.map((zone) => ({
+      id: zone.id as ZoneConfig['zones'][number]['id'],
+      name: zone.name,
+      polygon: zone.polygon as unknown as ZoneConfig['zones'][number]['polygon'],
+      points: zone.points.map((point) => ({
+        id: point.id as ZoneConfig['zones'][number]['points'][number]['id'],
+        at: { x: point.at[0] as RuleInt, y: point.at[1] as RuleInt, z: point.at[2] as RuleInt },
+        ...(point.elevated === undefined ? {} : { elevated: point.elevated }),
+      })),
+    })),
+  };
   const ids = new Set<string>();
-  for (const zone of parsed.data.zones) {
+  for (const zone of config.zones) {
     if (ids.has(zone.id)) return err({ message: `Duplicate zone id ${zone.id}` });
     ids.add(zone.id);
-    const points = zone.polygon as unknown as readonly PolygonPoint[];
+    const points = zone.polygon as readonly PolygonPoint[];
     if (hasCrossing(points)) return err({ message: `Zone ${zone.id} polygon is not simple` });
     const poiIds = new Set<string>();
     for (const poi of zone.points) {
       if (poiIds.has(poi.id)) return err({ message: `Zone ${zone.id} has duplicate point ${poi.id}` });
       poiIds.add(poi.id);
-      if (!pointInPolygon([poi.at[0] as RuleInt, poi.at[2] as RuleInt], points)) return err({ message: `Point ${zone.id}/${poi.id} lies outside its zone` });
+      if (!pointInPolygon([poi.at.x, poi.at.z], points)) return err({ message: `Point ${zone.id}/${poi.id} lies outside its zone` });
     }
   }
-  for (let left = 0; left < parsed.data.zones.length; left += 1) {
-    for (let right = left + 1; right < parsed.data.zones.length; right += 1) {
-      const first = parsed.data.zones[left];
-      const second = parsed.data.zones[right];
-      if (first !== undefined && second !== undefined && polygonsOverlap(first.polygon as unknown as readonly PolygonPoint[], second.polygon as unknown as readonly PolygonPoint[])) return err({ message: `Zones ${first.id} and ${second.id} overlap` });
+  for (let left = 0; left < config.zones.length; left += 1) {
+    for (let right = left + 1; right < config.zones.length; right += 1) {
+      const first = config.zones[left];
+      const second = config.zones[right];
+      if (first !== undefined && second !== undefined && polygonsOverlap(first.polygon as readonly PolygonPoint[], second.polygon as readonly PolygonPoint[])) return err({ message: `Zones ${first.id} and ${second.id} overlap` });
     }
   }
-  const cove = parsed.data.zones.find((zone) => zone.id === 'shipwreck-cove');
+  const cove = config.zones.find((zone) => zone.id === 'shipwreck-cove');
   if (cove === undefined || !cove.points.some((point) => point.id === 'spawn') || !cove.points.some((point) => point.id === 'camp')) return err({ message: 'shipwreck-cove requires spawn and camp points' });
-  return ok(parsed.data as unknown as ZoneConfig);
+  return ok(config);
 }
 
 export function zoneConfigSha256(bytes: Uint8Array): string {

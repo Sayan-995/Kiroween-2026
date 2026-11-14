@@ -169,6 +169,9 @@ importers:
       '@game2/contracts':
         specifier: workspace:*
         version: link:packages/contracts
+      '@game2/expedition':
+        specifier: workspace:*
+        version: link:packages/expedition
       '@game2/physics-rapier':
         specifier: workspace:*
         version: link:packages/physics-rapier

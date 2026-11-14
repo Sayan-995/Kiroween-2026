@@ -20,6 +20,7 @@ const fppLicense = join(game2, 'config', 'fpp-license.txt');
 const publicAssets = join(game2, 'packages', 'client-web', 'public', 'assets');
 const terrainTarget = join(publicAssets, 'terrain');
 const fppTarget = join(publicAssets, 'fpp');
+const expeditionTarget = join(publicAssets, 'expedition');
 
 function fail(message: string): never {
   console.error(`prepare failed: ${message}`);
@@ -46,6 +47,7 @@ const built = buildCollisionFile(
 if (!built.ok) fail(`${built.error.code}: ${built.error.message}`);
 
 mkdirSync(terrainTarget, { recursive: true });
+mkdirSync(expeditionTarget, { recursive: true });
 // The weapon folder is generated, so it is replaced as a whole (this also drops files from older weapon packs).
 rmSync(fppTarget, { recursive: true, force: true });
 mkdirSync(join(fppTarget, 'textures'), { recursive: true });
@@ -57,7 +59,8 @@ cpSync(fppLicense, join(fppTarget, 'license.txt'));
 for (const name of readdirSync(fppTextures)) {
   if (name.toLowerCase().endsWith('.png')) cpSync(join(fppTextures, name), join(fppTarget, 'textures', name));
 }
-cpSync(join(game2, 'config', 'spawn.json'), join(publicAssets, 'spawn.json'));
+cpSync(join(game2, 'config', 'expedition', 'zones.json'), join(expeditionTarget, 'zones.json'));
+rmSync(join(publicAssets, 'spawn.json'), { force: true });
 writeFileSync(join(terrainTarget, 'terrain.collision.json'), built.value.manifestText);
 writeFileSync(join(terrainTarget, 'terrain.collision.bin'), built.value.binary);
 
@@ -68,6 +71,7 @@ const m = built.value.manifest;
 const r = (n: number): string => n.toFixed(2);
 console.log(`Terrain copied to ${terrainTarget}`);
 console.log(`First-person weapon copied to ${fppTarget}`);
+console.log(`Expedition zones copied to ${expeditionTarget}`);
 console.log(`Collision: ${m.triangleCount} triangles, ${m.vertexCount} vertices, ${m.binary.byteLength} bytes`);
 console.log(`Bounds: x ${r(m.bounds.min.x)}..${r(m.bounds.max.x)}, y ${r(m.bounds.min.y)}..${r(m.bounds.max.y)}, z ${r(m.bounds.min.z)}..${r(m.bounds.max.z)}`);
 console.log(`Source scene.gltf sha256 ${sourceSha256}`);

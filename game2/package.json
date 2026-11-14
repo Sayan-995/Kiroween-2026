@@ -10,10 +10,12 @@
     "lint": "pnpm -r lint",
     "assets:prepare": "pnpm --filter @game2/terrain-assets prepare-assets",
     "dev": "pnpm -r --filter \"!@game2/client-web\" build && pnpm --filter @game2/client-web dev",
-    "spike": "node --experimental-transform-types --no-warnings --import ./tools/register-ts-hooks.mjs spike/rapier-terrain.ts"
+    "spike": "node --experimental-transform-types --no-warnings --import ./tools/register-ts-hooks.mjs spike/rapier-terrain.ts",
+    "zones:choose": "node --experimental-transform-types --no-warnings --import ./tools/register-ts-hooks.mjs tools/choose-zones.ts"
   },
   "dependencies": {
     "@game2/contracts": "workspace:*",
+    "@game2/expedition": "workspace:*",
     "@game2/physics-rapier": "workspace:*",
     "@game2/sim": "workspace:*",
     "@game2/terrain-assets": "workspace:*"
