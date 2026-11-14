@@ -3,3 +3,12 @@ dist/
 *.tsbuildinfo
 examples
 .vscode
+whiteboard
+
+# Asset packs are local only, except the sources game2's `pnpm assets:prepare` needs.
+/assets/*
+!/assets/terrain/
+!/assets/Fpp_Fbx/
+
+# Playwright MCP session logs and screenshots.
+.playwright-mcp/
