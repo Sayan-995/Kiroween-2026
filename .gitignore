@@ -12,3 +12,4 @@ whiteboard
 
 # Playwright MCP session logs and screenshots.
 .playwright-mcp/
+.vscode
