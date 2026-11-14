@@ -1,4 +1,4 @@
-import type { ByteSource, Clock, InputFrame, MovementConfig, PhysicsWorldFactory, PlayerState, Vec3 } from '@game2/contracts';
+import type { ByteSource, Clock, InputFrame, MovementConfig, PhysicsWorldFactory, PlayerState, Vec3, ZoneConfig } from '@game2/contracts';
 import { DEFAULT_WEAPON_CONFIG, createPlayerSim, createStepAccumulator, createWeaponSim, isSprinting, resolveSpawn } from '@game2/sim';
 import type { WeaponEvent, WeaponState } from '@game2/sim';
 import { readCollisionFile } from '@game2/terrain-assets';
@@ -16,6 +16,10 @@ import {
 } from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createFppCamera } from './camera/fpp-camera.js';
+import { createExpeditionHud } from './expedition/expedition-hud.js';
+import { createMatchBridge } from './expedition/match-bridge.js';
+import { createPresentationRegistry } from './expedition/presentation.js';
+import { createZoneOverlay } from './expedition/zone-overlay.js';
 import { DEFAULT_CLIENT_OPTIONS, validateClientOptions } from './client-options.js';
 import type { ClientOptions } from './client-options.js';
 import { createCreditsPanel } from './hud/credits-panel.js';
@@ -37,6 +41,9 @@ export interface GameDeps {
   readonly clock: Clock;
   readonly worldFactory: PhysicsWorldFactory;
   readonly movementConfig: MovementConfig;
+  readonly zones: ZoneConfig;
+  readonly zoneConfigBytes: Uint8Array;
+  readonly zoneConfigHash: string;
   readonly spawnPoint: { readonly x: number; readonly z: number };
   readonly options?: ClientOptions;
 }
@@ -130,16 +137,41 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   const world = created.value;
   const spawn = resolveSpawn(world, mesh.bounds, deps.spawnPoint, movementConfig);
   if (!spawn.ok) {
-    hud.fatal(`Spawn error: ${spawn.error.message}`);
+    hud.fatal(`Shipwreck Cove spawn error: ${spawn.error.message}`);
     world.dispose();
     renderer.dispose();
     return undefined;
   }
   const sim = createPlayerSim({ world, config: movementConfig, spawn: spawn.value, bounds: mesh.bounds });
   const weapon = createWeaponSim(weaponConfig);
+  const expeditionHud = createExpeditionHud(hud, deps.zones, movementConfig.fixedStepHz, () => clock.nowMs());
+  const presentation = createPresentationRegistry([expeditionHud.observer]);
+  const bridge = createMatchBridge({
+    zoneConfig: deps.zones,
+    zoneConfigBytes: deps.zoneConfigBytes,
+    search: win.location.search,
+    random: { getRandomValues: (values) => { win.crypto.getRandomValues(values as Uint32Array<ArrayBuffer>); } },
+    presentation,
+    onTick: (tick, stateHash, events) => expeditionHud.recordTick(tick, stateHash, events),
+    onRejection: (rejection) => expeditionHud.showRejection(rejection),
+  });
+  if (!bridge.ok) {
+    hud.fatal(`Expedition startup error: ${bridge.error.message}`);
+    world.dispose();
+    renderer.dispose();
+    return undefined;
+  }
+  if (bridge.value.engine.header.zoneConfig.sha256 !== deps.zoneConfigHash) {
+    hud.fatal('Expedition startup error: zones asset hash could not be verified.');
+    world.dispose();
+    renderer.dispose();
+    return undefined;
+  }
 
   const overlay = createCollisionOverlay(mesh);
   scene.add(overlay);
+  const zoneOverlay = createZoneOverlay(deps.zones, world);
+  scene.add(zoneOverlay.root);
   const impacts = createImpactEffects();
   scene.add(impacts.root);
 
@@ -169,6 +201,9 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     } else if (event.code === 'F4') {
       event.preventDefault();
       overlay.visible = !overlay.visible;
+    } else if (event.code === 'F6') {
+      event.preventDefault();
+      zoneOverlay.toggle();
     }
   };
   win.addEventListener('keydown', onFunctionKey);
@@ -226,6 +261,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       current = sim.step(stepInput);
       const weaponStep = weapon.step(stepInput);
       weaponState = weaponStep.state;
+      bridge.value.step(current, stepInput, weaponStep.events);
       for (const event of weaponStep.events) handleWeaponEvent(event, current);
     }
 
@@ -259,6 +295,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       fps,
       triangles: manifest.triangleCount,
     });
+    expeditionHud.refresh();
 
     renderer.clear();
     renderer.render(scene, camera);
@@ -276,6 +313,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       doc.removeEventListener('visibilitychange', onVisibility);
       input.dispose();
       rig.dispose();
+      zoneOverlay.dispose();
       world.dispose();
       renderer.dispose();
     },

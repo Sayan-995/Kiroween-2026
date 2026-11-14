@@ -13,8 +13,20 @@ export interface HudData {
   readonly triangles: number;
 }
 
+export interface ExpeditionHudData {
+  readonly title: string;
+  readonly time: string;
+  readonly zoneName: string | null;
+  readonly tick: number;
+  readonly stateHash: string | null;
+  readonly eventCount: number;
+  readonly eventTypes: readonly string[];
+  readonly rejection: string | null;
+}
+
 export interface Hud {
   update(data: HudData): void;
+  setExpedition(data: ExpeditionHudData): void;
   /** Shows or hides the debug panel (position, speed, ...). The ammo counter and the crosshair stay. */
   toggle(): void;
   /** Persistent hint, for example "Click the game to look around". Empty text hides it. */
@@ -55,14 +67,34 @@ export function createHud(doc: Document, root: HTMLElement): Hud {
 
   const hint = styled(doc, 'div', 'position:absolute;bottom:24px;left:0;right:0;text-align:center;font:16px system-ui,sans-serif;');
   hint.id = 'hud-hint';
-  const warnings = styled(doc, 'div', 'position:absolute;top:8px;right:8px;max-width:40vw;font:12px monospace;color:#ffd27a;text-align:right;');
+  const expedition = styled(doc, 'div', 'position:absolute;top:8px;right:8px;text-align:right;font:600 14px/1.5 system-ui,sans-serif;text-shadow:0 1px 2px #000;');
+  expedition.id = 'hud-expedition';
+  const expeditionInfo = styled(doc, 'div', 'white-space:pre-line;');
+  const rejection = styled(doc, 'div', 'min-height:21px;color:#ffd27a;font:12px/1.5 system-ui,sans-serif;');
+  expedition.append(expeditionInfo, rejection);
+  const warnings = styled(doc, 'div', 'position:absolute;top:68px;right:8px;max-width:40vw;font:12px monospace;color:#ffd27a;text-align:right;');
   warnings.id = 'hud-warnings';
   const fatalBox = styled(doc, 'div', 'position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(20,0,0,0.85);font:18px system-ui,sans-serif;padding:24px;text-align:center;');
   fatalBox.id = 'hud-fatal';
-  root.append(stats, crosshair, ammo, hint, warnings, fatalBox);
+  root.append(stats, crosshair, ammo, hint, expedition, warnings, fatalBox);
   let statsVisible = true;
+  let expeditionData: ExpeditionHudData | undefined;
+
+  const updateExpedition = (): void => {
+    if (expeditionData === undefined) return;
+    expeditionInfo.textContent = [
+      expeditionData.title,
+      `Expedition ${expeditionData.time}`,
+      expeditionData.zoneName === null ? 'Beyond mapped zones' : expeditionData.zoneName,
+    ].join('\n');
+    rejection.textContent = expeditionData.rejection ?? '';
+  };
 
   return {
+    setExpedition(data: ExpeditionHudData): void {
+      expeditionData = data;
+      updateExpedition();
+    },
     update({ state, weapon, reloadProgress, sprinting, reserveCapacity, infiniteReserve, fps, triangles }): void {
       ammoCount.textContent = `${weapon.magazine} / ${infiniteReserve ? '\u221e' : weapon.reserve}`;
       ammoCount.style.color = weapon.magazine === 0 ? '#ff6b6b' : '#fff';
@@ -89,7 +121,13 @@ export function createHud(doc: Document, root: HTMLElement): Hud {
         infiniteReserve ? 'reserve  infinite' : `reserve  ${weapon.reserve} (start ${reserveCapacity})`,
         `fps      ${fps.toFixed(0)}`,
         `collision triangles ${triangles}`,
-        'F3 debug panel   F4 collision overlay',
+        ...(expeditionData === undefined ? [] : [
+          `expedition tick ${expeditionData.tick}`,
+          `State_Hash ${expeditionData.stateHash ?? 'pending (every 60 ticks)'}`,
+          `events last tick ${expeditionData.eventCount}`,
+          `event types ${expeditionData.eventTypes.join(', ') || '(none)'}`,
+        ]),
+        'F3 debug panel   F4 collision overlay   F6 zone overlay',
       ].join('\n');
     },
     toggle(): void {

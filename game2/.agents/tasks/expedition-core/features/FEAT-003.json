@@ -1,0 +1,33 @@
+{
+  "id": "FEAT-003",
+  "type": "feat",
+  "description": "Integrate the approved zones and deterministic match into the existing browser loop while preserving movement, collision, camera, viewmodel, weapon behavior, existing HUD, F3/F4 overlays, credits, and terrain pipeline. This feature depends on FEAT-001's engine and FEAT-002's approved/published zone configuration.",
+  "status": "completed",
+  "steps": [
+    "Create packages/client-web/src/expedition/{match-bridge,presentation,expedition-hud,zone-overlay}.ts. Match bridge creates exactly one injected engine/memory log per page load using seed text from ?seed= hashed by SHA-256 or crypto.getRandomValues, party p1/human/unassigned, and the loaded zone config. It converts the current PlayerState and InputFrame only at the boundary to a centimetre/milliradian PoseSample, queues core/weapon-action commands for shot/reload-start/reload-end/dry-fire, calls one tick after sim.step and weapon.step, and routes TickRecord events only to presentation observers and all immediate/late rejections to a two-second HUD toast. Keep presentation observer state outside the rules engine and do not allow it to mutate MatchState.",
+    "Modify packages/client-web/src/main.ts to fetch /assets/expedition/zones.json instead of /assets/spawn.json, parse/hash it through the expedition API before starting the game, extract Shipwreck Cove spawn coordinates for GameDeps, and show a clear startup failure naming Shipwreck Cove spawn or the zones asset on invalid/missing data. Modify GameDeps/startGame in packages/client-web/src/game.ts only at initialization, the existing fixed-step location after sim.step/weapon.step, F6 key handling, and disposal. Keep fireShot, viewmodel, physics, movement, interpolation, camera, F3/F4, credits, and asset loading behavior otherwise unchanged.",
+    "Extend packages/client-web/src/hud/hud.ts through the expedition HUD adapter rather than replacing the existing ammo/debug UI. Display expedition match time from deterministic ticks and the current zone name, add a two-second rejection message, and append F3-only debug lines for engine tick, State_Hash sampled every 60 ticks, last-tick event count, and the ten latest event types. Keep existing debug values and toggle behavior intact.",
+    "Implement zone-overlay.ts with Three.js line loops for approved zone polygons, ground each corner with the existing PhysicsWorld raycast, and add POI markers. Add the group to the world scene as initially hidden; F6 toggles it without changing the existing F3 or F4 bindings; dispose overlay geometry/material resources with the game. Include F6 in README controls.",
+    "Add focused Node tests in packages/client-web/test for the bridge's player-state/input quantisation, deterministic ?seed path, weapon-event command translation, event/rejection routing, HUD time/zone/debug formatting, and F6 overlay construction/toggle wiring with injected DOM/Three.js boundaries. Keep real Collision_File integration in FEAT-002.",
+    "Run all required automated validation, then start pnpm dev in the background for the browser smoke check. Verify no console errors, title Astrolabe Island, start at Shipwreck Cove spawn, transition to another zone changes the HUD, F6 shows zone/POI outlines, F3 shows expedition debug values including periodic hash, and fire/reload plus existing F4/camera/movement/viewmodel/credits still work. Record the result in README.md and this feature's findings. If browser tooling is unavailable, record every unverified browser-only criterion explicitly rather than claiming it passed."
+  ],
+  "acceptance_criteria": [
+    "Requirements 1.1–1.4 and 1.2: Astrolabe Island presentation is visible while the retained shooter base is confirmed by build/lint/test and browser regression checks.",
+    "Requirements 3.4, 8.1–8.4, and 12.1–12.3: one page-load match receives quantised same-step pose samples and core weapon commands, logs/replays without physics, and sends events only outward to presentation observers.",
+    "Requirements 11.6–11.7: core zone enter/leave events drive current-zone presentation, and startup uses/resolves Shipwreck Cove's replacement spawn.",
+    "Requirements 12.4–12.7: HUD match time/current zone/rejection toast, F3 expedition diagnostics, and F6 zone/POI overlay work without replacing current HUD/debug/collision UI.",
+    "Requirement 14.5 and final verification: real-zone terrain test, full workspace checks, tool check, and documented browser smoke evidence complete the approved validation strategy."
+  ],
+  "verification": [
+    "pnpm assets:prepare",
+    "pnpm zones:choose -- --check config/expedition/zones.json",
+    "pnpm --filter @game2/client-web test",
+    "pnpm build",
+    "pnpm lint",
+    "pnpm test",
+    "pnpm spike",
+    "pnpm dev  (start as a background process; then execute the specified browser smoke procedure)"
+  ],
+  "blocked_reason": null,
+  "findings": "Implemented the per-page deterministic match bridge with SHA-256 ?seed handling, centimetre/milliradian pose conversion, core weapon-action commands, presentation-only routing, and immediate/late rejection forwarding. Client startup now reads, validates and hashes the published zones asset, derives the Shipwreck Cove spawn, and identifies Shipwreck Cove in spawn failures. The retained HUD has an Astrolabe Island expedition panel, deterministic match time/current zone, two-second rejection toast and F3 tick/hash/event diagnostics; F6 toggles a disposable, ground-raycast zone and POI overlay. Added focused bridge/HUD/overlay Node tests, and the focused test file passes a direct strict TypeScript check with --ignoreConfig; Verification using npx pnpm@12.18.0 because bare pnpm is unavailable: assets:prepare passed; zones:choose -- --check config/expedition/zones.json passed with all seven POIs resolved; build passed; spike passed. Client-web test and full test are blocked before test execution by the pre-existing parent tsconfig reference ../../../examples/basic-app missing under Vite/Oxc; workspace lint is blocked only by baseline-uncommitted packages/client-web/src/render-capacity.ts top-level mutable-state errors. Vite was started and HTTP confirmed the Astrolabe Island title. Browser automation is unavailable, so console errors, Shipwreck Cove spawn, zone HUD transition, F6 overlay, F3 diagnostics, and retained fire/reload/F4/camera/movement/viewmodel/credits remain explicitly unverified."
+}

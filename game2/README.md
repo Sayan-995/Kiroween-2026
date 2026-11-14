@@ -13,7 +13,11 @@ pnpm build
 pnpm dev                 # builds the libraries, then starts Vite on http://localhost:5173
 ```
 
-Other scripts: `pnpm lint`, `pnpm test` (no tests yet), `pnpm spike` (headless physics checks on the real terrain, see `SPIKE-RAPIER.md`).
+Other scripts: `pnpm lint`, `pnpm test`, `pnpm spike` (headless physics checks on the real terrain, see `SPIKE-RAPIER.md`).
+
+## Browser smoke status
+
+The local Vite page returned the `Astrolabe Island` title. Browser automation is unavailable in this environment, so these checks remain unverified: browser console errors, Shipwreck Cove spawn, zone-name transition, F6 zone/POI overlay, F3 expedition diagnostics, and fire/reload together with F4, camera, movement, viewmodel, and credits.
 
 ## Controls
 
@@ -27,6 +31,7 @@ Other scripts: `pnpm lint`, `pnpm test` (no tests yet), `pnpm spike` (headless p
 | Mouse | Look around (click the game first to lock the pointer, Esc releases it) |
 | F3 | Show or hide the debug panel |
 | F4 | Show or hide the collision wireframe |
+| F6 | Show or hide zone and point-of-interest outlines |
 
 ## Assets
 

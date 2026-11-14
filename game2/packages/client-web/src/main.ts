@@ -1,5 +1,5 @@
 import type { ByteSource } from '@game2/contracts';
-import { validateZoneConfig } from '@game2/expedition';
+import { validateZoneConfig, zoneConfigSha256 } from '@game2/expedition';
 import { createRapierWorldFactory } from '@game2/physics-rapier';
 import { resolveMovementConfig } from '@game2/sim';
 import { startGame } from './game.js';
@@ -25,11 +25,19 @@ async function main(): Promise<void> {
 
   const zonesResponse = await fetch('/assets/expedition/zones.json');
   if (!zonesResponse.ok) throw new Error(`Could not load /assets/expedition/zones.json (HTTP ${zonesResponse.status}). Run "pnpm assets:prepare".`);
-  const zones = validateZoneConfig((await zonesResponse.json()) as unknown);
+  const zoneConfigBytes = new Uint8Array(await zonesResponse.arrayBuffer());
+  let zonesInput: unknown;
+  try {
+    zonesInput = JSON.parse(new TextDecoder().decode(zoneConfigBytes));
+  } catch {
+    throw new Error('Could not parse /assets/expedition/zones.json.');
+  }
+  const zones = validateZoneConfig(zonesInput);
   if (!zones.ok) throw new Error(`Invalid expedition zones: ${zones.error.message}`);
   const cove = zones.value.zones.find((zone) => zone.id === 'shipwreck-cove');
   const spawn = cove?.points.find((point) => point.id === 'spawn');
   if (spawn === undefined) throw new Error('Shipwreck Cove spawn point is missing from /assets/expedition/zones.json.');
+  const zoneConfigHash = zoneConfigSha256(zoneConfigBytes);
 
   await startGame({
     win: window,
@@ -40,6 +48,9 @@ async function main(): Promise<void> {
     clock: { nowMs: () => performance.now() },
     worldFactory: createRapierWorldFactory(),
     movementConfig: config.value,
+    zones: zones.value,
+    zoneConfigBytes,
+    zoneConfigHash,
     spawnPoint: { x: spawn.at.x / 100, z: spawn.at.z / 100 },
   });
 }
