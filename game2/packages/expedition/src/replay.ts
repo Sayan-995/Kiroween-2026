@@ -69,12 +69,16 @@ export async function verify(reader: LogReader, dependencies: ReplayDependencies
   const engineDependencies = dependencies.zoneConfigBytes === undefined
     ? { matchConfig: reader.header.matchConfig, zoneConfig: dependencies.zoneConfig, modules: dependencies.modules, log }
     : { matchConfig: reader.header.matchConfig, zoneConfig: dependencies.zoneConfig, zoneConfigBytes: dependencies.zoneConfigBytes, modules: dependencies.modules, log };
-  const engine = createExpeditionEngine(engineDependencies);
+  const engine = await createExpeditionEngine(engineDependencies);
   if (!engine.ok) return err({ message: engine.error.message });
-  for await (const expected of reader.records()) {
-    for (const command of expected.commands) engine.value.submit(command);
-    const produced = engine.value.tick(expected.poses);
-    if (JSON.stringify(produced.record.events) !== JSON.stringify(expected.events)) return err({ message: `Event mismatch at tick ${expected.tick}`, tick: expected.tick });
+  try {
+    for await (const expected of reader.records()) {
+      for (const command of expected.commands) engine.value.submit(command);
+      const produced = await engine.value.tick(expected.poses);
+      if (JSON.stringify(produced.record.events) !== JSON.stringify(expected.events)) return err({ message: `Event mismatch at tick ${expected.tick}`, tick: expected.tick });
+    }
+  } catch (error) {
+    return err({ message: error instanceof Error ? error.message : 'Verification log persistence failed' });
   }
   return ok(undefined);
 }

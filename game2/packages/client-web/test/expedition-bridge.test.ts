@@ -35,7 +35,7 @@ describe('expedition match bridge', () => {
     const log = createMemoryLogStore();
     const events: DomainEvent[] = [];
     const rejections: string[] = [];
-    const bridge = createMatchBridge({
+    const bridge = await createMatchBridge({
       zoneConfig: zones,
       zoneConfigBytes: bytes,
       search: '?seed=known',
@@ -48,7 +48,7 @@ describe('expedition match bridge', () => {
     expect(bridge.ok).toBe(true);
     if (!bridge.ok) throw new Error(bridge.error.message);
     bridge.value.submit({ type: 'unknown/action', actor: 'p1' as Command['actor'], payload: {} });
-    bridge.value.step(player, input, ['shot', 'reload-start', 'reload-end', 'dry-fire']);
+    await bridge.value.step(player, input, ['shot', 'reload-start', 'reload-end', 'dry-fire']);
     const records: TickRecord[] = [];
     for await (const record of log.reader().records()) records.push(record);
     expect(records[0]?.commands.map((command) => command.payload)).toEqual([
@@ -56,6 +56,31 @@ describe('expedition match bridge', () => {
     ]);
     expect(events.map((event) => event.type)).toContain('core/poses-recorded');
     expect(rejections).toEqual(['UNKNOWN_COMMAND']);
+  });
+
+  it('stops presentation when a tick cannot be persisted', async () => {
+    const { zones, bytes } = await approvedZones();
+    let appends = 0;
+    const events: DomainEvent[] = [];
+    const bridge = await createMatchBridge({
+      zoneConfig: zones,
+      zoneConfigBytes: bytes,
+      search: '?seed=known',
+      random: { getRandomValues: (values) => values },
+      presentation: createPresentationRegistry([{ onEvent: (event) => events.push(event) }]),
+      onTick: () => undefined,
+      onRejection: () => undefined,
+      log: {
+        append: async () => {
+          appends += 1;
+          if (appends > 1) throw new Error('disk full');
+        },
+        reader: () => { throw new Error('not reached'); },
+      },
+    });
+    if (!bridge.ok) throw new Error(bridge.error.message);
+    await expect(bridge.value.step(player, input, [])).rejects.toThrow('disk full');
+    expect(events).toEqual([]);
   });
 
   it('formats the expedition HUD and constructs a toggled zone overlay', async () => {

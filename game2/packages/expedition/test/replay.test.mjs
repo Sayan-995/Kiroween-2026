@@ -14,10 +14,10 @@ const config = { seed: 3, partySize: 1, party: [{ id: 'p1', kind: 'human', role:
 describe('event log replay', () => {
   it('replays and verifies a live log', async () => {
     const store = createMemoryLogStore();
-    const engine = createExpeditionEngine({ matchConfig: config, zoneConfig: zones, modules: [module], log: store });
+    const engine = await createExpeditionEngine({ matchConfig: config, zoneConfig: zones, modules: [module], log: store });
     if (!engine.ok) throw new Error(engine.error.message);
     engine.value.submit({ type: 'test/add', actor: 'p1', payload: {} });
-    engine.value.tick([{ member: 'p1', feet: { x: 1, y: 0, z: 1 }, yaw: 0, grounded: true, speedCmPerS: 0, sprint: false, slowWalk: false }]);
+    await engine.value.tick([{ member: 'p1', feet: { x: 1, y: 0, z: 1 }, yaw: 0, grounded: true, speedCmPerS: 0, sprint: false, slowWalk: false }]);
     const reader = store.reader();
     const rebuilt = await replay(reader, { zoneConfig: zones, modules: [module] });
     expect(rebuilt.ok && rebuilt.value.core.tick).toBe(1);

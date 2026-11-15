@@ -1,4 +1,4 @@
-import type { Command, ExpeditionModule, LogHeader, LogStore, MatchConfig, Rejection, Result, RuleInt, TickRecord, ZoneConfig } from '@game2/contracts';
+import type { Command, ExpeditionModule, LogHeader, LogStore, MatchConfig, Rejection, Result, TickRecord, ZoneConfig } from '@game2/contracts';
 import { err, LOG_FORMAT_VERSION, ok } from '@game2/contracts';
 import { buildModuleGraph, type RegistryError } from './registry.js';
 import { createModuleRng } from './rng.js';
@@ -10,7 +10,7 @@ import { validateZoneConfig, zoneConfigSha256 } from './zone-config.js';
 import type { MatchState } from './core-module.js';
 
 export interface EngineError {
-  readonly code: 'INVALID_MATCH_CONFIG' | 'INVALID_ZONE_CONFIG' | 'REGISTRY' | 'INITIAL_STATE' | 'STOPPED';
+  readonly code: 'INVALID_MATCH_CONFIG' | 'INVALID_ZONE_CONFIG' | 'REGISTRY' | 'INITIAL_STATE' | 'LOG_PERSISTENCE' | 'STOPPED';
   readonly message: string;
 }
 
@@ -24,7 +24,7 @@ export interface ExpeditionEngine {
   readonly state: Readonly<MatchState>;
   readonly stopped: EngineError | null;
   submit(command: Command): Rejection | null;
-  tick(poses: readonly import('@game2/contracts').PoseSample[]): TickResult;
+  tick(poses: readonly import('@game2/contracts').PoseSample[]): Promise<TickResult>;
   stateHash(): string;
 }
 
@@ -100,7 +100,11 @@ function validateMatchConfig(config: MatchConfig, modules: readonly ExpeditionMo
   return null;
 }
 
-export function createExpeditionEngine(dependencies: EngineDependencies): Result<ExpeditionEngine, EngineError> {
+function stoppedRecord(state: MatchState): TickResult {
+  return { record: { tick: state.core.tick, poses: [], commands: [], events: [] }, rejections: [] };
+}
+
+export async function createExpeditionEngine(dependencies: EngineDependencies): Promise<Result<ExpeditionEngine, EngineError>> {
   const zones = validateZoneConfig(dependencies.zoneConfig);
   if (!zones.ok) return err({ code: 'INVALID_ZONE_CONFIG', message: zones.error.message });
   const graph = buildModuleGraph(dependencies.modules);
@@ -120,9 +124,14 @@ export function createExpeditionEngine(dependencies: EngineDependencies): Result
   } catch (error) {
     return err({ code: 'INITIAL_STATE', message: error instanceof Error ? error.message : 'Initial state failed' });
   }
+  try {
+    await dependencies.log.append(header);
+  } catch (error) {
+    return err({ code: 'LOG_PERSISTENCE', message: error instanceof Error ? error.message : 'Could not persist log header' });
+  }
   let stopped: EngineError | null = null;
   const queued: Command[] = [];
-  void dependencies.log.append(header);
+  let tickChain: Promise<void> = Promise.resolve();
   return ok({
     header,
     get state(): Readonly<MatchState> { return state; },
@@ -135,18 +144,28 @@ export function createExpeditionEngine(dependencies: EngineDependencies): Result
       queued.push(command);
       return null;
     },
-    tick(poses: readonly import('@game2/contracts').PoseSample[]): TickResult {
-      if (stopped !== null) return { record: { tick: state.core.tick, poses: [], commands: [], events: [] }, rejections: [] };
-      const pending = queued.splice(0, queued.length);
-      try {
-        const result = runTickPipeline({ state, poses, queued: pending, registry: graph.value, matchConfig: dependencies.matchConfig, zoneConfig: zones.value });
+    tick(poses: readonly import('@game2/contracts').PoseSample[]): Promise<TickResult> {
+      const scheduled = tickChain.then(async () => {
+        if (stopped !== null) return stoppedRecord(state);
+        const pending = queued.splice(0, queued.length);
+        let result: ReturnType<typeof runTickPipeline>;
+        try {
+          result = runTickPipeline({ state, poses, queued: pending, registry: graph.value, matchConfig: dependencies.matchConfig, zoneConfig: zones.value });
+        } catch (error) {
+          stopped = { code: 'STOPPED', message: error instanceof Error ? error.message : 'Rule pipeline failed' };
+          return stoppedRecord(state);
+        }
+        try {
+          await dependencies.log.append(result.record);
+        } catch (error) {
+          stopped = { code: 'LOG_PERSISTENCE', message: error instanceof Error ? error.message : 'Could not persist tick record' };
+          throw new Error(stopped.message);
+        }
         state = result.state;
-        void dependencies.log.append(result.record);
         return { record: result.record, rejections: result.rejections };
-      } catch (error) {
-        stopped = { code: 'STOPPED', message: error instanceof Error ? error.message : 'Rule pipeline failed' };
-        return { record: { tick: state.core.tick as RuleInt, poses: [], commands: [], events: [] }, rejections: [] };
-      }
+      });
+      tickChain = scheduled.then(() => undefined, () => undefined);
+      return scheduled;
     },
     stateHash(): string { return stateHash(state); },
   });

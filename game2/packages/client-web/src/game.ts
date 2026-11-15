@@ -146,7 +146,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   const weapon = createWeaponSim(weaponConfig);
   const expeditionHud = createExpeditionHud(hud, deps.zones, movementConfig.fixedStepHz, () => clock.nowMs());
   const presentation = createPresentationRegistry([expeditionHud.observer]);
-  const bridge = createMatchBridge({
+  const bridge = await createMatchBridge({
     zoneConfig: deps.zones,
     zoneConfigBytes: deps.zoneConfigBytes,
     search: win.location.search,
@@ -239,6 +239,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   let fps = 60;
   let frameHandle = 0;
   let running = true;
+  let expeditionSteps: Promise<void> = Promise.resolve();
 
   const onVisibility = (): void => {
     if (!doc.hidden) last = clock.nowMs();
@@ -261,7 +262,15 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       current = sim.step(stepInput);
       const weaponStep = weapon.step(stepInput);
       weaponState = weaponStep.state;
-      bridge.value.step(current, stepInput, weaponStep.events);
+      const rulePlayer = current;
+      const ruleInput = stepInput;
+      const ruleWeaponEvents = weaponStep.events;
+      expeditionSteps = expeditionSteps.then(
+        () => running ? bridge.value.step(rulePlayer, ruleInput, ruleWeaponEvents) : undefined,
+      ).catch((cause: unknown) => {
+        running = false;
+        hud.fatal(`Expedition persistence error: ${String(cause)}`);
+      });
       for (const event of weaponStep.events) handleWeaponEvent(event, current);
     }
 

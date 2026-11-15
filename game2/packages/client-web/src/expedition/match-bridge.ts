@@ -12,7 +12,7 @@ export interface RandomValues {
 export interface MatchBridge {
   readonly engine: ExpeditionEngine;
   submit(command: Command): void;
-  step(player: PlayerState, input: InputFrame, weaponEvents: readonly WeaponEvent[]): void;
+  step(player: PlayerState, input: InputFrame, weaponEvents: readonly WeaponEvent[]): Promise<void>;
 }
 
 export interface MatchBridgeDependencies {
@@ -65,7 +65,7 @@ function weaponCommand(event: WeaponEvent): Command {
 }
 
 /** Creates the single per-page match and forwards only immutable tick output to presentation. */
-export function createMatchBridge(deps: MatchBridgeDependencies): Result<MatchBridge, { readonly message: string }> {
+export async function createMatchBridge(deps: MatchBridgeDependencies): Promise<Result<MatchBridge, { readonly message: string }>> {
   const config: MatchConfig = {
     seed: seedFromSearch(deps.search, deps.random),
     partySize: ruleInt(1),
@@ -73,7 +73,7 @@ export function createMatchBridge(deps: MatchBridgeDependencies): Result<MatchBr
     modules: [],
     zoneConfigVersion: deps.zoneConfig.formatVersion as RuleInt,
   };
-  const created = createExpeditionEngine({
+  const created = await createExpeditionEngine({
     matchConfig: config,
     zoneConfig: deps.zoneConfig,
     zoneConfigBytes: deps.zoneConfigBytes,
@@ -91,9 +91,9 @@ export function createMatchBridge(deps: MatchBridgeDependencies): Result<MatchBr
   return ok({
     engine,
     submit,
-    step(player: PlayerState, input: InputFrame, weaponEvents: readonly WeaponEvent[]): void {
+    async step(player: PlayerState, input: InputFrame, weaponEvents: readonly WeaponEvent[]): Promise<void> {
       for (const event of weaponEvents) submit(weaponCommand(event));
-      const result = engine.tick([poseFromClientState(player, input)]);
+      const result = await engine.tick([poseFromClientState(player, input)]);
       deps.presentation.present(result.record.events);
       deps.onTick(result.record.tick, result.record.tick % 60 === 0 ? engine.stateHash() : null, result.record.events);
       for (const rejection of result.rejections) deps.onRejection(rejection);
