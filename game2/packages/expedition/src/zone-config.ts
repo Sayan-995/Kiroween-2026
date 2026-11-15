@@ -11,6 +11,14 @@ const normalisedPoint3Schema = z.object({ x: ruleIntSchema, y: ruleIntSchema, z:
 const poiSchema = z.object({ id: z.string().min(1), at: z.union([point3Schema, normalisedPoint3Schema]), elevated: z.boolean().optional() });
 const zoneSchema = z.object({ id: z.string().min(1), name: z.string().min(1), polygon: z.array(pointSchema).min(3).max(64), points: z.array(poiSchema) });
 const configSchema = z.object({ formatVersion: z.literal(1), zones: z.array(zoneSchema).min(6) });
+const REQUIRED_ZONE_IDS: readonly string[] = Object.freeze([
+  'shipwreck-cove',
+  'tidal-shrine',
+  'jungle-observatory',
+  'cliff-settlement',
+  'true-vault',
+  'decoy-vault',
+]);
 
 export interface ZoneConfigError { readonly message: string; }
 
@@ -98,6 +106,13 @@ export function validateZoneConfig(input: unknown): Result<ZoneConfig, ZoneConfi
       poiIds.add(poi.id);
       if (!pointInPolygon([poi.at.x, poi.at.z], points)) return err({ message: `Point ${zone.id}/${poi.id} lies outside its zone` });
     }
+  }
+  if (config.zones.length !== REQUIRED_ZONE_IDS.length) return err({ message: `Zone config must define exactly ${REQUIRED_ZONE_IDS.length} zones` });
+  for (const zone of config.zones) {
+    if (!REQUIRED_ZONE_IDS.includes(zone.id)) return err({ message: `Unexpected zone id ${zone.id}` });
+  }
+  for (const requiredId of REQUIRED_ZONE_IDS) {
+    if (!ids.has(requiredId)) return err({ message: `Zone config is missing required zone ${requiredId}` });
   }
   for (let left = 0; left < config.zones.length; left += 1) {
     for (let right = left + 1; right < config.zones.length; right += 1) {

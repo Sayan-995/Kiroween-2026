@@ -3,7 +3,10 @@ import { createExpeditionEngine, createMemoryLogStore } from '../dist/index.js';
 
 const zones = { formatVersion: 1, zones: [
   { id: 'shipwreck-cove', name: 'Shipwreck Cove', polygon: [[0, 0], [10, 0], [10, 10]], points: [{ id: 'spawn', at: [1, 0, 1] }, { id: 'camp', at: [2, 0, 2] }] },
-  ...[1, 2, 3, 4, 5].map((value) => ({ id: `zone-${value}`, name: `Zone ${value}`, polygon: [[value * 20, 0], [value * 20 + 10, 0], [value * 20 + 10, 10]], points: [] })),
+  ...['tidal-shrine', 'jungle-observatory', 'cliff-settlement', 'true-vault', 'decoy-vault'].map((id, index) => {
+    const value = index + 1;
+    return { id, name: `Zone ${value}`, polygon: [[value * 20, 0], [value * 20 + 10, 0], [value * 20 + 10, 10]], points: [] };
+  }),
 ] };
 const config = { seed: 1, partySize: 4, party: [1, 2, 3, 4].map((value) => ({ id: `p${value}`, kind: 'human', role: 'unassigned' })), modules: [], zoneConfigVersion: 1 };
 

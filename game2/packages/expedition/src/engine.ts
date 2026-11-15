@@ -5,6 +5,7 @@ import { createModuleRng } from './rng.js';
 import { initialiseState, runTickPipeline, validateCommand } from './pipeline.js';
 import { stateHash } from './state-hash.js';
 import { utf8ToBytes } from '@noble/hashes/utils.js';
+import { z } from 'zod';
 import { validateZoneConfig, zoneConfigSha256 } from './zone-config.js';
 import type { MatchState } from './core-module.js';
 
@@ -35,19 +36,63 @@ export interface EngineDependencies {
   readonly log: LogStore;
 }
 
+const ruleIntSchema = z.number().int().safe();
+const matchConfigSchema = z.object({
+  seed: ruleIntSchema.min(0).max(0xffffffff),
+  partySize: ruleIntSchema.min(1).max(4),
+  party: z.array(z.object({ id: z.string().min(1), kind: z.enum(['human', 'ai']), role: z.string().min(1) })),
+  modules: z.array(z.object({ id: z.string().min(1), version: ruleIntSchema })),
+  zoneConfigVersion: ruleIntSchema,
+  tuning: z.record(z.string(), z.unknown()).optional(),
+}).strict();
+
+function findNonJsonRuleValue(value: unknown, path: string, ancestors: Set<object>): string | null {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return null;
+  if (typeof value === 'number') return Number.isSafeInteger(value) && !Object.is(value, -0) ? null : path;
+  if (Array.isArray(value)) {
+    if (ancestors.has(value)) return path;
+    ancestors.add(value);
+    for (let index = 0; index < value.length; index += 1) {
+      const invalid = findNonJsonRuleValue(value[index], `${path}[${index}]`, ancestors);
+      if (invalid !== null) return invalid;
+    }
+    ancestors.delete(value);
+    return null;
+  }
+  if (typeof value !== 'object') return path;
+  if (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null) return path;
+  if (Object.getOwnPropertyNames(value).length !== Object.keys(value).length || Object.getOwnPropertySymbols(value).length > 0 || ancestors.has(value)) return path;
+  ancestors.add(value);
+  for (const [key, child] of Object.entries(value)) {
+    const invalid = findNonJsonRuleValue(child, `${path}.${key}`, ancestors);
+    if (invalid !== null) return invalid;
+  }
+  ancestors.delete(value);
+  return null;
+}
+
 function validateMatchConfig(config: MatchConfig, modules: readonly ExpeditionModule<unknown>[], zoneConfig: ZoneConfig): string | null {
-  if (!Number.isSafeInteger(config.seed) || config.seed < 0 || config.seed > 0xffffffff) return 'matchConfig.seed must be an unsigned 32-bit safe integer';
-  if (!Number.isSafeInteger(config.partySize) || config.partySize < 1 || config.partySize > 4) return 'matchConfig.partySize must be an integer from 1 to 4';
+  const parsed = matchConfigSchema.safeParse(config);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    const field = issue?.path.length === 0 ? 'matchConfig' : `matchConfig.${issue?.path.join('.')}`;
+    return `${field} is invalid`;
+  }
+  const nonJson = findNonJsonRuleValue(config, 'matchConfig', new Set<object>());
+  if (nonJson !== null) return `${nonJson} is not JSON-round-trippable`;
   if (config.party.length !== config.partySize) return 'matchConfig.partySize must equal matchConfig.party.length';
   const members = new Set<string>();
   for (const [index, member] of config.party.entries()) {
-    if (member.id.length === 0) return `matchConfig.party[${index}].id must not be empty`;
     if (members.has(member.id)) return `matchConfig.party[${index}].id duplicates ${member.id}`;
     members.add(member.id);
-    if (member.kind !== 'human' && member.kind !== 'ai') return `matchConfig.party[${index}].kind is invalid`;
   }
   if (config.zoneConfigVersion !== zoneConfig.formatVersion) return 'matchConfig.zoneConfigVersion does not match zoneConfig.formatVersion';
   if (config.modules.length !== modules.length) return 'matchConfig.modules does not match enabled modules';
+  const enabledIds = new Set<string>();
+  for (const [index, enabled] of config.modules.entries()) {
+    if (enabledIds.has(enabled.id)) return `matchConfig.modules[${index}].id duplicates ${enabled.id}`;
+    enabledIds.add(enabled.id);
+  }
   for (const module of modules) {
     const enabled = config.modules.find((entry) => entry.id === module.id);
     if (enabled === undefined || enabled.version !== module.version) return `matchConfig.modules is missing ${module.id}@${module.version}`;

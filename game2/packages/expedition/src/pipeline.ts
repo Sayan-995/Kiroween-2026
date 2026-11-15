@@ -102,7 +102,13 @@ export function runTickPipeline(input: {
     const reduced = reducer(slice, event);
     state = { ...state, modules: { ...state.modules, [module.id]: reduced } };
   };
-  const events: DomainEvent[] = [...recordPoses(state, input.poses, input.zoneConfig)];
+  const poseEvents = recordPoses(state, input.poses, input.zoneConfig);
+  const emitted: DomainEvent[] = [];
+  for (const event of poseEvents) {
+    apply(event);
+    emitted.push(event);
+  }
+  const events: DomainEvent[] = [];
   const accepted: Command[] = [];
   const rejections: Rejection[] = [];
   for (const command of input.queued) {
@@ -122,14 +128,13 @@ export function runTickPipeline(input: {
     if (module !== undefined && handler !== undefined) events.push(...handler.toEvents(contextFor(state, module, input.matchConfig, rngs, () => allocate(module)), command));
   }
   const systems = input.registry.modules.flatMap((module) => module.systems.map((system) => ({ module, system }))).sort((left, right) => left.system.order - right.system.order || left.module.id.localeCompare(right.module.id) || left.system.name.localeCompare(right.system.name));
-  const tick = (state.core.tick + 1) as RuleInt;
+  const tick = state.core.tick;
   for (const { module, system } of systems) {
     const period = system.period ?? 1 as RuleInt;
     const phase = system.phase ?? 0 as RuleInt;
     if (!isRuleInt(period) || period <= 0 || !isRuleInt(phase) || phase < 0 || phase >= period) throw new Error(`Invalid system schedule ${module.id}/${system.name}`);
     if (tick % period === phase) events.push(...system.run(contextFor(state, module, input.matchConfig, rngs, () => allocate(module))));
   }
-  const emitted: DomainEvent[] = [];
   for (const event of events) {
     apply(event);
     emitted.push(event);
@@ -159,7 +164,7 @@ export function runTickPipeline(input: {
   }
   const invalidState = findNonRuleInt(state, 'state');
   if (invalidState !== null) throw new Error(`NON_INTEGER state at ${invalidState}`);
-  const record: TickRecord = { tick: state.core.tick, poses: (events[0]?.payload as { readonly poses?: readonly import('@game2/contracts').PoseSample[] } | undefined)?.poses ?? [], commands: accepted, events: emitted };
+  const record: TickRecord = { tick: state.core.tick, poses: (poseEvents[0]?.payload as { readonly poses?: readonly import('@game2/contracts').PoseSample[] } | undefined)?.poses ?? [], commands: accepted, events: emitted };
   return { state, record, rejections };
 }
 

@@ -3,7 +3,10 @@ import { createExpeditionEngine, createMemoryLogStore, replay, verify } from '..
 
 const zones = { formatVersion: 1, zones: [
   { id: 'shipwreck-cove', name: 'Shipwreck Cove', polygon: [[0, 0], [10, 0], [10, 10]], points: [{ id: 'spawn', at: [1, 0, 1] }, { id: 'camp', at: [2, 0, 2] }] },
-  ...[1, 2, 3, 4, 5].map((value) => ({ id: `zone-${value}`, name: `Zone ${value}`, polygon: [[value * 20, 0], [value * 20 + 10, 0], [value * 20 + 10, 10]], points: [] })),
+  ...['tidal-shrine', 'jungle-observatory', 'cliff-settlement', 'true-vault', 'decoy-vault'].map((id, index) => {
+    const value = index + 1;
+    return { id, name: `Zone ${value}`, polygon: [[value * 20, 0], [value * 20 + 10, 0], [value * 20 + 10, 10]], points: [] };
+  }),
 ] };
 const module = { id: 'test', version: 1, dependsOn: [], initialState: () => ({ total: 0 }), commands: { add: { validate: () => null, toEvents: () => [{ type: 'test/added', payload: { amount: 1 } }] } }, reducers: { added: (state, event) => ({ total: state.total + event.payload.amount }) }, systems: [], observers: [] };
 const config = { seed: 3, partySize: 1, party: [{ id: 'p1', kind: 'human', role: 'unassigned' }], modules: [{ id: 'test', version: 1 }], zoneConfigVersion: 1 };

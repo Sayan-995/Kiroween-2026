@@ -1,8 +1,8 @@
 import type { ExpeditionModule, ModuleId, Result } from '@game2/contracts';
-import { err, ok } from '@game2/contracts';
+import { err, isRuleInt, ok } from '@game2/contracts';
 
 export interface RegistryError {
-  readonly code: 'DUPLICATE_MODULE' | 'MISSING_DEPENDENCY' | 'DEPENDENCY_CYCLE' | 'DUPLICATE_EVENT' | 'DUPLICATE_COMMAND' | 'INVALID_COMMAND' | 'INVALID_EVENT';
+  readonly code: 'INVALID_MODULE' | 'DUPLICATE_MODULE' | 'MISSING_DEPENDENCY' | 'DEPENDENCY_CYCLE' | 'DUPLICATE_EVENT' | 'DUPLICATE_COMMAND' | 'INVALID_COMMAND' | 'INVALID_EVENT';
   readonly message: string;
 }
 
@@ -16,6 +16,14 @@ export function buildModuleGraph(modules: readonly ExpeditionModule<unknown>[]):
   const events = new Map<string, ModuleId>();
   const commands = new Map<string, ModuleId>();
   for (const module of modules) {
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(module.id)) return err({ code: 'INVALID_MODULE', message: `Invalid module id: ${module.id}` });
+    if (!isRuleInt(module.version) || module.version < 1) return err({ code: 'INVALID_MODULE', message: `Invalid module version for ${module.id}` });
+    const dependencies = new Set<string>();
+    for (const dependency of module.dependsOn) {
+      if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(dependency)) return err({ code: 'INVALID_MODULE', message: `Invalid dependency ${dependency} for ${module.id}` });
+      if (dependencies.has(dependency)) return err({ code: 'INVALID_MODULE', message: `Duplicate dependency ${dependency} for ${module.id}` });
+      dependencies.add(dependency);
+    }
     if (byId.has(module.id)) return err({ code: 'DUPLICATE_MODULE', message: `Duplicate module id: ${module.id}` });
     byId.set(module.id, module);
     for (const name of Object.keys(module.commands)) {
