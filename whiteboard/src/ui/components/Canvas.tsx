@@ -1,0 +1,411 @@
+import React, { useRef, useState, useEffect, useCallback } from "react";
+import type { WhiteboardClient } from "../../client/whiteboard-client.js";
+import type { Shape, WhiteboardState } from "../../domain/types.js";
+import type { ConnectingState, ToolMode } from "../types.js";
+import { ShapeItem } from "./ShapeItem.js";
+import { GhostPreview } from "./GhostPreview.js";
+import { Cursors } from "./Cursors.js";
+
+export interface CanvasProps {
+  readonly client: WhiteboardClient;
+  readonly state: WhiteboardState;
+  readonly activeTool: ToolMode;
+  readonly onToolChange: (tool: ToolMode) => void;
+  readonly activeColor: string;
+  readonly selectedShapeId: string | null;
+  readonly onSelectShape: (id: string | null) => void;
+  readonly zoom: number;
+  readonly onZoomChange: (zoom: number) => void;
+}
+
+export const Canvas: React.FC<CanvasProps> = ({
+  client,
+  state,
+  activeTool,
+  onToolChange,
+  activeColor,
+  selectedShapeId,
+  onSelectShape,
+  zoom,
+  onZoomChange,
+}) => {
+  const svgRef = useRef<SVGSVGElement | null>(null);
+
+  // Pan & Viewport state
+  const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [isPanning, setIsPanning] = useState(false);
+  const [panStart, setPanStart] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+
+  // Dragging shape state
+  const [dragging, setDragging] = useState<{
+    shapeId: string;
+    startCanvasPointer: { x: number; y: number };
+    initialShapePos: { x: number; y: number };
+    currentPos: { x: number; y: number };
+  } | null>(null);
+
+  // Connector drawing state
+  const [connecting, setConnecting] = useState<ConnectingState | null>(null);
+
+  // Convert screen coordinates to canvas space
+  const screenToCanvas = useCallback(
+    (clientX: number, clientY: number): { x: number; y: number } => {
+      if (!svgRef.current) return { x: 0, y: 0 };
+      const rect = svgRef.current.getBoundingClientRect();
+      return {
+        x: Math.round((clientX - rect.left - pan.x) / zoom),
+        y: Math.round((clientY - rect.top - pan.y) / zoom),
+      };
+    },
+    [pan, zoom]
+  );
+
+  // Wheel zoom / trackpad pan
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+
+    const handleWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey) {
+        // Zoom towards mouse pointer
+        const zoomDelta = e.deltaY > 0 ? 0.9 : 1.1;
+        const newZoom = Math.min(3.0, Math.max(0.2, zoom * zoomDelta));
+
+        const rect = svg.getBoundingClientRect();
+        const mouseX = e.clientX - rect.left;
+        const mouseY = e.clientY - rect.top;
+
+        setPan((prev) => ({
+          x: mouseX - (mouseX - prev.x) * (newZoom / zoom),
+          y: mouseY - (mouseY - prev.y) * (newZoom / zoom),
+        }));
+        onZoomChange(newZoom);
+      } else {
+        // Normal scroll = Pan
+        setPan((prev) => ({
+          x: prev.x - e.deltaX,
+          y: prev.y - e.deltaY,
+        }));
+      }
+    };
+
+    svg.addEventListener("wheel", handleWheel, { passive: false });
+    return () => svg.removeEventListener("wheel", handleWheel);
+  }, [zoom, onZoomChange]);
+
+  // Pointer Down on background
+  const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    // Middle click, alt+click, or left-click on empty background with select tool starts pan
+    if (e.button === 1 || e.altKey || (e.button === 0 && e.target === svgRef.current && activeTool === "select")) {
+      setIsPanning(true);
+      setPanStart({ x: e.clientX - pan.x, y: e.clientY - pan.y });
+      onSelectShape(null);
+      return;
+    }
+
+    if (e.button !== 0) return;
+
+    const pos = screenToCanvas(e.clientX, e.clientY);
+
+    // Create shapes
+    if (activeTool === "rectangle") {
+      const id = `rect-${Date.now()}`;
+      void client.createShape({
+        id,
+        kind: "rectangle",
+        x: pos.x - 70,
+        y: pos.y - 45,
+        width: 140,
+        height: 90,
+        color: activeColor,
+        createdAt: Date.now(),
+        createdBy: client.actor,
+      });
+      onSelectShape(id);
+      onToolChange("select");
+    } else if (activeTool === "ellipse") {
+      const id = `ellipse-${Date.now()}`;
+      void client.createShape({
+        id,
+        kind: "ellipse",
+        x: pos.x - 65,
+        y: pos.y - 40,
+        width: 130,
+        height: 80,
+        color: activeColor,
+        createdAt: Date.now(),
+        createdBy: client.actor,
+      });
+      onSelectShape(id);
+      onToolChange("select");
+    } else if (activeTool === "sticky_note") {
+      const id = `sticky-${Date.now()}`;
+      void client.createShape({
+        id,
+        kind: "sticky_note",
+        x: pos.x - 70,
+        y: pos.y - 70,
+        width: 140,
+        height: 140,
+        color: activeColor === "#3b82f6" ? "#fef08a" : activeColor,
+        createdAt: Date.now(),
+        createdBy: client.actor,
+      });
+      onSelectShape(id);
+      onToolChange("select");
+    } else if (activeTool === "connector") {
+      // Clicked empty space cancels connector
+      setConnecting(null);
+    }
+  };
+
+  // Pointer Move
+  const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    // 1. Pan movement
+    if (isPanning) {
+      setPan({
+        x: e.clientX - panStart.x,
+        y: e.clientY - panStart.y,
+      });
+      return;
+    }
+
+    const pos = screenToCanvas(e.clientX, e.clientY);
+
+    // 2. Dragging shape
+    if (dragging) {
+      const dx = pos.x - dragging.startCanvasPointer.x;
+      const dy = pos.y - dragging.startCanvasPointer.y;
+      const newX = dragging.initialShapePos.x + dx;
+      const newY = dragging.initialShapePos.y + dy;
+
+      setDragging((prev) => (prev ? { ...prev, currentPos: { x: newX, y: newY } } : null));
+
+      // Emit ephemeral 60fps preview to peers
+      client.sendDragPreview(dragging.shapeId, newX, newY);
+      return;
+    }
+
+    // 3. Connector drawing
+    if (connecting) {
+      setConnecting((prev) => (prev ? { ...prev, currentPos: pos } : null));
+    }
+
+    // 4. Cursor presence emission
+    client.sendCursor(pos.x, pos.y, activeColor);
+  };
+
+  // Pointer Up
+  const handlePointerUp = async (e: React.PointerEvent<SVGSVGElement>) => {
+    if (isPanning) {
+      setIsPanning(false);
+      return;
+    }
+
+    if (dragging) {
+      const pos = screenToCanvas(e.clientX, e.clientY);
+      const dx = pos.x - dragging.startCanvasPointer.x;
+      const dy = pos.y - dragging.startCanvasPointer.y;
+
+      const shapeId = dragging.shapeId;
+      setDragging(null);
+
+      // Settle move in authoritative ledger and release claim
+      await client.endDrag(shapeId, dx, dy);
+    }
+  };
+
+  // Start dragging a shape
+  const handleSelectShape = async (e: React.PointerEvent, shape: Shape) => {
+    e.stopPropagation();
+    onSelectShape(shape.id);
+
+    if (activeTool !== "select" || shape.kind === "connector") return;
+
+    // Check if claimed by another user
+    const claim = state.claims[shape.id];
+    if (claim && claim.actor !== client.actor) {
+      return; // Shape is locked by someone else
+    }
+
+    // Claim shape on drag start
+    const claimRes = await client.startDrag(shape.id);
+    if (!claimRes.ok) return;
+
+    const pos = screenToCanvas(e.clientX, e.clientY);
+    setDragging({
+      shapeId: shape.id,
+      startCanvasPointer: pos,
+      initialShapePos: { x: shape.x, y: shape.y },
+      currentPos: { x: shape.x, y: shape.y },
+    });
+  };
+
+  // Start connector from shape
+  const handleStartConnectorFrom = (shapeId: string, point: { x: number; y: number }) => {
+    setConnecting({
+      fromShapeId: shapeId,
+      currentPos: point,
+    });
+  };
+
+  // Complete connector to target shape
+  const handleEndConnectorTo = (targetShapeId: string) => {
+    if (connecting && connecting.fromShapeId !== targetShapeId) {
+      const from = state.shapes[connecting.fromShapeId];
+      const to = state.shapes[targetShapeId];
+      const minX = from && to ? Math.min(from.x, to.x) : 0;
+      const minY = from && to ? Math.min(from.y, to.y) : 0;
+      const maxX = from && to ? Math.max(from.x + from.width, to.x + to.width) : 100;
+      const maxY = from && to ? Math.max(from.y + from.height, to.y + to.height) : 100;
+
+      const connectorId = `conn-${Date.now()}`;
+      void client.createShape({
+        id: connectorId,
+        kind: "connector",
+        fromShapeId: connecting.fromShapeId,
+        toShapeId: targetShapeId,
+        x: minX,
+        y: minY,
+        width: Math.max(1, maxX - minX),
+        height: Math.max(1, maxY - minY),
+        color: activeColor,
+        createdAt: Date.now(),
+        createdBy: client.actor,
+      });
+      setConnecting(null);
+      onToolChange("select");
+    }
+  };
+
+  const handleUpdateLabel = (shapeId: string, label: string) => {
+    void client.labelShape(shapeId, label);
+  };
+
+  // Resolve shape for rendering (override with local live drag position if dragging)
+  const renderShapes = Object.values(state.shapes).map((s) => {
+    if (dragging && dragging.shapeId === s.id && s.kind !== "connector") {
+      return {
+        ...s,
+        x: dragging.currentPos.x,
+        y: dragging.currentPos.y,
+      };
+    }
+    return s;
+  });
+
+  return (
+    <svg
+      ref={svgRef}
+      style={{
+        width: "100%",
+        height: "100%",
+        display: "block",
+        backgroundColor: "#f8fafc",
+        cursor: isPanning ? "grabbing" : activeTool === "select" ? "default" : "crosshair",
+        touchAction: "none",
+      }}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerLeave={handlePointerUp}
+    >
+      <defs>
+        {/* Subtle grid pattern */}
+        <pattern id="grid-dots" width={24} height={24} patternUnits="userSpaceOnUse">
+          <circle cx={2} cy={2} r={1} fill="#cbd5e1" />
+        </pattern>
+        {/* Connector arrow marker */}
+        <marker
+          id="arrowhead"
+          markerWidth={10}
+          markerHeight={7}
+          refX={9}
+          refY={3.5}
+          orient="auto"
+        >
+          <polygon points="0 0, 10 3.5, 0 7" fill="#64748b" />
+        </marker>
+      </defs>
+
+      {/* Grid background */}
+      <rect width="100%" height="100%" fill="url(#grid-dots)" />
+
+      {/* Canvas Viewport Group */}
+      <g transform={`translate(${pan.x}, ${pan.y}) scale(${zoom})`}>
+        {/* 1. Connectors first so geometric shapes render on top */}
+        {renderShapes
+          .filter((s) => s.kind === "connector")
+          .map((shape) => {
+            const fromShape = state.shapes[shape.fromShapeId];
+            const toShape = state.shapes[shape.toShapeId];
+            return (
+              <ShapeItem
+                key={shape.id}
+                shape={shape}
+                isSelected={selectedShapeId === shape.id}
+                isConnectorMode={activeTool === "connector"}
+                isClaimedByPeer={false}
+                onSelect={(e) => handleSelectShape(e, shape)}
+                onStartConnectorFrom={handleStartConnectorFrom}
+                onEndConnectorTo={handleEndConnectorTo}
+                onUpdateLabel={handleUpdateLabel}
+                fromShape={fromShape}
+                toShape={toShape}
+              />
+            );
+          })}
+
+        {/* 2. Geometric Shapes */}
+        {renderShapes
+          .filter((s) => s.kind !== "connector")
+          .map((shape) => {
+            const claim = state.claims[shape.id];
+            const isClaimedByPeer = Boolean(claim && claim.actor !== client.actor);
+            return (
+              <ShapeItem
+                key={shape.id}
+                shape={shape}
+                isSelected={selectedShapeId === shape.id}
+                isConnectorMode={activeTool === "connector"}
+                isClaimedByPeer={isClaimedByPeer}
+                peerClaimant={claim?.actor}
+                onSelect={(e) => handleSelectShape(e, shape)}
+                onStartConnectorFrom={handleStartConnectorFrom}
+                onEndConnectorTo={handleEndConnectorTo}
+                onUpdateLabel={handleUpdateLabel}
+              />
+            );
+          })}
+
+        {/* 3. Ghost Drag Previews from other peers */}
+        <GhostPreview previews={client.getPeerDragPreviews()} shapes={state.shapes} />
+
+        {/* 4. Live Multi-User Cursors */}
+        <Cursors cursors={client.getPeerCursors()} />
+
+        {/* 5. Active Connector Drag Preview Line */}
+        {connecting && (
+          <line
+            x1={
+              (state.shapes[connecting.fromShapeId]?.x ?? 0) +
+              (state.shapes[connecting.fromShapeId]?.width ?? 0) / 2
+            }
+            y1={
+              (state.shapes[connecting.fromShapeId]?.y ?? 0) +
+              (state.shapes[connecting.fromShapeId]?.height ?? 0) / 2
+            }
+            x2={connecting.currentPos.x}
+            y2={connecting.currentPos.y}
+            stroke="#3b82f6"
+            strokeWidth={2}
+            strokeDasharray="5 5"
+            markerEnd="url(#arrowhead)"
+            style={{ pointerEvents: "none" }}
+          />
+        )}
+      </g>
+    </svg>
+  );
+};
