@@ -1,0 +1,14 @@
+Sound effects and ambience.
+
+TO FILL IN before the game is shared. For each file write: "<title>" by <author>, <license>: <url>
+Only CC0, CC-BY or a commercial-use royalty-free license is safe if the game might be sold. CC-BY needs this credit.
+
+ambience2.wav     - author: TO FILL IN, license: TO FILL IN, url: TO FILL IN
+gunshot1.mp3      - author: TO FILL IN, license: TO FILL IN, url: TO FILL IN
+reload1.mp3       - author: TO FILL IN, license: TO FILL IN, url: TO FILL IN
+reload2.wav       - author: TO FILL IN, license: TO FILL IN, url: TO FILL IN
+jump1.wav         - author: TO FILL IN, license: TO FILL IN, url: TO FILL IN
+walking2.wav      - author: TO FILL IN, license: TO FILL IN, url: TO FILL IN
+running1.wav      - author: TO FILL IN, license: TO FILL IN, url: TO FILL IN
+
+Files in this folder that the game does not use: ambience1.wav, gunshot2.m4a, gunshot3.wav, gunshotdistant.wav, jump2.wav, jumping2.m4a, walking1.wav.

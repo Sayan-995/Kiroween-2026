@@ -12,6 +12,10 @@ This work is based on "Animated Assault Rifle" (https://sketchfab.com/3d-models/
 
 CC-BY-NC-4.0 does not allow commercial use.
 
+## Sounds
+
+Files: `assets/audio/*`. The author, license and URL of each file are in `assets/audio/license.txt`, which the client shows in its Credits panel. They are still to be filled in before the game is shared. For a commercial release, every file needs a license that allows commercial use.
+
 ## Shooter model (no longer used by the client)
 
 File: `assets/shooter/source/Stormtrooper shooting 1.glb`.

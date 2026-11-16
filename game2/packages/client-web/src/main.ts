@@ -1,6 +1,7 @@
 import type { ByteSource } from '@game2/contracts';
 import { createRapierWorldFactory } from '@game2/physics-rapier';
 import { resolveMovementConfig } from '@game2/sim';
+import { createWebSoundPlayer } from './audio/web-sound-player.js';
 import { startGame } from './game.js';
 
 /** Reads files over HTTP from a base URL. */
@@ -36,6 +37,18 @@ async function main(): Promise<void> {
     worldFactory: createRapierWorldFactory(),
     movementConfig: config.value,
     spawnPoint: spawn,
+    createSoundPlayer: ({ masterVolume, warn }) =>
+      createWebSoundPlayer({
+        context: new AudioContext(),
+        read: async (file) => {
+          const response = await fetch(`/assets/audio/${file}`);
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          return response.arrayBuffer();
+        },
+        random: Math.random,
+        masterVolume,
+        warn,
+      }),
   });
 }
 
