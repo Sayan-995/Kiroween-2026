@@ -18,6 +18,10 @@ const FADE_SECONDS = 0.015;
 const STOP_AFTER_SECONDS = 0.1;
 /** A clip that is cut short fades out over its last moments, so the cut does not click. */
 const CUT_FADE_SECONDS = 0.04;
+/** A loop's speed moves to a new value over this time constant, so the pitch does not jump. */
+const RATE_SMOOTHING_SECONDS = 0.05;
+/** Rate changes smaller than this are ignored. */
+const RATE_EPSILON = 0.01;
 
 /** Plays the cues with the Web Audio API. Files load in the background, and a cue that has not loaded stays silent. */
 export function createWebSoundPlayer(deps: WebSoundPlayerDeps): SoundPlayer {
@@ -27,8 +31,9 @@ export function createWebSoundPlayer(deps: WebSoundPlayerDeps): SoundPlayer {
   master.connect(context.destination);
 
   const buffers = new Map<string, AudioBuffer>();
-  const wanted = new Set<LoopId>();
-  const running = new Map<LoopId, { readonly source: AudioBufferSourceNode; readonly gain: GainNode }>();
+  /** Loops that should be playing, with the speed they should play at. */
+  const wanted = new Map<LoopId, number>();
+  const running = new Map<LoopId, { readonly source: AudioBufferSourceNode; readonly gain: GainNode; rate: number }>();
   const lastVariant = new Map<OneShotId, number>();
   let disposed = false;
 
@@ -42,12 +47,14 @@ export function createWebSoundPlayer(deps: WebSoundPlayerDeps): SoundPlayer {
     source.loop = true;
     source.loopStart = loop.loopStart;
     source.loopEnd = loop.loopEnd;
+    const rate = wanted.get(id) ?? 1;
+    source.playbackRate.value = rate;
     const gain = context.createGain();
     gain.gain.value = 0;
     gain.gain.setTargetAtTime(loop.gain, context.currentTime, FADE_SECONDS);
     source.connect(gain).connect(master);
     source.start(0, loop.loopStart);
-    running.set(id, { source, gain });
+    running.set(id, { source, gain, rate });
   };
 
   const stopLoop = (id: LoopId): void => {
@@ -65,7 +72,7 @@ export function createWebSoundPlayer(deps: WebSoundPlayerDeps): SoundPlayer {
           const buffer = await context.decodeAudioData(await deps.read(file));
           if (disposed) return;
           buffers.set(file, buffer);
-          for (const id of wanted) startLoop(id);
+          for (const id of wanted.keys()) startLoop(id);
         } catch (cause) {
           warn(`Sound ${file} failed to load: ${String(cause)}`);
         }
@@ -100,10 +107,16 @@ export function createWebSoundPlayer(deps: WebSoundPlayerDeps): SoundPlayer {
         gain.gain.linearRampToValueAtTime(0, end);
       }
     },
-    setLoop(id, active): void {
+    setLoop(id, active, rate = 1): void {
       if (active) {
-        wanted.add(id);
-        startLoop(id);
+        wanted.set(id, rate);
+        const playing = running.get(id);
+        if (playing === undefined) {
+          startLoop(id);
+        } else if (Math.abs(playing.rate - rate) > RATE_EPSILON) {
+          playing.rate = rate;
+          playing.source.playbackRate.setTargetAtTime(rate, context.currentTime, RATE_SMOOTHING_SECONDS);
+        }
       } else {
         wanted.delete(id);
         stopLoop(id);

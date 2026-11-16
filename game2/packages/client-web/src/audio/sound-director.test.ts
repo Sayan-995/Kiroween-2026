@@ -10,18 +10,27 @@ interface Played {
   readonly options: OneShotOptions | undefined;
 }
 
-function fakePlayer(): { readonly player: SoundPlayer; readonly played: Played[]; readonly loops: Map<LoopId, boolean> } {
+function fakePlayer(): {
+  readonly player: SoundPlayer;
+  readonly played: Played[];
+  readonly loops: Map<LoopId, boolean>;
+  readonly rates: Map<LoopId, number | undefined>;
+} {
   const played: Played[] = [];
   const loops = new Map<LoopId, boolean>();
+  const rates = new Map<LoopId, number | undefined>();
   const player: SoundPlayer = {
     playOneShot: (id, options) => void played.push({ id, options }),
-    setLoop: (id, active) => void loops.set(id, active),
+    setLoop: (id, active, rate) => {
+      loops.set(id, active);
+      rates.set(id, rate);
+    },
     setMuted: () => undefined,
     resume: () => undefined,
     suspend: () => undefined,
     dispose: () => undefined,
   };
-  return { player, played, loops };
+  return { player, played, loops, rates };
 }
 
 const STEP_SECONDS = 1 / 60;
@@ -39,16 +48,22 @@ function player(overrides: Partial<{ grounded: boolean; vx: number; vy: number; 
   };
 }
 
-function setup(): { director: SoundDirector; played: Played[]; loops: Map<LoopId, boolean>; step: (s: Partial<SoundStep>) => void } {
-  const { player: sound, played, loops } = fakePlayer();
-  const director = createSoundDirector({ player: sound, stepSeconds: STEP_SECONDS, reloadSeconds: 3.75 });
+function setup(): {
+  director: SoundDirector;
+  played: Played[];
+  loops: Map<LoopId, boolean>;
+  rates: Map<LoopId, number | undefined>;
+  step: (s: Partial<SoundStep>) => void;
+} {
+  const { player: sound, played, loops, rates } = fakePlayer();
+  const director = createSoundDirector({ player: sound, stepSeconds: STEP_SECONDS, reloadSeconds: 3.75, walkSpeed: 5, sprintSpeed: 8.5 });
   let last: PlayerState = player();
   const step = (s: Partial<SoundStep>): void => {
     const current = s.current ?? last;
     director.step({ previous: s.previous ?? last, current, frame: s.frame ?? IDLE, weaponEvents: s.weaponEvents ?? [] });
     last = current;
   };
-  return { director, played, loops, step };
+  return { director, played, loops, rates, step };
 }
 
 /** Lets the game start: the first touchdown after spawning is ignored. */
@@ -101,6 +116,32 @@ describe('footsteps', () => {
     const { loops, step } = setup();
     step({ current: player({ vx: 8.5 }), frame: SPRINT });
     expect([loops.get('walk'), loops.get('sprint')]).toEqual([false, true]);
+  });
+
+  it('plays the steps at normal speed at full speed and slower when the player is slowed, for example climbing', () => {
+    const { rates, step } = setup();
+    step({ current: player({ vx: 5 }), frame: RUN });
+    expect(rates.get('walk')).toBe(1);
+    step({ current: player({ vx: 3 }), frame: RUN });
+    expect(rates.get('walk')).toBeCloseTo(0.6, 5);
+    step({ current: player({ vx: 4 }), frame: RUN });
+    expect(rates.get('walk')).toBeCloseTo(0.8, 5);
+  });
+
+  it('keeps the step speed between 0.6 and 1.1 of normal', () => {
+    const { rates, step } = setup();
+    step({ current: player({ vx: 0.8 }), frame: RUN });
+    expect(rates.get('walk')).toBe(0.6);
+    step({ current: player({ vx: 9 }), frame: RUN });
+    expect(rates.get('walk')).toBe(1.1);
+  });
+
+  it('measures sprint steps against the sprint speed', () => {
+    const { rates, step } = setup();
+    step({ current: player({ vx: 8.5 }), frame: SPRINT });
+    expect(rates.get('sprint')).toBe(1);
+    step({ current: player({ vx: 6.8 }), frame: SPRINT });
+    expect(rates.get('sprint')).toBeCloseTo(0.8, 5);
   });
 
   it('is silent in the air', () => {

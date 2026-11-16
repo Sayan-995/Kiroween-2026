@@ -9,6 +9,9 @@ export interface SoundDirectorDeps {
   readonly stepSeconds: number;
   /** How long a reload lasts in seconds. */
   readonly reloadSeconds: number;
+  /** Walking and sprinting speeds in m/s. The step sounds play at their normal speed when the player moves this fast. */
+  readonly walkSpeed: number;
+  readonly sprintSpeed: number;
 }
 
 export interface SoundStep {
@@ -28,6 +31,9 @@ const WALK_MIN_SPEED = 0.5;
 const SPRINT_MIN_SPEED = 1;
 /** Length of the reloadBolt clip (two clicks), which plays so that it ends together with the reload. */
 const RELOAD_BOLT_SECONDS = 0.8;
+/** The step sounds never play slower than this or faster than that, compared with their normal speed. Slower also means lower in pitch. */
+const MIN_STEP_RATE = 0.6;
+const MAX_STEP_RATE = 1.1;
 /** Shorter hops are ground-snapping on slopes, not a landing. */
 const LANDING_MIN_AIR_SECONDS = 0.15;
 const LANDING_MIN_FALL_SPEED = 3;
@@ -37,7 +43,9 @@ const LANDING_MIN_VOLUME = 0.4;
 
 /** Turns what happens in the simulation into sounds. It reads the simulation and never changes it. */
 export function createSoundDirector(deps: SoundDirectorDeps): SoundDirector {
-  const { player, stepSeconds, reloadSeconds } = deps;
+  const { player, stepSeconds, reloadSeconds, walkSpeed, sprintSpeed } = deps;
+  /** Slow movement, such as climbing a steep slope, gives slower steps. */
+  const stepRate = (speed: number, normalSpeed: number): number => Math.min(MAX_STEP_RATE, Math.max(MIN_STEP_RATE, speed / normalSpeed));
   let airSeconds = 0;
   let fallSpeed = 0;
   // The game starts and respawns in the air, and that first touchdown is not a landing the player caused.
@@ -76,8 +84,8 @@ export function createSoundDirector(deps: SoundDirectorDeps): SoundDirector {
 
       const speed = Math.hypot(current.velocity.x, current.velocity.z);
       const sprinting = current.grounded && isSprinting(frame) && speed > SPRINT_MIN_SPEED;
-      player.setLoop('sprint', sprinting);
-      player.setLoop('walk', current.grounded && !sprinting && speed > WALK_MIN_SPEED);
+      player.setLoop('sprint', sprinting, stepRate(speed, sprintSpeed));
+      player.setLoop('walk', current.grounded && !sprinting && speed > WALK_MIN_SPEED, stepRate(speed, walkSpeed));
     },
   };
 }

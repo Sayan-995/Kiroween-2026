@@ -163,6 +163,8 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     player: sound,
     stepSeconds: 1 / movementConfig.fixedStepHz,
     reloadSeconds: weaponConfig.reloadTicks / movementConfig.fixedStepHz,
+    walkSpeed: movementConfig.moveSpeed,
+    sprintSpeed: movementConfig.sprintSpeed,
   });
   sound.setLoop('ambience', true);
   let muted = false;
