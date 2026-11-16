@@ -1,0 +1,15 @@
+{
+  "verdict": "CHANGES_REQUESTED",
+  "findings": [
+    {
+      "severity": "blocking",
+      "file": "packages/expedition/src/engine.ts",
+      "message": "Confirmed: header and tick calls discard the Promise returned by LogStore.append. A delayed or rejected persistent write leaves the engine reporting advanced state that is absent from its source-of-truth log. Serialize and observe persistence, and stop or surface an error before treating creation or a tick as committed."
+    },
+    {
+      "severity": "blocking",
+      "file": "packages/expedition/test/properties.test.mjs",
+      "message": "Confirmed: only integer-payload and fixed-rectangle properties exist. Add tagged 100-run fast-check properties required by Requirement 14 for live/replay/verify hash equality, rejected-command exclusion, registry rejections, random polygon-reference agreement, and module RNG stream independence."
+    }
+  ]
+}

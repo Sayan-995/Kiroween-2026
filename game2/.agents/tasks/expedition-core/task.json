@@ -1,0 +1,7 @@
+{
+  "task_id": "expedition-core",
+  "task_description": "Implement the approved expedition-core specification for Astrolabe Island without replacing the existing terrain, Rapier movement, first-person camera, M16 viewmodel, weapon simulation, HUD, debug/collision overlays, credits, or terrain asset pipeline.",
+  "status": "pending",
+  "feature_order": ["FEAT-001", "FEAT-002", "FEAT-003"],
+  "blocked_reason": null
+}
