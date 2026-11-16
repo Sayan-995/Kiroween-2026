@@ -1,14 +1,12 @@
-﻿packages:
+packages:
   - "packages/*"
   - "modules/*"
   - "tools/*"
   - "examples/*"
   - "whiteboard/packages/*"
-  - "pokemon/packages/*"
 allowBuilds:
   better-sqlite3: true
   esbuild: true
   sqlite3: set this to true or false
 onlyBuiltDependencies:
   - esbuild
-

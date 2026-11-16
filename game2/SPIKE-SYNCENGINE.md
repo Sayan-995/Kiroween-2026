@@ -19,7 +19,7 @@ Result: **it works. No SyncEngine package was changed.** Three things in the des
 - Linking: `"@syncengine/<name>": "link:../../../packages/<name>"` works from a game2 workspace member. `ws` 8.22.1 and `@types/ws` 8.18.2 are the versions the root pins.
 - `pnpm-workspace.yaml` of game2 now lists `spike/*` as well as `packages/*`.
 - In game2, the binary `tsc` is TypeScript 7 (the `@typescript/native` alias) and `tsc6` is TypeScript 6.
-- **The root `pnpm build` (`tsc -b`) fails** because the root `tsconfig.json` references `pokemon/packages/*`, which is not on disk. The `dist` folders of the SyncEngine packages already exist. To refresh them, build only the packages we use:
+- The `dist` folders of the SyncEngine packages already exist. To refresh them, build only the packages we use:
   `pnpm exec tsc -b packages/contracts packages/canonical packages/transport packages/client packages/ephemeral packages/engine packages/rooms packages/gateway packages/store packages/log` (run in the repository root). This exits 0.
 
 ## The `node:crypto` problem is real, and the alias fixes it
