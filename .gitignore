@@ -37,3 +37,7 @@ coverage/
 .env.*
 .DS_Store
 Thumbs.db
+!/assets/audio/
+/assets/audio/unused/
+
+

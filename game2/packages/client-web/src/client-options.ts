@@ -19,6 +19,8 @@ export interface ClientOptions {
   readonly recoilPitchRad: number;
   /** Longest distance a shot can reach, in metres. */
   readonly shotRange: number;
+  /** Loudness of all sounds, from 0 (silent) to 1. The M key mutes. */
+  readonly masterVolume: number;
 }
 
 export const DEFAULT_CLIENT_OPTIONS: ClientOptions = Object.freeze({
@@ -33,6 +35,7 @@ export const DEFAULT_CLIENT_OPTIONS: ClientOptions = Object.freeze({
   pitchLimitDeg: 85,
   recoilPitchRad: 0.012,
   shotRange: 300,
+  masterVolume: 0.8,
 });
 
 /** Returns a list of problems, empty when the options are usable. */
@@ -53,6 +56,7 @@ export function validateClientOptions(options: ClientOptions): readonly string[]
   }
   if (!Number.isFinite(options.sprintFovBonusDeg) || options.sprintFovBonusDeg < 0) problems.push('sprintFovBonusDeg must be 0 or more');
   if (!Number.isFinite(options.recoilPitchRad) || options.recoilPitchRad < 0) problems.push('recoilPitchRad must be 0 or more');
+  if (!Number.isFinite(options.masterVolume) || options.masterVolume < 0 || options.masterVolume > 1) problems.push('masterVolume must be between 0 and 1');
   if (options.pitchLimitDeg >= 90) problems.push('pitchLimitDeg must be less than 90');
   if (options.aimFovDeg > options.fovDeg) problems.push('aimFovDeg must be at most fovDeg');
   return problems;

@@ -6,16 +6,12 @@ export interface Compass {
 
 const PIXELS_PER_DEGREE = 3;
 const WIDTH_PX = 360;
-const MARKS: ReadonlyMap<number, string> = new Map([
-  [0, 'N'],
-  [45, 'NE'],
-  [90, 'E'],
-  [135, 'SE'],
-  [180, 'S'],
-  [225, 'SW'],
-  [270, 'W'],
-  [315, 'NW'],
-]);
+const NAMES: readonly string[] = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+
+/** The letters for a heading that is a multiple of 45 degrees, or undefined for the other ticks. */
+function markName(degrees: number): string | undefined {
+  return degrees % 45 === 0 ? NAMES[degrees / 45] : undefined;
+}
 
 function styled<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, css: string): HTMLElementTagNameMap[K] {
   const element = doc.createElement(tag);
@@ -37,7 +33,7 @@ export function createCompass(doc: Document, root: HTMLElement, topPx: number): 
   const strip = styled(doc, 'div', `position:absolute;top:0;left:0;height:30px;width:${360 * 3 * PIXELS_PER_DEGREE}px;will-change:transform;`);
   for (let degrees = -360; degrees < 720; degrees += 15) {
     const normal = ((degrees % 360) + 360) % 360;
-    const name = MARKS.get(normal);
+    const name = markName(normal);
     const left = (degrees + 360) * PIXELS_PER_DEGREE;
     const tick = styled(
       doc,

@@ -7,6 +7,7 @@ import { resolveMovementConfig } from '@game2/sim';
 import matchConfigFile from '../../../config/match.json';
 import spawnPointsFile from '../../../config/spawn-points.json';
 import weaponsFile from '../../../config/weapons.json';
+import { createWebSoundPlayer } from './audio/web-sound-player.js';
 import { startGame } from './game.js';
 import type { GameMode } from './modes/game-mode.js';
 import { createMatchMode } from './modes/match-mode.js';
@@ -111,6 +112,18 @@ async function main(): Promise<void> {
     movementConfig: config.value,
     spawnPoint: spawn,
     mode,
+    createSoundPlayer: ({ masterVolume, warn }) =>
+      createWebSoundPlayer({
+        context: new AudioContext(),
+        read: async (file) => {
+          const response = await fetch(`/assets/audio/${file}`);
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          return response.arrayBuffer();
+        },
+        random: Math.random,
+        masterVolume,
+        warn,
+      }),
   });
 }
 

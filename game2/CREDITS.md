@@ -28,6 +28,9 @@ Files: `assets/Npc2/*.fbx` (the earlier soldier in `assets/Tpp` is no longer use
 
 - Model "a_soldier_mercenary_with_helmet_and_yellow_visor" (and the unused "german-bundeswehr-soldier-mixamo-textured"): author, source and license unknown, to be filled in before the game is shared.
 - Animations: Mixamo (Adobe).
+## Sounds
+
+Files: `assets/audio/*`. The author, license and URL of each file are in `assets/audio/license.txt`, which the client shows in its Credits panel. They are still to be filled in before the game is shared. For a commercial release, every file needs a license that allows commercial use.
 
 ## Shooter model (no longer used by the client)
 

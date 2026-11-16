@@ -19,6 +19,8 @@ import type { Object3D } from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createActorRegistry } from './actors/actor-registry.js';
 import type { ActorRegistry } from './actors/actor-registry.js';
+import { createSoundDirector } from './audio/sound-director.js';
+import type { SoundPlayer } from './audio/sound-player.js';
 import { createFppCamera } from './camera/fpp-camera.js';
 import { DEFAULT_CLIENT_OPTIONS, validateClientOptions } from './client-options.js';
 import type { ClientOptions } from './client-options.js';
@@ -53,6 +55,8 @@ export interface GameDeps {
   readonly spawnPoint: { readonly x: number; readonly z: number };
   /** Offline (the NPC) or match (other players). Everything else in the loop is shared. */
   readonly mode: GameMode;
+  /** Makes the sound player. `warn` shows a non-fatal problem, such as a sound file that failed to load. */
+  readonly createSoundPlayer: (settings: { readonly masterVolume: number; readonly warn: (message: string) => void }) => SoundPlayer;
   readonly options?: ClientOptions;
 }
 
@@ -73,6 +77,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     { label: 'First-person weapon', url: `${options.assetBase}/fpp/license.txt` },
     { label: 'Third-person character', url: `${options.assetBase}/tpp/license.txt` },
     { label: 'Trees', url: `${options.assetBase}/trees/license.txt` },
+    { label: 'Sounds', url: `${options.assetBase}/audio/license.txt` },
   ]);
 
   const compass = createCompass(doc, deps.hudRoot, 52);
@@ -209,6 +214,22 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   } catch (cause) {
     hud.addWarning(`Character failed to load: ${String(cause)}`);
   }
+  // Sound. The files load in the background, and the browser starts the sound after the first click or key press.
+  const sound = deps.createSoundPlayer({ masterVolume: options.masterVolume, warn: (message) => hud.addWarning(message) });
+  const director = createSoundDirector({
+    player: sound,
+    stepSeconds: 1 / movementConfig.fixedStepHz,
+    reloadSeconds: weaponConfig.reloadTicks / movementConfig.fixedStepHz,
+  });
+  sound.setLoop('ambience', true);
+  let muted = false;
+  const unlockSound = (): void => {
+    sound.resume();
+    win.removeEventListener('pointerdown', unlockSound);
+    win.removeEventListener('keydown', unlockSound);
+  };
+  win.addEventListener('pointerdown', unlockSound);
+  win.addEventListener('keydown', unlockSound);
 
   // Input and camera.
   const input = createPlayerInput(win, doc, canvas);
@@ -236,6 +257,9 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     } else if (event.code === 'F7') {
       event.preventDefault();
       scenery?.toggleTreeShadows();
+    } else if (event.code === 'KeyM') {
+      muted = !muted;
+      sound.setMuted(muted);
     }
   };
   win.addEventListener('keydown', onFunctionKey);
@@ -330,6 +354,8 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
 
   const onVisibility = (): void => {
     if (!doc.hidden) last = clock.nowMs();
+    if (doc.hidden) sound.suspend();
+    else sound.resume();
   };
   doc.addEventListener('visibilitychange', onVisibility);
 
@@ -356,6 +382,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       for (const event of weaponStep.events) handleWeaponEvent(event, current);
       if (actors !== undefined) handleActorEvents(actors.step());
       controlsLocked = mode.onFixedStep(current).controls === 'locked';
+      director.step({ previous, current, frame: stepInput, weaponEvents: weaponStep.events });
     }
 
     // Do not sweep the drawn position across the map after a respawn.
@@ -431,6 +458,9 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       scenery?.dispose();
       post.dispose();
       compass.dispose();
+      win.removeEventListener('pointerdown', unlockSound);
+      win.removeEventListener('keydown', unlockSound);
+      sound.dispose();
       input.dispose();
       rig.dispose();
       world.dispose();
