@@ -4,6 +4,8 @@ export interface MovementConfig {
   readonly moveSpeed: number;
   /** Top speed while sprinting (Shift and forward). */
   readonly sprintSpeed: number;
+  /** Top speed while aiming down the sights. */
+  readonly aimSpeed: number;
   readonly groundAcceleration: number;
   readonly airAcceleration: number;
   readonly gravity: number;

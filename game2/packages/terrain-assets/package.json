@@ -13,6 +13,7 @@
     "build": "tsc -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
     "lint": "eslint .",
+    "extract-trees": "node --experimental-transform-types --no-warnings --import ../../tools/register-ts-hooks.mjs scripts/extract-trees.ts",
     "prepare-assets": "node --experimental-transform-types --no-warnings --import ../../tools/register-ts-hooks.mjs scripts/prepare.ts"
   },
   "dependencies": {

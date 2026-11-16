@@ -1,0 +1,32 @@
+import type { ActionSpec, Schema } from '@syncengine/contracts';
+import { z } from 'zod';
+import { MATCH_ID_PATTERN } from './rules.js';
+
+const id = z.string().regex(MATCH_ID_PATTERN);
+
+const joinSchema = z.strictObject({ session: id, fingerprint: z.string().regex(/^[0-9a-f]{64}$/) });
+const leaveSchema = z.strictObject({ session: id });
+const hitSchema = z.strictObject({ target: id, part: z.enum(['head', 'body']) });
+const respawnSchema = z.strictObject({});
+
+/** Adapts a zod schema to SyncEngine's schema port. */
+function port(schema: z.ZodType): Schema {
+  return {
+    safeParse(value) {
+      const parsed = schema.safeParse(value);
+      if (parsed.success) return { success: true };
+      return { success: false, message: parsed.error.issues.map((i) => `${i.path.join('.') || '(payload)'}: ${i.message}`).join('; ') };
+    },
+  };
+}
+
+/**
+ * The action registry. No action declares conflict `paths`: every action is judged against the latest state,
+ * so two players acting at the same time never reject each other.
+ */
+export const MATCH_ACTIONS: Readonly<Record<string, ActionSpec>> = Object.freeze({
+  join: { schema: port(joinSchema) },
+  leave: { schema: port(leaveSchema) },
+  hit: { schema: port(hitSchema) },
+  respawn: { schema: port(respawnSchema) },
+});

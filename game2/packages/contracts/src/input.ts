@@ -8,8 +8,10 @@ export interface InputFrame {
   readonly jump: boolean;
   /** Heading in radians. Yaw 0 looks along -Z. */
   readonly yaw: number;
-  /** Shift held. Sprinting also needs forward movement. */
+  /** Shift held. Sprinting also needs forward movement and no aiming. */
   readonly sprint: boolean;
+  /** Right mouse button held: aim down the sights. Aiming slows walking and cancels sprinting. */
+  readonly aim: boolean;
   /** Fire held, or pressed since the previous step. */
   readonly fire: boolean;
   /** True on the one step that consumes a reload press. */

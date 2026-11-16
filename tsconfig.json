@@ -78,6 +78,10 @@
     },
     {
       "path": "./examples/module-removal"
-    }
+    },
+    { "path": "./whiteboard/packages/board-app" },
+    { "path": "./whiteboard/packages/board-server" },
+    { "path": "./whiteboard/packages/board-client" },
+    { "path": "./whiteboard/packages/board-web" }
   ]
 }

@@ -34,7 +34,7 @@ function fakePlayer(): {
 }
 
 const STEP_SECONDS = 1 / 60;
-const IDLE: InputFrame = { moveX: 0, moveZ: 0, jump: false, yaw: 0, sprint: false, fire: false, reload: false };
+const IDLE: InputFrame = { moveX: 0, moveZ: 0, jump: false, yaw: 0, sprint: false, fire: false, reload: false, aim: false };
 const RUN: InputFrame = { ...IDLE, moveZ: 1 };
 const SPRINT: InputFrame = { ...RUN, sprint: true };
 

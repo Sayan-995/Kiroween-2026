@@ -19,6 +19,12 @@ export interface FppCamera {
   dispose(): void;
   /** Adds an upward kick that fades out. Only the drawn view moves, not the aim used by the simulation. */
   kick(pitchRad: number): void;
+  /** Turns the view to yaw (radians) at once. */
+  setYaw(yaw: number): void;
+  /** Tilts the view to pitch (radians, positive looks up) at once. */
+  setPitch(pitch: number): void;
+  /** Multiplies the mouse sensitivity, so a zoomed view turns at the same on-screen speed. */
+  setLookScale(scale: number): void;
   /** Puts the camera at the eyes of a character standing at `feet`. */
   update(camera: PerspectiveCamera, feet: Vec3, deltaSeconds: number): void;
 }
@@ -32,16 +38,18 @@ export function createFppCamera(canvas: HTMLCanvasElement, doc: Document, option
   let yaw = 0;
   let pitch = 0;
   let punch = 0;
+  let lookScale = 1;
   let attached = false;
 
   const isLocked = (): boolean => doc.pointerLockElement === canvas;
 
   const onMouseMove = (event: MouseEvent): void => {
     if (!isLocked()) return;
+    const sensitivity = options.lookSensitivity * lookScale;
     // Moving the mouse right turns the view right, which is a negative yaw (forward is -Z at yaw 0).
-    yaw -= event.movementX * options.lookSensitivity;
+    yaw -= event.movementX * sensitivity;
     // Moving the mouse down looks down.
-    pitch = Math.min(pitchLimit, Math.max(-pitchLimit, pitch - event.movementY * options.lookSensitivity));
+    pitch = Math.min(pitchLimit, Math.max(-pitchLimit, pitch - event.movementY * sensitivity));
   };
   const onClick = (): void => {
     if (isLocked()) return;
@@ -82,6 +90,15 @@ export function createFppCamera(canvas: HTMLCanvasElement, doc: Document, option
     },
     kick(pitchRad: number): void {
       punch += pitchRad;
+    },
+    setLookScale(scale: number): void {
+      lookScale = scale;
+    },
+    setYaw(next: number): void {
+      yaw = next;
+    },
+    setPitch(next: number): void {
+      pitch = Math.min(pitchLimit, Math.max(-pitchLimit, next));
     },
     update(camera, feet, deltaSeconds): void {
       punch *= Math.exp(-KICK_DECAY * deltaSeconds);

@@ -7,10 +7,14 @@ export interface HudData {
   /** Reload progress from 0 to 1 while reloading. */
   readonly reloadProgress: number;
   readonly sprinting: boolean;
+  /** 0 at the hip, 1 aiming down the sights. The crosshair fades out as the sights come up. */
+  readonly aimAmount: number;
   readonly reserveCapacity: number;
   readonly infiniteReserve: boolean;
   readonly fps: number;
   readonly triangles: number;
+  /** Drawing cost of the last frame, shown in the debug panel. */
+  readonly renderStats: string;
 }
 
 export interface Hud {
@@ -23,6 +27,14 @@ export interface Hud {
   addWarning(text: string): void;
   /** Stops the game visibly with a message. */
   fatal(text: string): void;
+  /** Moves the debug panel down, so another panel can sit above it at the top left. */
+  setStatsOffset(topPx: number): void;
+  /** Extra lines at the end of the debug panel, for example the positions of other players. */
+  setDebugLines(lines: readonly string[]): void;
+  /** Replaces the line of key hints at the bottom right. */
+  setKeyHint(text: string): void;
+  /** Flashes an X at the crosshair for a shot that hit a character (red for a head shot). */
+  flashHit(head: boolean): void;
 }
 
 function styled<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, css: string): HTMLElementTagNameMap[K] {
@@ -50,7 +62,7 @@ export function createHud(doc: Document, root: HTMLElement): Hud {
   const reloadFill = styled(doc, 'div', 'height:100%;width:0;background:#fff;');
   reloadBar.append(reloadFill);
   const keys = styled(doc, 'div', 'font:12px/1.4 system-ui,sans-serif;opacity:0.8;');
-  keys.textContent = 'LMB fire  R reload  Shift sprint';
+  keys.textContent = 'LMB fire  RMB aim  R reload  Shift sprint  N respawn NPC';
   ammo.append(ammoCount, ammoStatus, reloadBar, keys);
 
   const hint = styled(doc, 'div', 'position:absolute;bottom:24px;left:0;right:0;text-align:center;font:16px system-ui,sans-serif;');
@@ -59,11 +71,19 @@ export function createHud(doc: Document, root: HTMLElement): Hud {
   warnings.id = 'hud-warnings';
   const fatalBox = styled(doc, 'div', 'position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(20,0,0,0.85);font:18px system-ui,sans-serif;padding:24px;text-align:center;');
   fatalBox.id = 'hud-fatal';
-  root.append(stats, crosshair, ammo, hint, warnings, fatalBox);
+  const hitMarker = styled(doc, 'div', 'position:absolute;left:50%;top:50%;width:0;height:0;opacity:0;');
+  hitMarker.id = 'hud-hit-marker';
+  const hitBar = (rotation: number): HTMLDivElement =>
+    styled(doc, 'div', `position:absolute;left:-9px;top:-1px;width:18px;height:2px;background:currentColor;box-shadow:0 0 2px #000;transform:rotate(${rotation}deg);`);
+  hitMarker.append(hitBar(45), hitBar(-45));
+  let hitTimer: number | undefined;
+  root.append(stats, crosshair, hitMarker, ammo, hint, warnings, fatalBox);
   let statsVisible = true;
+  let debugLines: readonly string[] = [];
 
   return {
-    update({ state, weapon, reloadProgress, sprinting, reserveCapacity, infiniteReserve, fps, triangles }): void {
+    update({ state, weapon, reloadProgress, sprinting, aimAmount, reserveCapacity, infiniteReserve, fps, triangles, renderStats }): void {
+      crosshair.style.opacity = String(Math.max(0, 1 - aimAmount * 2));
       ammoCount.textContent = `${weapon.magazine} / ${infiniteReserve ? '\u221e' : weapon.reserve}`;
       ammoCount.style.color = weapon.magazine === 0 ? '#ff6b6b' : '#fff';
       if (weapon.phase === 'reloading') {
@@ -89,7 +109,9 @@ export function createHud(doc: Document, root: HTMLElement): Hud {
         infiniteReserve ? 'reserve  infinite' : `reserve  ${weapon.reserve} (start ${reserveCapacity})`,
         `fps      ${fps.toFixed(0)}`,
         `collision triangles ${triangles}`,
-        'F3 debug panel   F4 collision overlay',
+        renderStats,
+        'F3 debug panel   F4 collision overlay   F6 trees   F7 tree shadows',
+        ...debugLines,
       ].join('\n');
     },
     toggle(): void {
@@ -107,6 +129,27 @@ export function createHud(doc: Document, root: HTMLElement): Hud {
     fatal(text: string): void {
       fatalBox.textContent = text;
       fatalBox.style.display = 'flex';
+    },
+    setDebugLines(lines: readonly string[]): void {
+      debugLines = lines;
+    },
+    setKeyHint(text: string): void {
+      keys.textContent = text;
+    },
+    setStatsOffset(topPx: number): void {
+      stats.style.top = String(topPx) + "px";
+    },
+    flashHit(head: boolean): void {
+      const view = doc.defaultView;
+      if (view === null) return;
+      if (hitTimer !== undefined) view.clearTimeout(hitTimer);
+      hitMarker.style.transition = 'none';
+      hitMarker.style.color = head ? '#ff4040' : '#ffffff';
+      hitMarker.style.opacity = '1';
+      hitTimer = view.setTimeout(() => {
+        hitMarker.style.transition = 'opacity 0.25s';
+        hitMarker.style.opacity = '0';
+      }, 70);
     },
   };
 }

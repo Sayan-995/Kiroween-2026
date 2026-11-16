@@ -1,0 +1,22 @@
+{
+  "sourceFolder": "Npc2",
+  "model": "a_soldier_mercenary_with_helmet_and_yellow_visor.fbx",
+  "selfLight": 0.5,
+  "rifleGrip": {
+    "position": [0, 0.08, 0],
+    "axes": { "x": [0.688, -0.408, 0.6], "y": [0.662, 0.015, -0.749], "z": [0.297, 0.913, 0.281] }
+  },
+  "clips": {
+    "idle": "rifle aiming idle.fbx",
+    "fire": "firing rifle.fbx",
+    "walk": "walking.fbx",
+    "run": "rifle run.fbx",
+    "walkBack": "walking backwards.fbx",
+    "runBack": "run backwards.fbx",
+    "strafeLeft": "strafe (2).fbx",
+    "strafeRight": "strafe.fbx",
+    "jumpForward": "jump forward.fbx",
+    "jumpBackward": "jump backward.fbx",
+    "death": "walking to dying.fbx"
+  }
+}

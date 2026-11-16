@@ -1,0 +1,13 @@
+{
+  "heightMeters": 2.5,
+  "maxHealth": 100,
+  "moveSpeed": 4,
+  "engageMin": 9,
+  "engageMax": 22,
+  "fireRange": 80,
+  "maxSpreadRad": 0.02,
+  "fireIntervalTicks": 10,
+  "reloadTicks": 150,
+  "burstTicks": 48,
+  "pauseTicks": 42
+}

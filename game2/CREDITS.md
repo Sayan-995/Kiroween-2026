@@ -6,12 +6,28 @@ This work is based on "Tabletop Terrain" (https://sketchfab.com/3d-models/tablet
 
 The client also shows the full text of `assets/terrain/license.txt` in its Credits panel.
 
+## Trees
+
+This work is based on "Low Poly Tree Scene Free" (https://sketchfab.com/3d-models/low-poly-tree-scene-free-89daa5e21f0d4f08a59dba0d566e88bd) by Nicholas-3D (https://sketchfab.com/Nicholas01) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+Eight trees were cut out of the pack and given simpler versions for distance by `pnpm assets:trees` (output in `public/assets/trees`, with the license text).
+
 ## First-person weapon
 
 This work is based on "Animated Assault Rifle" (https://sketchfab.com/3d-models/animated-assault-rifle-46a12c6d46fe488191d4b08db97d2d2e) by JUST (https://sketchfab.com/teenjust500) licensed under CC-BY-NC-4.0 (http://creativecommons.org/licenses/by-nc/4.0/)
 
 CC-BY-NC-4.0 does not allow commercial use.
 
+## NPC rifle
+
+File: `assets/M16/source/m16a3.fbx` with maps in `assets/M16/textures`. The map names match the first-person "Animated Assault Rifle" pack, but the files differ. Author, source and license of this file are not recorded: to be filled in before the game is shared (the first-person pack is CC-BY-NC-4.0, see above).
+
+## Third-person character (NPC)
+
+Files: `assets/Npc2/*.fbx` (the earlier soldier in `assets/Tpp` is no longer used), credit text in `config/tpp-license.txt`.
+
+- Model "a_soldier_mercenary_with_helmet_and_yellow_visor" (and the unused "german-bundeswehr-soldier-mixamo-textured"): author, source and license unknown, to be filled in before the game is shared.
+- Animations: Mixamo (Adobe).
 ## Sounds
 
 Files: `assets/audio/*`. The author, license and URL of each file are in `assets/audio/license.txt`, which the client shows in its Credits panel. They are still to be filled in before the game is shared. For a commercial release, every file needs a license that allows commercial use.

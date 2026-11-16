@@ -23,6 +23,14 @@ export interface ViewmodelPlacement {
   /** The view aims this far (in rifle lengths) above the muzzle, so the rifle sits low. */
   readonly aimAbove: number;
   /**
+   * Iron sights in the rifle bone's local space: the centre of the rear aperture on the carry handle and the tip of
+   * the front sight post. Aiming down the sights puts both on the screen centre.
+   */
+  readonly rearSight: readonly [number, number, number];
+  readonly frontSight: readonly [number, number, number];
+  /** Distance from the eye to the rear aperture while aiming, in rifle lengths. */
+  readonly sightEyeDistance: number;
+  /**
    * PBR texture files (in the textures folder) per FBX material name. The FBX only links the base colour,
    * so these replace its shiny Phong materials with standard ones.
    */
@@ -47,6 +55,11 @@ export const VIEWMODEL_PLACEMENT: ViewmodelPlacement = Object.freeze({
   flashSizeOfRifle: 0.35,
   aimRight: 0.06,
   aimAbove: 0.08,
+  // Measured from the skinned BARREL vertices: the centre of the aperture disc between the rear sight ears,
+  // and the small cap on top of the front post between its wings.
+  rearSight: [-0.2256, 0.1206, 0.1277] as const,
+  frontSight: [-0.0698, 0.0601, -1.1308] as const,
+  sightEyeDistance: 0.07,
   materials: {
     M16A3: { normal: 'm16_M16A3_Normal.png', metalness: 'm16_M16A3_Metallic.png', roughness: 'm16_M16A3_Roughness.png' },
     glove_hardknuckle: {

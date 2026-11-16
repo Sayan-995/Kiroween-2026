@@ -13,5 +13,16 @@ export type {
   PhysicsWorldFactory,
 } from './physics.js';
 export type { ByteSource, Clock } from './io.js';
+export type { ActorEvent, ActorFeed, ActorId, ActorSnapshot, ActorUpdate, HitPart, HitReport, HitResult } from './actor.js';
+export type {
+  ActionOutcome,
+  ConnectionStatus,
+  MatchPlayerView,
+  MatchRulesView,
+  MatchSession,
+  MatchView,
+  PoseSample,
+  ShotNotice,
+} from './match.js';
 export type { Result } from './result.js';
 export { err, ok } from './result.js';

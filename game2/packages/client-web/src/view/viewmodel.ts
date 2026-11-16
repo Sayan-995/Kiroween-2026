@@ -27,12 +27,16 @@ export interface ViewmodelMotion {
   readonly speed: number;
   readonly sprinting: boolean;
   readonly grounded: boolean;
+  /** Right mouse button held: raise the iron sights to the eye. */
+  readonly aiming: boolean;
 }
 
 export interface Viewmodel {
   /** Add this to the weapon layer's scene. The weapon camera sits at the origin and looks along -Z. */
   readonly root: Object3D;
   readonly clipNames: readonly string[];
+  /** 0 at the hip, 1 with the sights at the eye. */
+  readonly aimAmount: number;
   update(deltaSeconds: number, motion: ViewmodelMotion): void;
   /** Plays the shot animation, the recoil and the muzzle flash. */
   onShot(): void;
@@ -53,6 +57,10 @@ export interface ViewmodelDeps {
  */
 const SPRINT_POSITION = { x: 0, y: -0.06, z: 0.01 };
 const SPRINT_ROTATION = { x: -0.1, y: 0.12, z: 0.18 };
+/** How fast the sights come up and go down (per second); 14 reaches 90 % in about 160 ms. */
+const AIM_RATE = 14;
+/** Share of the walking bob and the recoil push that aiming removes. */
+const AIM_STEADINESS = 0.8;
 const FLASH_SECONDS = 0.05;
 const FADE_SECONDS = 0.08;
 
@@ -205,11 +213,19 @@ export async function loadViewmodel(url: string, deps: ViewmodelDeps): Promise<V
   const aimOffset = new Quaternion();
   const viewMatrix = new Matrix4();
   const UNIT = new Vector3(1, 1, 1);
+  // The bones are measured as if the sway group were at its rest offset, so that the sway (sprint, bob, aiming)
+  // moves the weapon instead of feeding back into the camera alignment.
+  const restSway = new Matrix4().makeTranslation(...placement.offset);
+  const toRestSway = new Matrix4();
+  // While loading, the sway group has not been placed yet (identity), and the hip framing below is measured that way.
+  let placed = false;
   const align = (): void => {
     aligned.matrix.identity();
     aligned.updateMatrixWorld(true);
-    cameraBone.getWorldPosition(cameraWorld);
-    targetBone.getWorldPosition(targetWorld);
+    if (placed) toRestSway.copy(sway.matrixWorld).invert().premultiply(restSway);
+    else toRestSway.identity();
+    cameraBone.getWorldPosition(cameraWorld).applyMatrix4(toRestSway);
+    targetBone.getWorldPosition(targetWorld).applyMatrix4(toRestSway);
     lookMatrix.lookAt(cameraWorld, targetWorld, new Vector3(0, 1, 0));
     baseRotation.setFromRotationMatrix(lookMatrix).multiply(aimOffset);
     viewMatrix.compose(cameraWorld, baseRotation, UNIT);
@@ -253,9 +269,32 @@ export async function loadViewmodel(url: string, deps: ViewmodelDeps): Promise<V
   flashLight.position.copy(muzzleLocal);
   rifleBone.add(flash, flashLight);
 
+  // Aiming down the sights: the sway transform that puts the rear aperture and the front post tip on the view axis.
+  const rearSight = new Vector3(...placement.rearSight);
+  const frontSight = new Vector3(...placement.frontSight);
+  const sightEye = new Vector3(0, 0, -placement.sightEyeDistance * rifleSize);
+  const FORWARD = new Vector3(0, 0, -1);
+  const boneInSway = new Matrix4();
+  const rearInSway = new Vector3();
+  const sightLine = new Vector3();
+  const aimTurn = new Quaternion();
+  const aimPosition = new Vector3();
+  const hipPosition = new Vector3();
+  sway.updateMatrixWorld(true);
+  placed = true;
+  const measureAimPose = (): void => {
+    // The bones were placed under the current sway transform, so remove it to get the pose in sway space.
+    boneInSway.copy(sway.matrixWorld).invert().multiply(rifleBone.matrixWorld);
+    rearInSway.copy(rearSight).applyMatrix4(boneInSway);
+    sightLine.copy(frontSight).applyMatrix4(boneInSway).sub(rearInSway).normalize();
+    aimTurn.setFromUnitVectors(sightLine, FORWARD);
+    aimPosition.copy(rearInSway).applyQuaternion(aimTurn).negate().add(sightEye);
+  };
+
   let kick = 0;
   let flashTimer = 0;
   let sprintBlend = 0;
+  let aimBlend = 0;
   let bobAmount = 0;
   let bobPhase = 0;
   let wasSprinting = false;
@@ -264,6 +303,9 @@ export async function loadViewmodel(url: string, deps: ViewmodelDeps): Promise<V
   return {
     root,
     clipNames: clips.map((c) => c.name),
+    get aimAmount(): number {
+      return aimBlend;
+    },
     update(deltaSeconds, motion): void {
       reloading = Math.max(0, reloading - deltaSeconds);
       if (motion.sprinting !== wasSprinting && reloading === 0) {
@@ -276,22 +318,36 @@ export async function loadViewmodel(url: string, deps: ViewmodelDeps): Promise<V
       const useProceduralSprint = animations.sprintStart === null;
       const blendRate = 1 - Math.exp(-deltaSeconds * 10);
       sprintBlend += ((motion.sprinting && useProceduralSprint ? 1 : 0) - sprintBlend) * blendRate;
+      // The reload clip moves the rifle away from the eye, so the sights are only raised when not reloading.
+      aimBlend += ((motion.aiming && reloading === 0 ? 1 : 0) - aimBlend) * (1 - Math.exp(-deltaSeconds * AIM_RATE));
+      if (aimBlend < 1e-3) aimBlend = 0;
       const moving = motion.grounded && motion.speed > 0.5;
       bobAmount += ((moving ? 1 : 0) - bobAmount) * blendRate;
       bobPhase += deltaSeconds * motion.speed * 1.7;
-      const bobScale = bobAmount * (1 + (motion.sprinting ? 1 : 0)) * rifleSize;
+      const bobScale = bobAmount * (1 + (motion.sprinting ? 1 : 0)) * rifleSize * (1 - AIM_STEADINESS * aimBlend);
       kick *= Math.exp(-deltaSeconds * 16);
 
       sprintEuler.set(SPRINT_ROTATION.x * sprintBlend + kick * 0.04, SPRINT_ROTATION.y * sprintBlend, SPRINT_ROTATION.z * sprintBlend);
       sprintTurn.setFromEuler(sprintEuler);
       // Turning around the pivot: shift = pivot - turn(pivot).
       pivotShift.copy(sprintPivot).applyQuaternion(sprintTurn).negate().add(sprintPivot);
+      hipPosition.set(
+        placement.offset[0] + pivotShift.x + SPRINT_POSITION.x * rifleSize * sprintBlend,
+        placement.offset[1] + pivotShift.y + SPRINT_POSITION.y * rifleSize * sprintBlend,
+        placement.offset[2] + pivotShift.z + SPRINT_POSITION.z * rifleSize * sprintBlend,
+      );
+      if (aimBlend > 0) {
+        measureAimPose();
+        hipPosition.lerp(aimPosition, aimBlend);
+        sprintTurn.slerp(aimTurn, aimBlend);
+      }
       sway.position.set(
-        placement.offset[0] + pivotShift.x + Math.sin(bobPhase) * 0.012 * bobScale + SPRINT_POSITION.x * rifleSize * sprintBlend,
-        placement.offset[1] + pivotShift.y - Math.abs(Math.sin(bobPhase)) * 0.018 * bobScale + SPRINT_POSITION.y * rifleSize * sprintBlend,
-        placement.offset[2] + pivotShift.z + SPRINT_POSITION.z * rifleSize * sprintBlend + kick * 0.06 * rifleSize,
+        hipPosition.x + Math.sin(bobPhase) * 0.012 * bobScale,
+        hipPosition.y - Math.abs(Math.sin(bobPhase)) * 0.018 * bobScale,
+        hipPosition.z + kick * 0.06 * rifleSize * (1 - AIM_STEADINESS * aimBlend),
       );
       sway.quaternion.copy(sprintTurn);
+      sway.updateMatrixWorld(true);
 
       flashTimer = Math.max(0, flashTimer - deltaSeconds);
       flash.visible = flashTimer > 0;

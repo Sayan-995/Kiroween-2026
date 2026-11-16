@@ -9,6 +9,10 @@ export interface ClientOptions {
   readonly sprintFovBonusDeg: number;
   /** Field of view of the weapon layer, which is drawn on top of the world. */
   readonly viewmodelFovDeg: number;
+  /** World field of view while aiming down the sights (75 to 50 is about 1.6 times zoom). */
+  readonly aimFovDeg: number;
+  /** Weapon layer field of view while aiming, so the sights look a little closer. */
+  readonly aimViewmodelFovDeg: number;
   readonly lookSensitivity: number;
   readonly pitchLimitDeg: number;
   /** Upward camera kick per shot, in radians. */
@@ -25,6 +29,8 @@ export const DEFAULT_CLIENT_OPTIONS: ClientOptions = Object.freeze({
   fovDeg: 75,
   sprintFovBonusDeg: 8,
   viewmodelFovDeg: 70,
+  aimFovDeg: 50,
+  aimViewmodelFovDeg: 60,
   lookSensitivity: 0.0022,
   pitchLimitDeg: 85,
   recoilPitchRad: 0.012,
@@ -39,6 +45,8 @@ export function validateClientOptions(options: ClientOptions): readonly string[]
     ['eyeHeight', options.eyeHeight],
     ['fovDeg', options.fovDeg],
     ['viewmodelFovDeg', options.viewmodelFovDeg],
+    ['aimFovDeg', options.aimFovDeg],
+    ['aimViewmodelFovDeg', options.aimViewmodelFovDeg],
     ['lookSensitivity', options.lookSensitivity],
     ['pitchLimitDeg', options.pitchLimitDeg],
     ['shotRange', options.shotRange],
@@ -50,5 +58,6 @@ export function validateClientOptions(options: ClientOptions): readonly string[]
   if (!Number.isFinite(options.recoilPitchRad) || options.recoilPitchRad < 0) problems.push('recoilPitchRad must be 0 or more');
   if (!Number.isFinite(options.masterVolume) || options.masterVolume < 0 || options.masterVolume > 1) problems.push('masterVolume must be between 0 and 1');
   if (options.pitchLimitDeg >= 90) problems.push('pitchLimitDeg must be less than 90');
+  if (options.aimFovDeg > options.fovDeg) problems.push('aimFovDeg must be at most fovDeg');
   return problems;
 }

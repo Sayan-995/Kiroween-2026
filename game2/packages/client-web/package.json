@@ -11,9 +11,12 @@
   },
   "dependencies": {
     "@game2/contracts": "workspace:*",
+    "@game2/match-app": "workspace:*",
+    "@game2/net-client": "workspace:*",
     "@game2/physics-rapier": "workspace:*",
     "@game2/sim": "workspace:*",
     "@game2/terrain-assets": "workspace:*",
+    "pure-rand": "8.4.2",
     "three": "0.187.0"
   },
   "devDependencies": {

@@ -8,6 +8,16 @@ export type { SpawnError } from './spawn.js';
 export { createPlayerSim } from './player-sim.js';
 export type { PlayerSim, PlayerSimDeps } from './player-sim.js';
 export { isSprinting } from './input-rules.js';
+export { DEFAULT_ACTOR_HITBOX, REFERENCE_ACTOR_HEIGHT, findActorHit } from './hit-test.js';
+export { DEFAULT_NPC_CONFIG, deriveNpcSetup, resolveNpcConfig } from './npc-config.js';
+export type { NpcConfig, NpcConfigError, NpcSetup } from './npc-config.js';
+export type { ActorHit, ActorHitbox, HitTarget } from './hit-test.js';
+export { DEFAULT_DAMAGE_CONFIG, damageFor } from './damage.js';
+export type { DamageConfig } from './damage.js';
+export { DEFAULT_NPC_BRAIN_CONFIG, createNpcBrain } from './npc-brain.js';
+export type { NpcBrain, NpcBrainConfig, NpcIntent, Perception } from './npc-brain.js';
+export { createNpcActor } from './npc-actor.js';
+export type { NpcActor, NpcActorDeps } from './npc-actor.js';
 export { DEFAULT_WEAPON_CONFIG, createWeaponSim, validateWeaponConfig } from './weapon-sim.js';
 export type {
   WeaponConfig,

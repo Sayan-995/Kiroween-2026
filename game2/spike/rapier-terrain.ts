@@ -34,7 +34,7 @@ if (!created.ok) throw new Error(created.error.message);
 const world: PhysicsWorld = created.value;
 console.log(`mode=${mode} triangles=${manifest.triangleCount} build=${(performance.now() - t0).toFixed(0)} ms rss=${(process.memoryUsage().rss / 1048576).toFixed(0)} MB`);
 
-const frame = (moveX: -1 | 0 | 1, moveZ: -1 | 0 | 1, jump: boolean, yaw: number): InputFrame => ({ moveX, moveZ, jump, yaw, sprint: false, fire: false, reload: false });
+const frame = (moveX: -1 | 0 | 1, moveZ: -1 | 0 | 1, jump: boolean, yaw: number): InputFrame => ({ moveX, moveZ, jump, yaw, sprint: false, aim: false, fire: false, reload: false });
 const IDLE = frame(0, 0, false, 0);
 const fmt = (v: Vec3): string => `(${v.x.toFixed(2)}, ${v.y.toFixed(2)}, ${v.z.toFixed(2)})`;
 
