@@ -9,6 +9,9 @@ whiteboard
 /assets/*
 !/assets/terrain/
 !/assets/Fpp_Fbx/
+!/assets/audio/
+/assets/audio/unused/
+
 
 # Playwright MCP session logs and screenshots.
 .playwright-mcp/

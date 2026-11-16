@@ -15,6 +15,8 @@ import {
   WebGLRenderer,
 } from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { createSoundDirector } from './audio/sound-director.js';
+import type { SoundPlayer } from './audio/sound-player.js';
 import { createFppCamera } from './camera/fpp-camera.js';
 import { DEFAULT_CLIENT_OPTIONS, validateClientOptions } from './client-options.js';
 import type { ClientOptions } from './client-options.js';
@@ -38,6 +40,8 @@ export interface GameDeps {
   readonly worldFactory: PhysicsWorldFactory;
   readonly movementConfig: MovementConfig;
   readonly spawnPoint: { readonly x: number; readonly z: number };
+  /** Makes the sound player. `warn` shows a non-fatal problem, such as a sound file that failed to load. */
+  readonly createSoundPlayer: (settings: { readonly masterVolume: number; readonly warn: (message: string) => void }) => SoundPlayer;
   readonly options?: ClientOptions;
 }
 
@@ -56,6 +60,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   createCreditsPanel(doc, deps.hudRoot, [
     { label: 'Terrain', url: `${options.assetBase}/terrain/license.txt` },
     { label: 'First-person weapon', url: `${options.assetBase}/fpp/license.txt` },
+    { label: 'Sounds', url: `${options.assetBase}/audio/license.txt` },
   ]);
 
   const problems = validateClientOptions(options);
@@ -152,6 +157,23 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     hud.addWarning(`Weapon model failed to load: ${String(cause)}`);
   }
 
+  // Sound. The files load in the background, and the browser starts the sound after the first click or key press.
+  const sound = deps.createSoundPlayer({ masterVolume: options.masterVolume, warn: (message) => hud.addWarning(message) });
+  const director = createSoundDirector({
+    player: sound,
+    stepSeconds: 1 / movementConfig.fixedStepHz,
+    reloadSeconds: weaponConfig.reloadTicks / movementConfig.fixedStepHz,
+  });
+  sound.setLoop('ambience', true);
+  let muted = false;
+  const unlockSound = (): void => {
+    sound.resume();
+    win.removeEventListener('pointerdown', unlockSound);
+    win.removeEventListener('keydown', unlockSound);
+  };
+  win.addEventListener('pointerdown', unlockSound);
+  win.addEventListener('keydown', unlockSound);
+
   // Input and camera.
   const input = createPlayerInput(win, doc, canvas);
   const rig = createFppCamera(canvas, doc, options, {
@@ -169,6 +191,9 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     } else if (event.code === 'F4') {
       event.preventDefault();
       overlay.visible = !overlay.visible;
+    } else if (event.code === 'KeyM') {
+      muted = !muted;
+      sound.setMuted(muted);
     }
   };
   win.addEventListener('keydown', onFunctionKey);
@@ -207,6 +232,8 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
 
   const onVisibility = (): void => {
     if (!doc.hidden) last = clock.nowMs();
+    if (doc.hidden) sound.suspend();
+    else sound.resume();
   };
   doc.addEventListener('visibilitychange', onVisibility);
 
@@ -227,6 +254,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       const weaponStep = weapon.step(stepInput);
       weaponState = weaponStep.state;
       for (const event of weaponStep.events) handleWeaponEvent(event, current);
+      director.step({ previous, current, frame: stepInput, weaponEvents: weaponStep.events });
     }
 
     // Do not sweep the drawn position across the map after a respawn.
@@ -274,6 +302,9 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       win.removeEventListener('resize', resize);
       win.removeEventListener('keydown', onFunctionKey);
       doc.removeEventListener('visibilitychange', onVisibility);
+      win.removeEventListener('pointerdown', unlockSound);
+      win.removeEventListener('keydown', unlockSound);
+      sound.dispose();
       input.dispose();
       rig.dispose();
       world.dispose();
