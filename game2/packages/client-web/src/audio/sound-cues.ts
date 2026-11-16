@@ -45,7 +45,7 @@ export const ONE_SHOTS: Readonly<Record<OneShotId, readonly Clip[]>> = Object.fr
 export const LOOPS: Readonly<Record<LoopId, Loop>> = Object.freeze({
   ambience: { file: 'ambience2.wav', gain: 0.8, loopStart: 0, loopEnd: 0 },
   // 4 steps 0.45 s apart. The file length matches the step spacing, so the loop has no gap.
-  walk: { file: 'walking2.wav', gain: 0.7, loopStart: 0, loopEnd: 0 },
+  walk: { file: 'walking2.wav', gain: 0.17, loopStart: 0, loopEnd: 0 },
   // The one stretch of the recording with evenly spaced steps: 7 steps about 0.34 s apart.
   sprint: { file: 'running1.wav', gain: 0.5, loopStart: 21.04, loopEnd: 23.42 },
 });
