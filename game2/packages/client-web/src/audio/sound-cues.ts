@@ -27,12 +27,11 @@ export type OneShotId = 'shot' | 'reload' | 'reloadBolt' | 'jump' | 'land';
 export type LoopId = 'ambience' | 'walk' | 'sprint';
 
 export const ONE_SHOTS: Readonly<Record<OneShotId, readonly Clip[]>> = Object.freeze({
-  // gunshot1 holds several shots 1 to 1.5 s apart, cut here into one clip per shot.
+  // gunshot1 holds several shots 1 to 1.5 s apart. Only the two slices with a single crack are used: the slices at 2.91 s and
+  // 5.10 s sound like two shots in a row. The one at 1.4 s is cut to 0.3 s because its echo bumps after that sound like extra shots.
   shot: [
-    { file: 'gunshot1.mp3', gain: 0.3, start: 1.4, duration: 1.3, jitter: 0.04 },
-    { file: 'gunshot1.mp3', gain: 0.3, start: 2.91, duration: 0.9, jitter: 0.04 },
+    { file: 'gunshot1.mp3', gain: 0.3, start: 1.4, duration: 0.3, jitter: 0.04 },
     { file: 'gunshot1.mp3', gain: 0.3, start: 3.88, duration: 1.15, jitter: 0.04 },
-    { file: 'gunshot1.mp3', gain: 0.3, start: 5.1, duration: 0.95, jitter: 0.04 },
   ],
   // Plays when the reload starts (about 2.4 s long, the loudest part is in the middle).
   reload: [{ file: 'reload1.mp3', gain: 0.5 }],

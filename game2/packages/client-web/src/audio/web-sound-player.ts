@@ -16,6 +16,8 @@ export interface WebSoundPlayerDeps {
 const FADE_SECONDS = 0.015;
 /** A stopped loop is cut off this long after its fade starts, once it is silent. */
 const STOP_AFTER_SECONDS = 0.1;
+/** A clip that is cut short fades out over its last moments, so the cut does not click. */
+const CUT_FADE_SECONDS = 0.04;
 
 /** Plays the cues with the Web Audio API. Files load in the background, and a cue that has not loaded stays silent. */
 export function createWebSoundPlayer(deps: WebSoundPlayerDeps): SoundPlayer {
@@ -84,11 +86,19 @@ export function createWebSoundPlayer(deps: WebSoundPlayerDeps): SoundPlayer {
       if (clip === undefined || buffer === undefined) return;
       const source = context.createBufferSource();
       source.buffer = buffer;
-      source.playbackRate.value = (clip.rate ?? 1) * (1 + (random() * 2 - 1) * (clip.jitter ?? 0));
+      const rate = (clip.rate ?? 1) * (1 + (random() * 2 - 1) * (clip.jitter ?? 0));
+      source.playbackRate.value = rate;
+      const level = clip.gain * (options?.volume ?? 1);
       const gain = context.createGain();
-      gain.gain.value = clip.gain * (options?.volume ?? 1);
+      gain.gain.value = level;
       source.connect(gain).connect(master);
-      source.start(context.currentTime + (options?.delaySeconds ?? 0), clip.start ?? 0, clip.duration);
+      const when = context.currentTime + (options?.delaySeconds ?? 0);
+      source.start(when, clip.start ?? 0, clip.duration);
+      if (clip.duration !== undefined) {
+        const end = when + clip.duration / rate;
+        gain.gain.setValueAtTime(level, Math.max(when, end - CUT_FADE_SECONDS));
+        gain.gain.linearRampToValueAtTime(0, end);
+      }
     },
     setLoop(id, active): void {
       if (active) {
