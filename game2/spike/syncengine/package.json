@@ -1,0 +1,29 @@
+{
+  "name": "@game2/spike-syncengine",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "node-spike": "node --experimental-transform-types --no-warnings --import ../../tools/register-ts-hooks.mjs src/node-spike.ts",
+    "browser-dev": "vite",
+    "browser-build": "vite build"
+  },
+  "dependencies": {
+    "@syncengine/canonical": "link:../../../packages/canonical",
+    "@syncengine/client": "link:../../../packages/client",
+    "@syncengine/contracts": "link:../../../packages/contracts",
+    "@syncengine/gateway": "link:../../../packages/gateway",
+    "@syncengine/rooms": "link:../../../packages/rooms",
+    "@syncengine/store": "link:../../../packages/store",
+    "@syncengine/transport": "link:../../../packages/transport",
+    "ws": "8.22.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "@types/ws": "8.18.2",
+    "@typescript/native": "npm:typescript@7.0.2",
+    "typescript": "npm:@typescript/typescript6@6.0.2",
+    "vite": "8.3.8"
+  }
+}

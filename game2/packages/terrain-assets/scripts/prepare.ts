@@ -5,6 +5,7 @@ import { NodeIO } from '@gltf-transform/core';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { z } from 'zod';
 import { buildCollisionFile, collisionSetSchema } from '../src/build.ts';
 import { sha256Hex } from '../src/collision-file.ts';
 
@@ -20,6 +21,15 @@ const fppLicense = join(game2, 'config', 'fpp-license.txt');
 const publicAssets = join(game2, 'packages', 'client-web', 'public', 'assets');
 const terrainTarget = join(publicAssets, 'terrain');
 const fppTarget = join(publicAssets, 'fpp');
+// Third-person character: the model and its animation clips, listed in config/tpp-assets.json.
+const tppManifest = join(game2, 'config', 'tpp-assets.json');
+const tppLicense = join(game2, 'config', 'tpp-license.txt');
+const tppTarget = join(publicAssets, 'tpp');
+// The rifle that the NPC carries. Only the four maps the client uses are copied (the pack also has a 40 MB ambient occlusion map).
+const rifleSource = join(assetsRoot, 'M16');
+const rifleModel = join(rifleSource, 'source', 'm16a3.fbx');
+const rifleMaps = ['BaseColor', 'Metallic', 'Normal', 'Roughness'].map((name) => `m16_M16A3_${name}.png`);
+const rifleTarget = join(publicAssets, 'm16');
 
 function fail(message: string): never {
   console.error(`prepare failed: ${message}`);
@@ -32,6 +42,34 @@ if (!configParsed.success) fail(`invalid ${configPath}: ${configParsed.error.mes
 
 for (const required of [join(terrainSource, 'scene.gltf'), join(terrainSource, 'scene.bin'), join(terrainSource, 'license.txt'), fppModel, fppTextures, fppLicense]) {
   if (!existsSync(required)) fail(`missing source file ${required}`);
+}
+
+if (!existsSync(tppManifest) || !existsSync(tppLicense)) fail('missing config/tpp-assets.json or config/tpp-license.txt');
+const tppParsed = z
+  .strictObject({
+    sourceFolder: z.string().min(1),
+    model: z.string().min(1),
+    selfLight: z.number().min(0).max(1),
+    rifleGrip: z.strictObject({
+      position: z.tuple([z.number(), z.number(), z.number()]),
+      axes: z.strictObject({
+        x: z.tuple([z.number(), z.number(), z.number()]),
+        y: z.tuple([z.number(), z.number(), z.number()]),
+        z: z.tuple([z.number(), z.number(), z.number()]),
+      }),
+    }),
+    clips: z.record(z.string(), z.string().min(1)),
+  })
+  .safeParse(JSON.parse(readFileSync(tppManifest, 'utf8')));
+if (!tppParsed.success) fail(`invalid ${tppManifest}: ${tppParsed.error.message}`);
+const tppSource = join(assetsRoot, tppParsed.data.sourceFolder);
+const tppFiles: readonly string[] = [...new Set([tppParsed.data.model, ...Object.values(tppParsed.data.clips)])];
+for (const name of tppFiles) {
+  if (!existsSync(join(tppSource, name))) fail(`missing character file ${join(tppSource, name)}`);
+}
+
+for (const required of [rifleModel, ...rifleMaps.map((name) => join(rifleSource, 'textures', name))]) {
+  if (!existsSync(required)) fail(`missing rifle file ${required}`);
 }
 
 // Derive the collision data first, so that nothing is written when it fails.
@@ -57,6 +95,16 @@ cpSync(fppLicense, join(fppTarget, 'license.txt'));
 for (const name of readdirSync(fppTextures)) {
   if (name.toLowerCase().endsWith('.png')) cpSync(join(fppTextures, name), join(fppTarget, 'textures', name));
 }
+// The character folder is generated too, so it is replaced as a whole.
+rmSync(tppTarget, { recursive: true, force: true });
+mkdirSync(tppTarget, { recursive: true });
+for (const name of tppFiles) cpSync(join(tppSource, name), join(tppTarget, name));
+cpSync(tppManifest, join(tppTarget, 'manifest.json'));
+cpSync(tppLicense, join(tppTarget, 'license.txt'));
+rmSync(rifleTarget, { recursive: true, force: true });
+mkdirSync(join(rifleTarget, 'textures'), { recursive: true });
+cpSync(rifleModel, join(rifleTarget, 'rifle.fbx'));
+for (const name of rifleMaps) cpSync(join(rifleSource, 'textures', name), join(rifleTarget, 'textures', name));
 cpSync(join(game2, 'config', 'spawn.json'), join(publicAssets, 'spawn.json'));
 writeFileSync(join(terrainTarget, 'terrain.collision.json'), built.value.manifestText);
 writeFileSync(join(terrainTarget, 'terrain.collision.bin'), built.value.binary);
@@ -68,6 +116,8 @@ const m = built.value.manifest;
 const r = (n: number): string => n.toFixed(2);
 console.log(`Terrain copied to ${terrainTarget}`);
 console.log(`First-person weapon copied to ${fppTarget}`);
+console.log(`Third-person character (${tppFiles.length} files) copied to ${tppTarget}`);
+console.log(`Rifle copied to ${rifleTarget}`);
 console.log(`Collision: ${m.triangleCount} triangles, ${m.vertexCount} vertices, ${m.binary.byteLength} bytes`);
 console.log(`Bounds: x ${r(m.bounds.min.x)}..${r(m.bounds.max.x)}, y ${r(m.bounds.min.y)}..${r(m.bounds.max.y)}, z ${r(m.bounds.min.z)}..${r(m.bounds.max.z)}`);
 console.log(`Source scene.gltf sha256 ${sourceSha256}`);

@@ -1,0 +1,5767 @@
+{
+  "header": {
+    "formatVersion": 1,
+    "arenaSize": {
+      "width": 60,
+      "depth": 60
+    },
+    "config": {
+      "id": "showdown-60",
+      "hash": "b9f4144bc8099b3a97d1abca6813ce3d4a5db572e7aa6555fea15c1e2db6d1f6"
+    },
+    "coordinateConvention": "x-east,z-south,y-up,metres",
+    "seed": 20261031,
+    "groundVariation": {
+      "enabled": true,
+      "tintRange": 0.1
+    },
+    "boundary": {
+      "topHeight": 1,
+      "thickness": 2
+    },
+    "zones": [
+      {
+        "name": "center",
+        "id": "center",
+        "shape": {
+          "type": "circle",
+          "cx": 0,
+          "cz": 0,
+          "r": 9
+        }
+      },
+      {
+        "name": "pathway",
+        "id": "zone-pathway-north",
+        "shape": {
+          "type": "rect",
+          "cx": 0,
+          "cz": -19.5,
+          "halfW": 2,
+          "halfD": 10.5,
+          "yawDeg": 0
+        }
+      },
+      {
+        "name": "pathway",
+        "id": "zone-pathway-east",
+        "shape": {
+          "type": "rect",
+          "cx": 19.5,
+          "cz": 0,
+          "halfW": 10.5,
+          "halfD": 2,
+          "yawDeg": 0
+        }
+      },
+      {
+        "name": "pathway",
+        "id": "zone-pathway-south",
+        "shape": {
+          "type": "rect",
+          "cx": 0,
+          "cz": 19.5,
+          "halfW": 2,
+          "halfD": 10.5,
+          "yawDeg": 0
+        }
+      },
+      {
+        "name": "pathway",
+        "id": "zone-pathway-west",
+        "shape": {
+          "type": "rect",
+          "cx": -19.5,
+          "cz": 0,
+          "halfW": 10.5,
+          "halfD": 2,
+          "yawDeg": 0
+        }
+      },
+      {
+        "name": "pathway",
+        "id": "zone-cross-link-r1-ne",
+        "shape": {
+          "type": "rect",
+          "cx": 12,
+          "cz": -12,
+          "halfW": 16.97,
+          "halfD": 2,
+          "yawDeg": 45
+        }
+      },
+      {
+        "name": "pathway",
+        "id": "zone-cross-link-r1-es",
+        "shape": {
+          "type": "rect",
+          "cx": 12,
+          "cz": 12,
+          "halfW": 16.97,
+          "halfD": 2,
+          "yawDeg": 135
+        }
+      },
+      {
+        "name": "pathway",
+        "id": "zone-cross-link-r1-sw",
+        "shape": {
+          "type": "rect",
+          "cx": -12,
+          "cz": 12,
+          "halfW": 16.97,
+          "halfD": 2,
+          "yawDeg": 45
+        }
+      },
+      {
+        "name": "pathway",
+        "id": "zone-cross-link-r1-wn",
+        "shape": {
+          "type": "rect",
+          "cx": -12,
+          "cz": -12,
+          "halfW": 16.97,
+          "halfD": 2,
+          "yawDeg": 135
+        }
+      }
+    ],
+    "pathways": [
+      {
+        "id": "pathway-north",
+        "points": [
+          {
+            "x": 0,
+            "z": -9
+          },
+          {
+            "x": 0,
+            "z": -30
+          }
+        ],
+        "width": 4,
+        "side": "north"
+      },
+      {
+        "id": "pathway-east",
+        "points": [
+          {
+            "x": 9,
+            "z": 0
+          },
+          {
+            "x": 30,
+            "z": 0
+          }
+        ],
+        "width": 4,
+        "side": "east"
+      },
+      {
+        "id": "pathway-south",
+        "points": [
+          {
+            "x": 0,
+            "z": 9
+          },
+          {
+            "x": 0,
+            "z": 30
+          }
+        ],
+        "width": 4,
+        "side": "south"
+      },
+      {
+        "id": "pathway-west",
+        "points": [
+          {
+            "x": -9,
+            "z": 0
+          },
+          {
+            "x": -30,
+            "z": 0
+          }
+        ],
+        "width": 4,
+        "side": "west"
+      }
+    ],
+    "crossLinks": [
+      {
+        "id": "cross-link-r1-ne",
+        "points": [
+          {
+            "x": 0,
+            "z": -24
+          },
+          {
+            "x": 24,
+            "z": 0
+          }
+        ],
+        "width": 4
+      },
+      {
+        "id": "cross-link-r1-es",
+        "points": [
+          {
+            "x": 24,
+            "z": 0
+          },
+          {
+            "x": 0,
+            "z": 24
+          }
+        ],
+        "width": 4
+      },
+      {
+        "id": "cross-link-r1-sw",
+        "points": [
+          {
+            "x": 0,
+            "z": 24
+          },
+          {
+            "x": -24,
+            "z": 0
+          }
+        ],
+        "width": 4
+      },
+      {
+        "id": "cross-link-r1-wn",
+        "points": [
+          {
+            "x": -24,
+            "z": 0
+          },
+          {
+            "x": 0,
+            "z": -24
+          }
+        ],
+        "width": 4
+      }
+    ]
+  },
+  "placements": [
+    {
+      "id": "barrel-01-1",
+      "kind": "barrel",
+      "asset": "kenney/barrel",
+      "position": {
+        "x": 1.997,
+        "y": 0,
+        "z": -4.928
+      },
+      "yaw": 135,
+      "scale": 1,
+      "zone": "center",
+      "footprint": {
+        "type": "circle",
+        "cx": 1.997,
+        "cz": -4.928,
+        "r": 0.26
+      }
+    },
+    {
+      "id": "barrel-01-3",
+      "kind": "barrel",
+      "asset": "kenney/barrel",
+      "position": {
+        "x": 2.299,
+        "y": 0,
+        "z": -4.302
+      },
+      "yaw": 225,
+      "scale": 1,
+      "zone": "center",
+      "footprint": {
+        "type": "circle",
+        "cx": 2.299,
+        "cz": -4.302,
+        "r": 0.26
+      }
+    },
+    {
+      "id": "barrel-02-2",
+      "kind": "barrel",
+      "asset": "kenney/barrel",
+      "position": {
+        "x": 8.199,
+        "y": 0,
+        "z": 24.877
+      },
+      "yaw": 60,
+      "scale": 1,
+      "footprint": {
+        "type": "circle",
+        "cx": 8.199,
+        "cz": 24.877,
+        "r": 0.26
+      }
+    },
+    {
+      "id": "barrel-02-3",
+      "kind": "barrel",
+      "asset": "kenney/barrel",
+      "position": {
+        "x": 9.129,
+        "y": 0,
+        "z": 24.814
+      },
+      "yaw": 180,
+      "scale": 1,
+      "footprint": {
+        "type": "circle",
+        "cx": 9.129,
+        "cz": 24.814,
+        "r": 0.26
+      }
+    },
+    {
+      "id": "barrel-02-4",
+      "kind": "barrel",
+      "asset": "kenney/barrel",
+      "position": {
+        "x": 8.48,
+        "y": 0,
+        "z": 23.883
+      },
+      "yaw": 45,
+      "scale": 1,
+      "footprint": {
+        "type": "circle",
+        "cx": 8.48,
+        "cz": 23.883,
+        "r": 0.26
+      }
+    },
+    {
+      "id": "barrel-03-2",
+      "kind": "barrel",
+      "asset": "kenney/barrel",
+      "position": {
+        "x": 25.561,
+        "y": 0,
+        "z": -4.707
+      },
+      "yaw": 15,
+      "scale": 1,
+      "footprint": {
+        "type": "circle",
+        "cx": 25.561,
+        "cz": -4.707,
+        "r": 0.26
+      }
+    },
+    {
+      "id": "barrel-03-3",
+      "kind": "barrel",
+      "asset": "kenney/barrel",
+      "position": {
+        "x": 26.042,
+        "y": 0,
+        "z": -5.323
+      },
+      "yaw": 135,
+      "scale": 1,
+      "footprint": {
+        "type": "circle",
+        "cx": 26.042,
+        "cz": -5.323,
+        "r": 0.26
+      }
+    },
+    {
+      "id": "barrel-04-4",
+      "kind": "barrel",
+      "asset": "kenney/barrel",
+      "position": {
+        "x": 25.194,
+        "y": 0,
+        "z": 5.204
+      },
+      "yaw": 30,
+      "scale": 1,
+      "footprint": {
+        "type": "circle",
+        "cx": 25.194,
+        "cz": 5.204,
+        "r": 0.26
+      }
+    },
+    {
+      "id": "barrel-05-1",
+      "kind": "barrel",
+      "asset": "kenney/barrel",
+      "position": {
+        "x": 20.037,
+        "y": 0,
+        "z": -17.544
+      },
+      "yaw": 210,
+      "scale": 1,
+      "footprint": {
+        "type": "circle",
+        "cx": 20.037,
+        "cz": -17.544,
+        "r": 0.26
+      }
+    },
+    {
+      "id": "barrel-06-1",
+      "kind": "barrel",
+      "asset": "kenney/barrel",
+      "position": {
+        "x": 10.023,
+        "y": 0,
+        "z": -9.303
+      },
+      "yaw": 180,
+      "scale": 1,
+      "footprint": {
+        "type": "circle",
+        "cx": 10.023,
+        "cz": -9.303,
+        "r": 0.26
+      }
+    },
+    {
+      "id": "barrel-06-2",
+      "kind": "barrel",
+      "asset": "kenney/barrel",
+      "position": {
+        "x": 10.663,
+        "y": 0,
+        "z": -9.244
+      },
+      "yaw": 60,
+      "scale": 1,
+      "footprint": {
+        "type": "circle",
+        "cx": 10.663,
+        "cz": -9.244,
+        "r": 0.26
+      }
+    },
+    {
+      "id": "barrel-06-4",
+      "kind": "barrel",
+      "asset": "kenney/barrel",
+      "position": {
+        "x": 10.19,
+        "y": 0,
+        "z": -8.675
+      },
+      "yaw": 15,
+      "scale": 1,
+      "footprint": {
+        "type": "circle",
+        "cx": 10.19,
+        "cz": -8.675,
+        "r": 0.26
+      }
+    },
+    {
+      "id": "boundary-east",
+      "kind": "boundary",
+      "asset": "terrain/boundary",
+      "position": {
+        "x": 31,
+        "y": 0,
+        "z": 0
+      },
+      "yaw": 0,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": 31,
+        "cz": 0,
+        "halfW": 1,
+        "halfD": 30,
+        "yawDeg": 0
+      }
+    },
+    {
+      "id": "boundary-north",
+      "kind": "boundary",
+      "asset": "terrain/boundary",
+      "position": {
+        "x": 0,
+        "y": 0,
+        "z": -31
+      },
+      "yaw": 0,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": 0,
+        "cz": -31,
+        "halfW": 32,
+        "halfD": 1,
+        "yawDeg": 0
+      }
+    },
+    {
+      "id": "boundary-south",
+      "kind": "boundary",
+      "asset": "terrain/boundary",
+      "position": {
+        "x": 0,
+        "y": 0,
+        "z": 31
+      },
+      "yaw": 0,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": 0,
+        "cz": 31,
+        "halfW": 32,
+        "halfD": 1,
+        "yawDeg": 0
+      }
+    },
+    {
+      "id": "boundary-west",
+      "kind": "boundary",
+      "asset": "terrain/boundary",
+      "position": {
+        "x": -31,
+        "y": 0,
+        "z": 0
+      },
+      "yaw": 0,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": -31,
+        "cz": 0,
+        "halfW": 1,
+        "halfD": 30,
+        "yawDeg": 0
+      }
+    },
+    {
+      "id": "bush-1-01",
+      "kind": "bush",
+      "asset": "nature/Bush_Common_Flowers",
+      "position": {
+        "x": 28.373,
+        "y": 0,
+        "z": 19.361
+      },
+      "yaw": 313,
+      "scale": 1,
+      "group": "cluster-1",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-1-02",
+      "kind": "bush",
+      "asset": "nature/Bush_Common_Flowers",
+      "position": {
+        "x": 27.165,
+        "y": 0,
+        "z": 19.167
+      },
+      "yaw": 189,
+      "scale": 1,
+      "group": "cluster-1",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-1-03",
+      "kind": "bush",
+      "asset": "nature/Bush_Common",
+      "position": {
+        "x": 27.499,
+        "y": 0,
+        "z": 20.679
+      },
+      "yaw": 195,
+      "scale": 1,
+      "group": "cluster-1",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-1-04",
+      "kind": "bush",
+      "asset": "nature/Bush_Common_Flowers",
+      "position": {
+        "x": 26.433,
+        "y": 0,
+        "z": 20.482
+      },
+      "yaw": 177,
+      "scale": 1,
+      "group": "cluster-1",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-1-05",
+      "kind": "bush",
+      "asset": "nature/Bush_Common_Flowers",
+      "position": {
+        "x": 27.309,
+        "y": 0,
+        "z": 18.053
+      },
+      "yaw": 80,
+      "scale": 1,
+      "group": "cluster-1",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-1-06",
+      "kind": "bush",
+      "asset": "nature/Bush_Common",
+      "position": {
+        "x": 28.317,
+        "y": 0,
+        "z": 18.014
+      },
+      "yaw": 293,
+      "scale": 1,
+      "group": "cluster-1",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-1-07",
+      "kind": "bush",
+      "asset": "nature/Bush_Common_Flowers",
+      "position": {
+        "x": 28.387,
+        "y": 0,
+        "z": 20.286
+      },
+      "yaw": 199,
+      "scale": 1,
+      "group": "cluster-1",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-2-01",
+      "kind": "bush",
+      "asset": "nature/Bush_Common_Flowers",
+      "position": {
+        "x": -17.68,
+        "y": 0,
+        "z": -26.052
+      },
+      "yaw": 284,
+      "scale": 1,
+      "group": "cluster-2",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-2-02",
+      "kind": "bush",
+      "asset": "nature/Bush_Common",
+      "position": {
+        "x": -19.821,
+        "y": 0,
+        "z": -24.47
+      },
+      "yaw": 40,
+      "scale": 1,
+      "group": "cluster-2",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-2-03",
+      "kind": "bush",
+      "asset": "nature/Bush_Common_Flowers",
+      "position": {
+        "x": -17.613,
+        "y": 0,
+        "z": -25.152
+      },
+      "yaw": 347,
+      "scale": 1,
+      "group": "cluster-2",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-2-04",
+      "kind": "bush",
+      "asset": "nature/Bush_Common_Flowers",
+      "position": {
+        "x": -19.294,
+        "y": 0,
+        "z": -26.515
+      },
+      "yaw": 325,
+      "scale": 1,
+      "group": "cluster-2",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-2-05",
+      "kind": "bush",
+      "asset": "nature/Bush_Common_Flowers",
+      "position": {
+        "x": -18.634,
+        "y": 0,
+        "z": -25.457
+      },
+      "yaw": 127,
+      "scale": 1,
+      "group": "cluster-2",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-2-06",
+      "kind": "bush",
+      "asset": "nature/Bush_Common_Flowers",
+      "position": {
+        "x": -19.945,
+        "y": 0,
+        "z": -25.445
+      },
+      "yaw": 289,
+      "scale": 1,
+      "group": "cluster-2",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-2-07",
+      "kind": "bush",
+      "asset": "nature/Bush_Common_Flowers",
+      "position": {
+        "x": -19.385,
+        "y": 0,
+        "z": -23.527
+      },
+      "yaw": 291,
+      "scale": 1,
+      "group": "cluster-2",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-3-01",
+      "kind": "bush",
+      "asset": "nature/Bush_Common",
+      "position": {
+        "x": 15.129,
+        "y": 0,
+        "z": -26.977
+      },
+      "yaw": 76,
+      "scale": 1,
+      "group": "cluster-3",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-3-02",
+      "kind": "bush",
+      "asset": "nature/Bush_Common_Flowers",
+      "position": {
+        "x": 15.198,
+        "y": 0,
+        "z": -28.101
+      },
+      "yaw": 230,
+      "scale": 1,
+      "group": "cluster-3",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-3-03",
+      "kind": "bush",
+      "asset": "nature/Bush_Common",
+      "position": {
+        "x": 16.393,
+        "y": 0,
+        "z": -26.527
+      },
+      "yaw": 114,
+      "scale": 1,
+      "group": "cluster-3",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-3-04",
+      "kind": "bush",
+      "asset": "nature/Bush_Common_Flowers",
+      "position": {
+        "x": 17.107,
+        "y": 0,
+        "z": -28.39
+      },
+      "yaw": 330,
+      "scale": 1,
+      "group": "cluster-3",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-3-05",
+      "kind": "bush",
+      "asset": "nature/Bush_Common",
+      "position": {
+        "x": 14.333,
+        "y": 0,
+        "z": -27.648
+      },
+      "yaw": 16,
+      "scale": 1,
+      "group": "cluster-3",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-4-01",
+      "kind": "bush",
+      "asset": "nature/Bush_Common",
+      "position": {
+        "x": -21.584,
+        "y": 0,
+        "z": 19.666
+      },
+      "yaw": 319,
+      "scale": 1,
+      "group": "cluster-4",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-4-02",
+      "kind": "bush",
+      "asset": "nature/Bush_Common",
+      "position": {
+        "x": -23.319,
+        "y": 0,
+        "z": 20.394
+      },
+      "yaw": 147,
+      "scale": 1,
+      "group": "cluster-4",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-4-03",
+      "kind": "bush",
+      "asset": "nature/Bush_Common",
+      "position": {
+        "x": -22.127,
+        "y": 0,
+        "z": 21.784
+      },
+      "yaw": 206,
+      "scale": 1,
+      "group": "cluster-4",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-4-04",
+      "kind": "bush",
+      "asset": "nature/Bush_Common",
+      "position": {
+        "x": -21.121,
+        "y": 0,
+        "z": 22.153
+      },
+      "yaw": 215,
+      "scale": 1,
+      "group": "cluster-4",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-4-05",
+      "kind": "bush",
+      "asset": "nature/Bush_Common",
+      "position": {
+        "x": -23.909,
+        "y": 0,
+        "z": 21.237
+      },
+      "yaw": 94,
+      "scale": 1,
+      "group": "cluster-4",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-4-06",
+      "kind": "bush",
+      "asset": "nature/Bush_Common_Flowers",
+      "position": {
+        "x": -22.288,
+        "y": 0,
+        "z": 19.058
+      },
+      "yaw": 285,
+      "scale": 1,
+      "group": "cluster-4",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-4-07",
+      "kind": "bush",
+      "asset": "nature/Bush_Common",
+      "position": {
+        "x": -23.068,
+        "y": 0,
+        "z": 19.507
+      },
+      "yaw": 315,
+      "scale": 1,
+      "group": "cluster-4",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-5-01",
+      "kind": "bush",
+      "asset": "nature/Bush_Common_Flowers",
+      "position": {
+        "x": 27.464,
+        "y": 0,
+        "z": 22.294
+      },
+      "yaw": 42,
+      "scale": 1,
+      "group": "cluster-5",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-5-02",
+      "kind": "bush",
+      "asset": "nature/Bush_Common_Flowers",
+      "position": {
+        "x": 26.805,
+        "y": 0,
+        "z": 24.506
+      },
+      "yaw": 188,
+      "scale": 1,
+      "group": "cluster-5",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-5-03",
+      "kind": "bush",
+      "asset": "nature/Bush_Common_Flowers",
+      "position": {
+        "x": 28.023,
+        "y": 0,
+        "z": 23.332
+      },
+      "yaw": 225,
+      "scale": 1,
+      "group": "cluster-5",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-5-04",
+      "kind": "bush",
+      "asset": "nature/Bush_Common_Flowers",
+      "position": {
+        "x": 26.008,
+        "y": 0,
+        "z": 23.328
+      },
+      "yaw": 86,
+      "scale": 1,
+      "group": "cluster-5",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-5-05",
+      "kind": "bush",
+      "asset": "nature/Bush_Common",
+      "position": {
+        "x": 27.057,
+        "y": 0,
+        "z": 23.127
+      },
+      "yaw": 314,
+      "scale": 1,
+      "group": "cluster-5",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-5-06",
+      "kind": "bush",
+      "asset": "nature/Bush_Common",
+      "position": {
+        "x": 27.887,
+        "y": 0,
+        "z": 24.777
+      },
+      "yaw": 262,
+      "scale": 1,
+      "group": "cluster-5",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-5-07",
+      "kind": "bush",
+      "asset": "nature/Bush_Common",
+      "position": {
+        "x": 28.372,
+        "y": 0,
+        "z": 21.979
+      },
+      "yaw": 87,
+      "scale": 1,
+      "group": "cluster-5",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-5-08",
+      "kind": "bush",
+      "asset": "nature/Bush_Common_Flowers",
+      "position": {
+        "x": 26.576,
+        "y": 0,
+        "z": 22.039
+      },
+      "yaw": 141,
+      "scale": 1,
+      "group": "cluster-5",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-6-01",
+      "kind": "bush",
+      "asset": "nature/Bush_Common",
+      "position": {
+        "x": -21.352,
+        "y": 0,
+        "z": -23.337
+      },
+      "yaw": 229,
+      "scale": 1,
+      "group": "cluster-6",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-6-02",
+      "kind": "bush",
+      "asset": "nature/Bush_Common_Flowers",
+      "position": {
+        "x": -22.584,
+        "y": 0,
+        "z": -23.315
+      },
+      "yaw": 303,
+      "scale": 1,
+      "group": "cluster-6",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-6-03",
+      "kind": "bush",
+      "asset": "nature/Bush_Common",
+      "position": {
+        "x": -22.351,
+        "y": 0,
+        "z": -21.611
+      },
+      "yaw": 276,
+      "scale": 1,
+      "group": "cluster-6",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-6-04",
+      "kind": "bush",
+      "asset": "nature/Bush_Common",
+      "position": {
+        "x": -21.978,
+        "y": 0,
+        "z": -20.476
+      },
+      "yaw": 122,
+      "scale": 1,
+      "group": "cluster-6",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-6-05",
+      "kind": "bush",
+      "asset": "nature/Bush_Common",
+      "position": {
+        "x": -21.747,
+        "y": 0,
+        "z": -22.504
+      },
+      "yaw": 58,
+      "scale": 1,
+      "group": "cluster-6",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-6-06",
+      "kind": "bush",
+      "asset": "nature/Bush_Common",
+      "position": {
+        "x": -23.162,
+        "y": 0,
+        "z": -22.212
+      },
+      "yaw": 346,
+      "scale": 1,
+      "group": "cluster-6",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-6-07",
+      "kind": "bush",
+      "asset": "nature/Bush_Common",
+      "position": {
+        "x": -20.034,
+        "y": 0,
+        "z": -22.259
+      },
+      "yaw": 348,
+      "scale": 1,
+      "group": "cluster-6",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-7-01",
+      "kind": "bush",
+      "asset": "nature/Bush_Common_Flowers",
+      "position": {
+        "x": 13.777,
+        "y": 0,
+        "z": -28.419
+      },
+      "yaw": 209,
+      "scale": 1,
+      "group": "cluster-7",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-7-02",
+      "kind": "bush",
+      "asset": "nature/Bush_Common_Flowers",
+      "position": {
+        "x": 12.335,
+        "y": 0,
+        "z": -27.262
+      },
+      "yaw": 202,
+      "scale": 1,
+      "group": "cluster-7",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-7-03",
+      "kind": "bush",
+      "asset": "nature/Bush_Common",
+      "position": {
+        "x": 13.528,
+        "y": 0,
+        "z": -26.922
+      },
+      "yaw": 185,
+      "scale": 1,
+      "group": "cluster-7",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-7-04",
+      "kind": "bush",
+      "asset": "nature/Bush_Common",
+      "position": {
+        "x": 14.105,
+        "y": 0,
+        "z": -26.007
+      },
+      "yaw": 180,
+      "scale": 1,
+      "group": "cluster-7",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-7-05",
+      "kind": "bush",
+      "asset": "nature/Bush_Common_Flowers",
+      "position": {
+        "x": 12.322,
+        "y": 0,
+        "z": -28.375
+      },
+      "yaw": 131,
+      "scale": 1,
+      "group": "cluster-7",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-8-01",
+      "kind": "bush",
+      "asset": "nature/Bush_Common_Flowers",
+      "position": {
+        "x": -23.647,
+        "y": 0,
+        "z": 23.152
+      },
+      "yaw": 116,
+      "scale": 1,
+      "group": "cluster-8",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-8-02",
+      "kind": "bush",
+      "asset": "nature/Bush_Common_Flowers",
+      "position": {
+        "x": -22.351,
+        "y": 0,
+        "z": 24.038
+      },
+      "yaw": 178,
+      "scale": 1,
+      "group": "cluster-8",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-8-03",
+      "kind": "bush",
+      "asset": "nature/Bush_Common",
+      "position": {
+        "x": -22.232,
+        "y": 0,
+        "z": 22.871
+      },
+      "yaw": 317,
+      "scale": 1,
+      "group": "cluster-8",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-8-04",
+      "kind": "bush",
+      "asset": "nature/Bush_Common_Flowers",
+      "position": {
+        "x": -23.528,
+        "y": 0,
+        "z": 22.236
+      },
+      "yaw": 266,
+      "scale": 1,
+      "group": "cluster-8",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-8-05",
+      "kind": "bush",
+      "asset": "nature/Bush_Common_Flowers",
+      "position": {
+        "x": -24.512,
+        "y": 0,
+        "z": 22.774
+      },
+      "yaw": 297,
+      "scale": 1,
+      "group": "cluster-8",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "bush-8-06",
+      "kind": "bush",
+      "asset": "nature/Bush_Common",
+      "position": {
+        "x": -23.29,
+        "y": 0,
+        "z": 24.116
+      },
+      "yaw": 210,
+      "scale": 1,
+      "group": "cluster-8",
+      "zone": "bush_cluster"
+    },
+    {
+      "id": "crate-01-2",
+      "kind": "crate",
+      "asset": "kenney/crate-strong",
+      "position": {
+        "x": 3.407,
+        "y": 0,
+        "z": -4.504
+      },
+      "yaw": 75,
+      "scale": 1,
+      "zone": "center",
+      "footprint": {
+        "type": "rect",
+        "cx": 3.407,
+        "cz": -4.504,
+        "halfW": 0.3,
+        "halfD": 0.3,
+        "yawDeg": 75
+      }
+    },
+    {
+      "id": "crate-01-4",
+      "kind": "crate",
+      "asset": "kenney/crate",
+      "position": {
+        "x": 2.571,
+        "y": 0,
+        "z": -5.734
+      },
+      "yaw": 345,
+      "scale": 1,
+      "zone": "center",
+      "footprint": {
+        "type": "rect",
+        "cx": 2.571,
+        "cz": -5.734,
+        "halfW": 0.25,
+        "halfD": 0.25,
+        "yawDeg": 345
+      }
+    },
+    {
+      "id": "crate-02-1",
+      "kind": "crate",
+      "asset": "kenney/crate",
+      "position": {
+        "x": 9.156,
+        "y": 0,
+        "z": 23.742
+      },
+      "yaw": 15,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": 9.156,
+        "cz": 23.742,
+        "halfW": 0.25,
+        "halfD": 0.25,
+        "yawDeg": 15
+      }
+    },
+    {
+      "id": "crate-03-1",
+      "kind": "crate",
+      "asset": "kenney/crate-strong",
+      "position": {
+        "x": 25.039,
+        "y": 0,
+        "z": -5.592
+      },
+      "yaw": 315,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": 25.039,
+        "cz": -5.592,
+        "halfW": 0.3,
+        "halfD": 0.3,
+        "yawDeg": 315
+      }
+    },
+    {
+      "id": "crate-03-4",
+      "kind": "crate",
+      "asset": "kenney/crate-strong",
+      "position": {
+        "x": 24.765,
+        "y": 0,
+        "z": -4.592
+      },
+      "yaw": 300,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": 24.765,
+        "cz": -4.592,
+        "halfW": 0.3,
+        "halfD": 0.3,
+        "yawDeg": 300
+      }
+    },
+    {
+      "id": "crate-04-1",
+      "kind": "crate",
+      "asset": "kenney/crate",
+      "position": {
+        "x": 25.59,
+        "y": 0,
+        "z": 4.417
+      },
+      "yaw": 165,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": 25.59,
+        "cz": 4.417,
+        "halfW": 0.25,
+        "halfD": 0.25,
+        "yawDeg": 165
+      }
+    },
+    {
+      "id": "crate-04-2",
+      "kind": "crate",
+      "asset": "kenney/crate-strong",
+      "position": {
+        "x": 26.299,
+        "y": 0,
+        "z": 4.207
+      },
+      "yaw": 240,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": 26.299,
+        "cz": 4.207,
+        "halfW": 0.3,
+        "halfD": 0.3,
+        "yawDeg": 240
+      }
+    },
+    {
+      "id": "crate-04-3",
+      "kind": "crate",
+      "asset": "kenney/crate",
+      "position": {
+        "x": 25.849,
+        "y": 0,
+        "z": 5.527
+      },
+      "yaw": 195,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": 25.849,
+        "cz": 5.527,
+        "halfW": 0.25,
+        "halfD": 0.25,
+        "yawDeg": 195
+      }
+    },
+    {
+      "id": "crate-05-2",
+      "kind": "crate",
+      "asset": "kenney/crate-strong",
+      "position": {
+        "x": 18.988,
+        "y": 0,
+        "z": -17.388
+      },
+      "yaw": 45,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": 18.988,
+        "cz": -17.388,
+        "halfW": 0.3,
+        "halfD": 0.3,
+        "yawDeg": 45
+      }
+    },
+    {
+      "id": "crate-05-3",
+      "kind": "crate",
+      "asset": "kenney/crate-strong",
+      "position": {
+        "x": 18.539,
+        "y": 0,
+        "z": -17.972
+      },
+      "yaw": 135,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": 18.539,
+        "cz": -17.972,
+        "halfW": 0.3,
+        "halfD": 0.3,
+        "yawDeg": 135
+      }
+    },
+    {
+      "id": "crate-05-4",
+      "kind": "crate",
+      "asset": "kenney/crate",
+      "position": {
+        "x": 19.566,
+        "y": 0,
+        "z": -18.107
+      },
+      "yaw": 345,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": 19.566,
+        "cz": -18.107,
+        "halfW": 0.25,
+        "halfD": 0.25,
+        "yawDeg": 345
+      }
+    },
+    {
+      "id": "crate-06-3",
+      "kind": "crate",
+      "asset": "kenney/crate",
+      "position": {
+        "x": 10.054,
+        "y": 0,
+        "z": -10.019
+      },
+      "yaw": 315,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": 10.054,
+        "cz": -10.019,
+        "halfW": 0.25,
+        "halfD": 0.25,
+        "yawDeg": 315
+      }
+    },
+    {
+      "id": "ground-00-00",
+      "kind": "ground",
+      "asset": "terrain/ground-tile",
+      "position": {
+        "x": -25,
+        "y": 0,
+        "z": -25
+      },
+      "yaw": 0,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": -25,
+        "cz": -25,
+        "halfW": 5,
+        "halfD": 5,
+        "yawDeg": 0
+      }
+    },
+    {
+      "id": "ground-00-01",
+      "kind": "ground",
+      "asset": "terrain/ground-tile",
+      "position": {
+        "x": -15,
+        "y": 0,
+        "z": -25
+      },
+      "yaw": 0,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": -15,
+        "cz": -25,
+        "halfW": 5,
+        "halfD": 5,
+        "yawDeg": 0
+      }
+    },
+    {
+      "id": "ground-00-02",
+      "kind": "ground",
+      "asset": "terrain/ground-tile",
+      "position": {
+        "x": -5,
+        "y": 0,
+        "z": -25
+      },
+      "yaw": 0,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": -5,
+        "cz": -25,
+        "halfW": 5,
+        "halfD": 5,
+        "yawDeg": 0
+      }
+    },
+    {
+      "id": "ground-00-03",
+      "kind": "ground",
+      "asset": "terrain/ground-tile",
+      "position": {
+        "x": 5,
+        "y": 0,
+        "z": -25
+      },
+      "yaw": 0,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": 5,
+        "cz": -25,
+        "halfW": 5,
+        "halfD": 5,
+        "yawDeg": 0
+      }
+    },
+    {
+      "id": "ground-00-04",
+      "kind": "ground",
+      "asset": "terrain/ground-tile",
+      "position": {
+        "x": 15,
+        "y": 0,
+        "z": -25
+      },
+      "yaw": 0,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": 15,
+        "cz": -25,
+        "halfW": 5,
+        "halfD": 5,
+        "yawDeg": 0
+      }
+    },
+    {
+      "id": "ground-00-05",
+      "kind": "ground",
+      "asset": "terrain/ground-tile",
+      "position": {
+        "x": 25,
+        "y": 0,
+        "z": -25
+      },
+      "yaw": 0,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": 25,
+        "cz": -25,
+        "halfW": 5,
+        "halfD": 5,
+        "yawDeg": 0
+      }
+    },
+    {
+      "id": "ground-01-00",
+      "kind": "ground",
+      "asset": "terrain/ground-tile",
+      "position": {
+        "x": -25,
+        "y": 0,
+        "z": -15
+      },
+      "yaw": 0,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": -25,
+        "cz": -15,
+        "halfW": 5,
+        "halfD": 5,
+        "yawDeg": 0
+      }
+    },
+    {
+      "id": "ground-01-01",
+      "kind": "ground",
+      "asset": "terrain/ground-tile",
+      "position": {
+        "x": -15,
+        "y": 0,
+        "z": -15
+      },
+      "yaw": 0,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": -15,
+        "cz": -15,
+        "halfW": 5,
+        "halfD": 5,
+        "yawDeg": 0
+      }
+    },
+    {
+      "id": "ground-01-02",
+      "kind": "ground",
+      "asset": "terrain/ground-tile",
+      "position": {
+        "x": -5,
+        "y": 0,
+        "z": -15
+      },
+      "yaw": 0,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": -5,
+        "cz": -15,
+        "halfW": 5,
+        "halfD": 5,
+        "yawDeg": 0
+      }
+    },
+    {
+      "id": "ground-01-03",
+      "kind": "ground",
+      "asset": "terrain/ground-tile",
+      "position": {
+        "x": 5,
+        "y": 0,
+        "z": -15
+      },
+      "yaw": 0,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": 5,
+        "cz": -15,
+        "halfW": 5,
+        "halfD": 5,
+        "yawDeg": 0
+      }
+    },
+    {
+      "id": "ground-01-04",
+      "kind": "ground",
+      "asset": "terrain/ground-tile",
+      "position": {
+        "x": 15,
+        "y": 0,
+        "z": -15
+      },
+      "yaw": 0,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": 15,
+        "cz": -15,
+        "halfW": 5,
+        "halfD": 5,
+        "yawDeg": 0
+      }
+    },
+    {
+      "id": "ground-01-05",
+      "kind": "ground",
+      "asset": "terrain/ground-tile",
+      "position": {
+        "x": 25,
+        "y": 0,
+        "z": -15
+      },
+      "yaw": 0,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": 25,
+        "cz": -15,
+        "halfW": 5,
+        "halfD": 5,
+        "yawDeg": 0
+      }
+    },
+    {
+      "id": "ground-02-00",
+      "kind": "ground",
+      "asset": "terrain/ground-tile",
+      "position": {
+        "x": -25,
+        "y": 0,
+        "z": -5
+      },
+      "yaw": 0,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": -25,
+        "cz": -5,
+        "halfW": 5,
+        "halfD": 5,
+        "yawDeg": 0
+      }
+    },
+    {
+      "id": "ground-02-01",
+      "kind": "ground",
+      "asset": "terrain/ground-tile",
+      "position": {
+        "x": -15,
+        "y": 0,
+        "z": -5
+      },
+      "yaw": 0,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": -15,
+        "cz": -5,
+        "halfW": 5,
+        "halfD": 5,
+        "yawDeg": 0
+      }
+    },
+    {
+      "id": "ground-02-02",
+      "kind": "ground",
+      "asset": "terrain/ground-tile",
+      "position": {
+        "x": -5,
+        "y": 0,
+        "z": -5
+      },
+      "yaw": 0,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": -5,
+        "cz": -5,
+        "halfW": 5,
+        "halfD": 5,
+        "yawDeg": 0
+      }
+    },
+    {
+      "id": "ground-02-03",
+      "kind": "ground",
+      "asset": "terrain/ground-tile",
+      "position": {
+        "x": 5,
+        "y": 0,
+        "z": -5
+      },
+      "yaw": 0,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": 5,
+        "cz": -5,
+        "halfW": 5,
+        "halfD": 5,
+        "yawDeg": 0
+      }
+    },
+    {
+      "id": "ground-02-04",
+      "kind": "ground",
+      "asset": "terrain/ground-tile",
+      "position": {
+        "x": 15,
+        "y": 0,
+        "z": -5
+      },
+      "yaw": 0,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": 15,
+        "cz": -5,
+        "halfW": 5,
+        "halfD": 5,
+        "yawDeg": 0
+      }
+    },
+    {
+      "id": "ground-02-05",
+      "kind": "ground",
+      "asset": "terrain/ground-tile",
+      "position": {
+        "x": 25,
+        "y": 0,
+        "z": -5
+      },
+      "yaw": 0,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": 25,
+        "cz": -5,
+        "halfW": 5,
+        "halfD": 5,
+        "yawDeg": 0
+      }
+    },
+    {
+      "id": "ground-03-00",
+      "kind": "ground",
+      "asset": "terrain/ground-tile",
+      "position": {
+        "x": -25,
+        "y": 0,
+        "z": 5
+      },
+      "yaw": 0,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": -25,
+        "cz": 5,
+        "halfW": 5,
+        "halfD": 5,
+        "yawDeg": 0
+      }
+    },
+    {
+      "id": "ground-03-01",
+      "kind": "ground",
+      "asset": "terrain/ground-tile",
+      "position": {
+        "x": -15,
+        "y": 0,
+        "z": 5
+      },
+      "yaw": 0,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": -15,
+        "cz": 5,
+        "halfW": 5,
+        "halfD": 5,
+        "yawDeg": 0
+      }
+    },
+    {
+      "id": "ground-03-02",
+      "kind": "ground",
+      "asset": "terrain/ground-tile",
+      "position": {
+        "x": -5,
+        "y": 0,
+        "z": 5
+      },
+      "yaw": 0,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": -5,
+        "cz": 5,
+        "halfW": 5,
+        "halfD": 5,
+        "yawDeg": 0
+      }
+    },
+    {
+      "id": "ground-03-03",
+      "kind": "ground",
+      "asset": "terrain/ground-tile",
+      "position": {
+        "x": 5,
+        "y": 0,
+        "z": 5
+      },
+      "yaw": 0,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": 5,
+        "cz": 5,
+        "halfW": 5,
+        "halfD": 5,
+        "yawDeg": 0
+      }
+    },
+    {
+      "id": "ground-03-04",
+      "kind": "ground",
+      "asset": "terrain/ground-tile",
+      "position": {
+        "x": 15,
+        "y": 0,
+        "z": 5
+      },
+      "yaw": 0,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": 15,
+        "cz": 5,
+        "halfW": 5,
+        "halfD": 5,
+        "yawDeg": 0
+      }
+    },
+    {
+      "id": "ground-03-05",
+      "kind": "ground",
+      "asset": "terrain/ground-tile",
+      "position": {
+        "x": 25,
+        "y": 0,
+        "z": 5
+      },
+      "yaw": 0,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": 25,
+        "cz": 5,
+        "halfW": 5,
+        "halfD": 5,
+        "yawDeg": 0
+      }
+    },
+    {
+      "id": "ground-04-00",
+      "kind": "ground",
+      "asset": "terrain/ground-tile",
+      "position": {
+        "x": -25,
+        "y": 0,
+        "z": 15
+      },
+      "yaw": 0,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": -25,
+        "cz": 15,
+        "halfW": 5,
+        "halfD": 5,
+        "yawDeg": 0
+      }
+    },
+    {
+      "id": "ground-04-01",
+      "kind": "ground",
+      "asset": "terrain/ground-tile",
+      "position": {
+        "x": -15,
+        "y": 0,
+        "z": 15
+      },
+      "yaw": 0,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": -15,
+        "cz": 15,
+        "halfW": 5,
+        "halfD": 5,
+        "yawDeg": 0
+      }
+    },
+    {
+      "id": "ground-04-02",
+      "kind": "ground",
+      "asset": "terrain/ground-tile",
+      "position": {
+        "x": -5,
+        "y": 0,
+        "z": 15
+      },
+      "yaw": 0,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": -5,
+        "cz": 15,
+        "halfW": 5,
+        "halfD": 5,
+        "yawDeg": 0
+      }
+    },
+    {
+      "id": "ground-04-03",
+      "kind": "ground",
+      "asset": "terrain/ground-tile",
+      "position": {
+        "x": 5,
+        "y": 0,
+        "z": 15
+      },
+      "yaw": 0,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": 5,
+        "cz": 15,
+        "halfW": 5,
+        "halfD": 5,
+        "yawDeg": 0
+      }
+    },
+    {
+      "id": "ground-04-04",
+      "kind": "ground",
+      "asset": "terrain/ground-tile",
+      "position": {
+        "x": 15,
+        "y": 0,
+        "z": 15
+      },
+      "yaw": 0,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": 15,
+        "cz": 15,
+        "halfW": 5,
+        "halfD": 5,
+        "yawDeg": 0
+      }
+    },
+    {
+      "id": "ground-04-05",
+      "kind": "ground",
+      "asset": "terrain/ground-tile",
+      "position": {
+        "x": 25,
+        "y": 0,
+        "z": 15
+      },
+      "yaw": 0,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": 25,
+        "cz": 15,
+        "halfW": 5,
+        "halfD": 5,
+        "yawDeg": 0
+      }
+    },
+    {
+      "id": "ground-05-00",
+      "kind": "ground",
+      "asset": "terrain/ground-tile",
+      "position": {
+        "x": -25,
+        "y": 0,
+        "z": 25
+      },
+      "yaw": 0,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": -25,
+        "cz": 25,
+        "halfW": 5,
+        "halfD": 5,
+        "yawDeg": 0
+      }
+    },
+    {
+      "id": "ground-05-01",
+      "kind": "ground",
+      "asset": "terrain/ground-tile",
+      "position": {
+        "x": -15,
+        "y": 0,
+        "z": 25
+      },
+      "yaw": 0,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": -15,
+        "cz": 25,
+        "halfW": 5,
+        "halfD": 5,
+        "yawDeg": 0
+      }
+    },
+    {
+      "id": "ground-05-02",
+      "kind": "ground",
+      "asset": "terrain/ground-tile",
+      "position": {
+        "x": -5,
+        "y": 0,
+        "z": 25
+      },
+      "yaw": 0,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": -5,
+        "cz": 25,
+        "halfW": 5,
+        "halfD": 5,
+        "yawDeg": 0
+      }
+    },
+    {
+      "id": "ground-05-03",
+      "kind": "ground",
+      "asset": "terrain/ground-tile",
+      "position": {
+        "x": 5,
+        "y": 0,
+        "z": 25
+      },
+      "yaw": 0,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": 5,
+        "cz": 25,
+        "halfW": 5,
+        "halfD": 5,
+        "yawDeg": 0
+      }
+    },
+    {
+      "id": "ground-05-04",
+      "kind": "ground",
+      "asset": "terrain/ground-tile",
+      "position": {
+        "x": 15,
+        "y": 0,
+        "z": 25
+      },
+      "yaw": 0,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": 15,
+        "cz": 25,
+        "halfW": 5,
+        "halfD": 5,
+        "yawDeg": 0
+      }
+    },
+    {
+      "id": "ground-05-05",
+      "kind": "ground",
+      "asset": "terrain/ground-tile",
+      "position": {
+        "x": 25,
+        "y": 0,
+        "z": 25
+      },
+      "yaw": 0,
+      "scale": 1,
+      "footprint": {
+        "type": "rect",
+        "cx": 25,
+        "cz": 25,
+        "halfW": 5,
+        "halfD": 5,
+        "yawDeg": 0
+      }
+    },
+    {
+      "id": "plant-0001",
+      "kind": "plant",
+      "asset": "kenney/flowers",
+      "position": {
+        "x": -19.177,
+        "y": 0,
+        "z": 28.601
+      },
+      "yaw": 186,
+      "scale": 1.517
+    },
+    {
+      "id": "plant-0002",
+      "kind": "plant",
+      "asset": "nature/Mushroom_Common",
+      "position": {
+        "x": 22.494,
+        "y": 0,
+        "z": 14.874
+      },
+      "yaw": 358,
+      "scale": 1.06
+    },
+    {
+      "id": "plant-0003",
+      "kind": "plant",
+      "asset": "nature/Flower_3_Single",
+      "position": {
+        "x": 26.113,
+        "y": 0,
+        "z": 20.222
+      },
+      "yaw": 134,
+      "scale": 0.614
+    },
+    {
+      "id": "plant-0004",
+      "kind": "plant",
+      "asset": "nature/Plant_1",
+      "position": {
+        "x": -26.459,
+        "y": 0,
+        "z": 13.028
+      },
+      "yaw": 193,
+      "scale": 1.036
+    },
+    {
+      "id": "plant-0005",
+      "kind": "plant",
+      "asset": "nature/Grass_Common_Short",
+      "position": {
+        "x": 25.953,
+        "y": 0,
+        "z": 10.585
+      },
+      "yaw": 114,
+      "scale": 1.01
+    },
+    {
+      "id": "plant-0006",
+      "kind": "plant",
+      "asset": "nature/Clover_1",
+      "position": {
+        "x": -12.451,
+        "y": 0,
+        "z": -18.444
+      },
+      "yaw": 336,
+      "scale": 1.141
+    },
+    {
+      "id": "plant-0007",
+      "kind": "plant",
+      "asset": "kenney/flowers",
+      "position": {
+        "x": -6.473,
+        "y": 0,
+        "z": 25.231
+      },
+      "yaw": 96,
+      "scale": 1.364
+    },
+    {
+      "id": "plant-0008",
+      "kind": "plant",
+      "asset": "nature/Mushroom_Common",
+      "position": {
+        "x": 24.494,
+        "y": 0,
+        "z": 2.82
+      },
+      "yaw": 22,
+      "scale": 1.159
+    },
+    {
+      "id": "plant-0009",
+      "kind": "plant",
+      "asset": "nature/Flower_3_Single",
+      "position": {
+        "x": 20.543,
+        "y": 0,
+        "z": -24.882
+      },
+      "yaw": 317,
+      "scale": 0.682
+    },
+    {
+      "id": "plant-0010",
+      "kind": "plant",
+      "asset": "nature/Plant_1",
+      "position": {
+        "x": 6.488,
+        "y": 0,
+        "z": -12.145
+      },
+      "yaw": 50,
+      "scale": 0.892
+    },
+    {
+      "id": "plant-0011",
+      "kind": "plant",
+      "asset": "nature/Grass_Common_Short",
+      "position": {
+        "x": -24.334,
+        "y": 0,
+        "z": -20.63
+      },
+      "yaw": 75,
+      "scale": 0.909
+    },
+    {
+      "id": "plant-0012",
+      "kind": "plant",
+      "asset": "nature/Clover_1",
+      "position": {
+        "x": -23.511,
+        "y": 0,
+        "z": -13.968
+      },
+      "yaw": 269,
+      "scale": 0.988
+    },
+    {
+      "id": "plant-0013",
+      "kind": "plant",
+      "asset": "kenney/flowers",
+      "position": {
+        "x": -12.787,
+        "y": 0,
+        "z": 22.527
+      },
+      "yaw": 22,
+      "scale": 1.35
+    },
+    {
+      "id": "plant-0014",
+      "kind": "plant",
+      "asset": "nature/Mushroom_Common",
+      "position": {
+        "x": 25.813,
+        "y": 0,
+        "z": 27.349
+      },
+      "yaw": 312,
+      "scale": 1.158
+    },
+    {
+      "id": "plant-0015",
+      "kind": "plant",
+      "asset": "nature/Flower_3_Single",
+      "position": {
+        "x": 24.631,
+        "y": 0,
+        "z": -21.928
+      },
+      "yaw": 284,
+      "scale": 0.562
+    },
+    {
+      "id": "plant-0016",
+      "kind": "plant",
+      "asset": "nature/Plant_1",
+      "position": {
+        "x": 20.805,
+        "y": 0,
+        "z": -29.155
+      },
+      "yaw": 324,
+      "scale": 0.934
+    },
+    {
+      "id": "plant-0017",
+      "kind": "plant",
+      "asset": "nature/Grass_Common_Short",
+      "position": {
+        "x": 7.219,
+        "y": 0,
+        "z": 10.189
+      },
+      "yaw": 330,
+      "scale": 1.185
+    },
+    {
+      "id": "plant-0018",
+      "kind": "plant",
+      "asset": "nature/Clover_1",
+      "position": {
+        "x": 25.029,
+        "y": 0,
+        "z": 11.287
+      },
+      "yaw": 140,
+      "scale": 0.885
+    },
+    {
+      "id": "plant-0019",
+      "kind": "plant",
+      "asset": "kenney/flowers",
+      "position": {
+        "x": 16.776,
+        "y": 0,
+        "z": -11.809
+      },
+      "yaw": 87,
+      "scale": 1.646
+    },
+    {
+      "id": "plant-0020",
+      "kind": "plant",
+      "asset": "nature/Mushroom_Common",
+      "position": {
+        "x": 18.694,
+        "y": 0,
+        "z": 11.072
+      },
+      "yaw": 70,
+      "scale": 0.966
+    },
+    {
+      "id": "plant-0021",
+      "kind": "plant",
+      "asset": "nature/Flower_3_Single",
+      "position": {
+        "x": -26.547,
+        "y": 0,
+        "z": 5.167
+      },
+      "yaw": 259,
+      "scale": 0.633
+    },
+    {
+      "id": "plant-0022",
+      "kind": "plant",
+      "asset": "nature/Plant_1",
+      "position": {
+        "x": 14.71,
+        "y": 0,
+        "z": -18.67
+      },
+      "yaw": 105,
+      "scale": 0.911
+    },
+    {
+      "id": "plant-0023",
+      "kind": "plant",
+      "asset": "nature/Grass_Common_Short",
+      "position": {
+        "x": -20.571,
+        "y": 0,
+        "z": 11.198
+      },
+      "yaw": 229,
+      "scale": 0.875
+    },
+    {
+      "id": "plant-0024",
+      "kind": "plant",
+      "asset": "nature/Clover_1",
+      "position": {
+        "x": -12.682,
+        "y": 0,
+        "z": -20.998
+      },
+      "yaw": 152,
+      "scale": 0.8
+    },
+    {
+      "id": "plant-0025",
+      "kind": "plant",
+      "asset": "kenney/flowers",
+      "position": {
+        "x": -11.605,
+        "y": 0,
+        "z": -20.68
+      },
+      "yaw": 350,
+      "scale": 1.466
+    },
+    {
+      "id": "plant-0026",
+      "kind": "plant",
+      "asset": "nature/Mushroom_Common",
+      "position": {
+        "x": 27.874,
+        "y": 0,
+        "z": 5.232
+      },
+      "yaw": 154,
+      "scale": 1.198
+    },
+    {
+      "id": "plant-0027",
+      "kind": "plant",
+      "asset": "nature/Flower_3_Single",
+      "position": {
+        "x": 24.184,
+        "y": 0,
+        "z": 7.883
+      },
+      "yaw": 276,
+      "scale": 0.509
+    },
+    {
+      "id": "plant-0028",
+      "kind": "plant",
+      "asset": "nature/Plant_1",
+      "position": {
+        "x": 13.262,
+        "y": 0,
+        "z": 6.09
+      },
+      "yaw": 93,
+      "scale": 0.956
+    },
+    {
+      "id": "plant-0029",
+      "kind": "plant",
+      "asset": "nature/Grass_Common_Short",
+      "position": {
+        "x": -21.641,
+        "y": 0,
+        "z": -28.872
+      },
+      "yaw": 158,
+      "scale": 0.85
+    },
+    {
+      "id": "plant-0030",
+      "kind": "plant",
+      "asset": "nature/Clover_1",
+      "position": {
+        "x": 28.456,
+        "y": 0,
+        "z": -13.665
+      },
+      "yaw": 119,
+      "scale": 1.139
+    },
+    {
+      "id": "plant-0031",
+      "kind": "plant",
+      "asset": "kenney/flowers",
+      "position": {
+        "x": 19.989,
+        "y": 0,
+        "z": -9.68
+      },
+      "yaw": 240,
+      "scale": 1.511
+    },
+    {
+      "id": "plant-0032",
+      "kind": "plant",
+      "asset": "nature/Mushroom_Common",
+      "position": {
+        "x": 15.674,
+        "y": 0,
+        "z": -18.511
+      },
+      "yaw": 250,
+      "scale": 1.087
+    },
+    {
+      "id": "plant-0033",
+      "kind": "plant",
+      "asset": "nature/Flower_3_Single",
+      "position": {
+        "x": -2.472,
+        "y": 0,
+        "z": 28.486
+      },
+      "yaw": 11,
+      "scale": 0.616
+    },
+    {
+      "id": "plant-0034",
+      "kind": "plant",
+      "asset": "nature/Plant_1",
+      "position": {
+        "x": -28.545,
+        "y": 0,
+        "z": 17.332
+      },
+      "yaw": 23,
+      "scale": 0.831
+    },
+    {
+      "id": "plant-0035",
+      "kind": "plant",
+      "asset": "nature/Grass_Common_Short",
+      "position": {
+        "x": 20.736,
+        "y": 0,
+        "z": -26.362
+      },
+      "yaw": 9,
+      "scale": 1.17
+    },
+    {
+      "id": "plant-0036",
+      "kind": "plant",
+      "asset": "nature/Clover_1",
+      "position": {
+        "x": 14.993,
+        "y": 0,
+        "z": 2.463
+      },
+      "yaw": 177,
+      "scale": 1.176
+    },
+    {
+      "id": "plant-0037",
+      "kind": "plant",
+      "asset": "kenney/flowers",
+      "position": {
+        "x": 21.987,
+        "y": 0,
+        "z": -28.42
+      },
+      "yaw": 1,
+      "scale": 1.466
+    },
+    {
+      "id": "plant-0038",
+      "kind": "plant",
+      "asset": "nature/Mushroom_Common",
+      "position": {
+        "x": 10.953,
+        "y": 0,
+        "z": -28.668
+      },
+      "yaw": 8,
+      "scale": 1.125
+    },
+    {
+      "id": "plant-0039",
+      "kind": "plant",
+      "asset": "nature/Flower_3_Single",
+      "position": {
+        "x": -10.5,
+        "y": 0,
+        "z": -27.773
+      },
+      "yaw": 9,
+      "scale": 0.53
+    },
+    {
+      "id": "plant-0040",
+      "kind": "plant",
+      "asset": "nature/Plant_1",
+      "position": {
+        "x": -15.221,
+        "y": 0,
+        "z": 4.057
+      },
+      "yaw": 325,
+      "scale": 1.045
+    },
+    {
+      "id": "plant-0041",
+      "kind": "plant",
+      "asset": "nature/Grass_Common_Short",
+      "position": {
+        "x": -2.55,
+        "y": 0,
+        "z": 27.232
+      },
+      "yaw": 61,
+      "scale": 1.162
+    },
+    {
+      "id": "plant-0042",
+      "kind": "plant",
+      "asset": "nature/Clover_1",
+      "position": {
+        "x": 27.072,
+        "y": 0,
+        "z": 5.291
+      },
+      "yaw": 72,
+      "scale": 0.82
+    },
+    {
+      "id": "plant-0043",
+      "kind": "plant",
+      "asset": "kenney/flowers",
+      "position": {
+        "x": 18.778,
+        "y": 0,
+        "z": 15.507
+      },
+      "yaw": 266,
+      "scale": 1.364
+    },
+    {
+      "id": "plant-0044",
+      "kind": "plant",
+      "asset": "nature/Mushroom_Common",
+      "position": {
+        "x": 11.018,
+        "y": 0,
+        "z": 25.458
+      },
+      "yaw": 170,
+      "scale": 1.185
+    },
+    {
+      "id": "plant-0045",
+      "kind": "plant",
+      "asset": "nature/Flower_3_Single",
+      "position": {
+        "x": -25.121,
+        "y": 0,
+        "z": -8.504
+      },
+      "yaw": 136,
+      "scale": 0.5
+    },
+    {
+      "id": "plant-0046",
+      "kind": "plant",
+      "asset": "nature/Plant_1",
+      "position": {
+        "x": -14.881,
+        "y": 0,
+        "z": -15.611
+      },
+      "yaw": 268,
+      "scale": 0.878
+    },
+    {
+      "id": "plant-0047",
+      "kind": "plant",
+      "asset": "nature/Grass_Common_Short",
+      "position": {
+        "x": -4.602,
+        "y": 0,
+        "z": 13.531
+      },
+      "yaw": 304,
+      "scale": 0.999
+    },
+    {
+      "id": "plant-0048",
+      "kind": "plant",
+      "asset": "nature/Clover_1",
+      "position": {
+        "x": 8.658,
+        "y": 0,
+        "z": -3.7
+      },
+      "yaw": 272,
+      "scale": 0.979
+    },
+    {
+      "id": "plant-0049",
+      "kind": "plant",
+      "asset": "kenney/flowers",
+      "position": {
+        "x": 28.913,
+        "y": 0,
+        "z": -9.183
+      },
+      "yaw": 252,
+      "scale": 1.491
+    },
+    {
+      "id": "plant-0050",
+      "kind": "plant",
+      "asset": "nature/Mushroom_Common",
+      "position": {
+        "x": -17.801,
+        "y": 0,
+        "z": 26.301
+      },
+      "yaw": 342,
+      "scale": 1.009
+    },
+    {
+      "id": "plant-0051",
+      "kind": "plant",
+      "asset": "nature/Flower_3_Single",
+      "position": {
+        "x": -19.972,
+        "y": 0,
+        "z": -23.414
+      },
+      "yaw": 254,
+      "scale": 0.505
+    },
+    {
+      "id": "plant-0052",
+      "kind": "plant",
+      "asset": "nature/Plant_1",
+      "position": {
+        "x": -13.472,
+        "y": 0,
+        "z": 18.256
+      },
+      "yaw": 121,
+      "scale": 1.093
+    },
+    {
+      "id": "plant-0053",
+      "kind": "plant",
+      "asset": "nature/Grass_Common_Short",
+      "position": {
+        "x": -12.18,
+        "y": 0,
+        "z": 7.09
+      },
+      "yaw": 242,
+      "scale": 0.869
+    },
+    {
+      "id": "plant-0054",
+      "kind": "plant",
+      "asset": "nature/Clover_1",
+      "position": {
+        "x": 10.258,
+        "y": 0,
+        "z": -4.15
+      },
+      "yaw": 39,
+      "scale": 1.135
+    },
+    {
+      "id": "plant-0055",
+      "kind": "plant",
+      "asset": "kenney/flowers",
+      "position": {
+        "x": -8.398,
+        "y": 0,
+        "z": 8.024
+      },
+      "yaw": 273,
+      "scale": 1.44
+    },
+    {
+      "id": "plant-0056",
+      "kind": "plant",
+      "asset": "nature/Mushroom_Common",
+      "position": {
+        "x": -17.176,
+        "y": 0,
+        "z": -17.172
+      },
+      "yaw": 98,
+      "scale": 0.91
+    },
+    {
+      "id": "plant-0057",
+      "kind": "plant",
+      "asset": "nature/Flower_3_Single",
+      "position": {
+        "x": -9.095,
+        "y": 0,
+        "z": -20.047
+      },
+      "yaw": 285,
+      "scale": 0.68
+    },
+    {
+      "id": "plant-0058",
+      "kind": "plant",
+      "asset": "nature/Plant_1",
+      "position": {
+        "x": 28.059,
+        "y": 0,
+        "z": 8.808
+      },
+      "yaw": 5,
+      "scale": 1.131
+    },
+    {
+      "id": "plant-0059",
+      "kind": "plant",
+      "asset": "nature/Grass_Common_Short",
+      "position": {
+        "x": 14.414,
+        "y": 0,
+        "z": 28.235
+      },
+      "yaw": 83,
+      "scale": 1.162
+    },
+    {
+      "id": "plant-0060",
+      "kind": "plant",
+      "asset": "nature/Clover_1",
+      "position": {
+        "x": 23.131,
+        "y": 0,
+        "z": 24.735
+      },
+      "yaw": 98,
+      "scale": 1.001
+    },
+    {
+      "id": "plant-0061",
+      "kind": "plant",
+      "asset": "kenney/flowers",
+      "position": {
+        "x": 9.067,
+        "y": 0,
+        "z": 20.988
+      },
+      "yaw": 298,
+      "scale": 1.494
+    },
+    {
+      "id": "plant-0062",
+      "kind": "plant",
+      "asset": "nature/Mushroom_Common",
+      "position": {
+        "x": -17.234,
+        "y": 0,
+        "z": -14.119
+      },
+      "yaw": 122,
+      "scale": 0.864
+    },
+    {
+      "id": "plant-0063",
+      "kind": "plant",
+      "asset": "nature/Flower_3_Single",
+      "position": {
+        "x": 3.841,
+        "y": 0,
+        "z": 24.161
+      },
+      "yaw": 220,
+      "scale": 0.632
+    },
+    {
+      "id": "plant-0064",
+      "kind": "plant",
+      "asset": "nature/Plant_1",
+      "position": {
+        "x": -12.021,
+        "y": 0,
+        "z": 18.092
+      },
+      "yaw": 42,
+      "scale": 0.9
+    },
+    {
+      "id": "plant-0065",
+      "kind": "plant",
+      "asset": "nature/Grass_Common_Short",
+      "position": {
+        "x": 16.591,
+        "y": 0,
+        "z": -23.263
+      },
+      "yaw": 72,
+      "scale": 0.829
+    },
+    {
+      "id": "plant-0066",
+      "kind": "plant",
+      "asset": "nature/Clover_1",
+      "position": {
+        "x": 21.332,
+        "y": 0,
+        "z": -7.546
+      },
+      "yaw": 65,
+      "scale": 0.918
+    },
+    {
+      "id": "plant-0067",
+      "kind": "plant",
+      "asset": "kenney/flowers",
+      "position": {
+        "x": 15.032,
+        "y": 0,
+        "z": -28.603
+      },
+      "yaw": 231,
+      "scale": 1.394
+    },
+    {
+      "id": "plant-0068",
+      "kind": "plant",
+      "asset": "nature/Mushroom_Common",
+      "position": {
+        "x": -19.796,
+        "y": 0,
+        "z": -29.197
+      },
+      "yaw": 149,
+      "scale": 1.075
+    },
+    {
+      "id": "plant-0069",
+      "kind": "plant",
+      "asset": "nature/Flower_3_Single",
+      "position": {
+        "x": -5.155,
+        "y": 0,
+        "z": -15.154
+      },
+      "yaw": 261,
+      "scale": 0.545
+    },
+    {
+      "id": "plant-0070",
+      "kind": "plant",
+      "asset": "nature/Plant_1",
+      "position": {
+        "x": 17.884,
+        "y": 0,
+        "z": -27.592
+      },
+      "yaw": 94,
+      "scale": 0.924
+    },
+    {
+      "id": "plant-0071",
+      "kind": "plant",
+      "asset": "nature/Grass_Common_Short",
+      "position": {
+        "x": -14.363,
+        "y": 0,
+        "z": -20.023
+      },
+      "yaw": 41,
+      "scale": 0.826
+    },
+    {
+      "id": "plant-0072",
+      "kind": "plant",
+      "asset": "nature/Clover_1",
+      "position": {
+        "x": -27.483,
+        "y": 0,
+        "z": -7.753
+      },
+      "yaw": 167,
+      "scale": 0.92
+    },
+    {
+      "id": "plant-0073",
+      "kind": "plant",
+      "asset": "kenney/flowers",
+      "position": {
+        "x": -13.788,
+        "y": 0,
+        "z": 29.211
+      },
+      "yaw": 181,
+      "scale": 1.631
+    },
+    {
+      "id": "plant-0074",
+      "kind": "plant",
+      "asset": "nature/Mushroom_Common",
+      "position": {
+        "x": 25.446,
+        "y": 0,
+        "z": -10.592
+      },
+      "yaw": 42,
+      "scale": 0.895
+    },
+    {
+      "id": "plant-0075",
+      "kind": "plant",
+      "asset": "nature/Flower_3_Single",
+      "position": {
+        "x": -25.691,
+        "y": 0,
+        "z": -8.679
+      },
+      "yaw": 301,
+      "scale": 0.635
+    },
+    {
+      "id": "plant-0076",
+      "kind": "plant",
+      "asset": "nature/Plant_1",
+      "position": {
+        "x": 29.475,
+        "y": 0,
+        "z": -11.758
+      },
+      "yaw": 328,
+      "scale": 0.911
+    },
+    {
+      "id": "plant-0077",
+      "kind": "plant",
+      "asset": "nature/Grass_Common_Short",
+      "position": {
+        "x": 20.04,
+        "y": 0,
+        "z": -20.538
+      },
+      "yaw": 187,
+      "scale": 0.929
+    },
+    {
+      "id": "plant-0078",
+      "kind": "plant",
+      "asset": "nature/Clover_1",
+      "position": {
+        "x": -28.899,
+        "y": 0,
+        "z": -11.039
+      },
+      "yaw": 116,
+      "scale": 0.895
+    },
+    {
+      "id": "plant-0079",
+      "kind": "plant",
+      "asset": "kenney/flowers",
+      "position": {
+        "x": -9.209,
+        "y": 0,
+        "z": 23.406
+      },
+      "yaw": 87,
+      "scale": 1.542
+    },
+    {
+      "id": "plant-0080",
+      "kind": "plant",
+      "asset": "nature/Mushroom_Common",
+      "position": {
+        "x": -23.469,
+        "y": 0,
+        "z": -19.762
+      },
+      "yaw": 293,
+      "scale": 0.965
+    },
+    {
+      "id": "rock-0001",
+      "kind": "rock",
+      "asset": "nature/Rock_Medium_3",
+      "position": {
+        "x": 5.257,
+        "y": 0,
+        "z": 10.966
+      },
+      "yaw": 231,
+      "scale": 0.392,
+      "footprint": {
+        "type": "circle",
+        "cx": 5.257,
+        "cz": 10.966,
+        "r": 0.67
+      }
+    },
+    {
+      "id": "rock-0002",
+      "kind": "rock",
+      "asset": "nature/Rock_Medium_1",
+      "position": {
+        "x": -11.287,
+        "y": 0,
+        "z": 6.579
+      },
+      "yaw": 148,
+      "scale": 0.344,
+      "footprint": {
+        "type": "circle",
+        "cx": -11.287,
+        "cz": 6.579,
+        "r": 0.514
+      }
+    },
+    {
+      "id": "rock-0003",
+      "kind": "rock",
+      "asset": "nature/Rock_Medium_2",
+      "position": {
+        "x": -11.862,
+        "y": 0,
+        "z": 5.3
+      },
+      "yaw": 346,
+      "scale": 0.442,
+      "footprint": {
+        "type": "circle",
+        "cx": -11.862,
+        "cz": 5.3,
+        "r": 0.548
+      }
+    },
+    {
+      "id": "rock-0004",
+      "kind": "rock",
+      "asset": "kenney/rocks",
+      "position": {
+        "x": -13.066,
+        "y": 0,
+        "z": 4.436
+      },
+      "yaw": 203,
+      "scale": 2.268,
+      "footprint": {
+        "type": "circle",
+        "cx": -13.066,
+        "cz": 4.436,
+        "r": 0.737
+      }
+    },
+    {
+      "id": "rock-0005",
+      "kind": "rock",
+      "asset": "nature/Rock_Medium_3",
+      "position": {
+        "x": -14.321,
+        "y": 0,
+        "z": 3.284
+      },
+      "yaw": 310,
+      "scale": 0.342,
+      "footprint": {
+        "type": "circle",
+        "cx": -14.321,
+        "cz": 3.284,
+        "r": 0.585
+      }
+    },
+    {
+      "id": "rock-0006",
+      "kind": "rock",
+      "asset": "nature/Rock_Medium_1",
+      "position": {
+        "x": 3.538,
+        "y": 0,
+        "z": -24.297
+      },
+      "yaw": 60,
+      "scale": 0.353,
+      "footprint": {
+        "type": "circle",
+        "cx": 3.538,
+        "cz": -24.297,
+        "r": 0.528
+      }
+    },
+    {
+      "id": "rock-0007",
+      "kind": "rock",
+      "asset": "nature/Rock_Medium_2",
+      "position": {
+        "x": 4.787,
+        "y": 0,
+        "z": -11.376
+      },
+      "yaw": 91,
+      "scale": 0.399,
+      "footprint": {
+        "type": "circle",
+        "cx": 4.787,
+        "cz": -11.376,
+        "r": 0.495
+      }
+    },
+    {
+      "id": "rock-0008",
+      "kind": "rock",
+      "asset": "kenney/rocks",
+      "position": {
+        "x": -3.365,
+        "y": 0,
+        "z": 16.702
+      },
+      "yaw": 94,
+      "scale": 1.822,
+      "footprint": {
+        "type": "circle",
+        "cx": -3.365,
+        "cz": 16.702,
+        "r": 0.592
+      }
+    },
+    {
+      "id": "rock-0009",
+      "kind": "rock",
+      "asset": "nature/Rock_Medium_3",
+      "position": {
+        "x": -25.206,
+        "y": 0,
+        "z": -26.583
+      },
+      "yaw": 204,
+      "scale": 0.385,
+      "footprint": {
+        "type": "circle",
+        "cx": -25.206,
+        "cz": -26.583,
+        "r": 0.658
+      }
+    },
+    {
+      "id": "rock-0010",
+      "kind": "rock",
+      "asset": "nature/Rock_Medium_1",
+      "position": {
+        "x": -25.581,
+        "y": 0,
+        "z": -24.988
+      },
+      "yaw": 284,
+      "scale": 0.399,
+      "footprint": {
+        "type": "circle",
+        "cx": -25.581,
+        "cz": -24.988,
+        "r": 0.597
+      }
+    },
+    {
+      "id": "rock-0011",
+      "kind": "rock",
+      "asset": "nature/Rock_Medium_2",
+      "position": {
+        "x": -19.496,
+        "y": 0,
+        "z": -10.717
+      },
+      "yaw": 230,
+      "scale": 0.46,
+      "footprint": {
+        "type": "circle",
+        "cx": -19.496,
+        "cz": -10.717,
+        "r": 0.57
+      }
+    },
+    {
+      "id": "rock-0012",
+      "kind": "rock",
+      "asset": "kenney/rocks",
+      "position": {
+        "x": 11.933,
+        "y": 0,
+        "z": 5.387
+      },
+      "yaw": 106,
+      "scale": 2.26,
+      "footprint": {
+        "type": "circle",
+        "cx": 11.933,
+        "cz": 5.387,
+        "r": 0.735
+      }
+    },
+    {
+      "id": "rock-0013",
+      "kind": "rock",
+      "asset": "nature/Rock_Medium_3",
+      "position": {
+        "x": 13.306,
+        "y": 0,
+        "z": 4.522
+      },
+      "yaw": 275,
+      "scale": 0.436,
+      "footprint": {
+        "type": "circle",
+        "cx": 13.306,
+        "cz": 4.522,
+        "r": 0.746
+      }
+    },
+    {
+      "id": "rock-0014",
+      "kind": "rock",
+      "asset": "nature/Rock_Medium_1",
+      "position": {
+        "x": -21.766,
+        "y": 0,
+        "z": 25.899
+      },
+      "yaw": 146,
+      "scale": 0.34,
+      "footprint": {
+        "type": "circle",
+        "cx": -21.766,
+        "cz": 25.899,
+        "r": 0.508
+      }
+    },
+    {
+      "id": "tree-0001",
+      "kind": "tree",
+      "asset": "kenney/tree",
+      "position": {
+        "x": 21.87,
+        "y": 0,
+        "z": -24.256
+      },
+      "yaw": 38,
+      "scale": 2.218,
+      "footprint": {
+        "type": "circle",
+        "cx": 21.87,
+        "cz": -24.256,
+        "r": 0.444
+      }
+    },
+    {
+      "id": "tree-0002",
+      "kind": "tree",
+      "asset": "nature/CommonTree_1",
+      "position": {
+        "x": 21.627,
+        "y": 0,
+        "z": -25.31
+      },
+      "yaw": 158,
+      "scale": 0.643,
+      "footprint": {
+        "type": "circle",
+        "cx": 21.627,
+        "cz": -25.31,
+        "r": 0.277
+      }
+    },
+    {
+      "id": "tree-0003",
+      "kind": "tree",
+      "asset": "nature/TwistedTree_1",
+      "position": {
+        "x": 14.888,
+        "y": 0,
+        "z": -17.94
+      },
+      "yaw": 193,
+      "scale": 0.275,
+      "footprint": {
+        "type": "circle",
+        "cx": 14.888,
+        "cz": -17.94,
+        "r": 0.318
+      }
+    },
+    {
+      "id": "tree-0004",
+      "kind": "tree",
+      "asset": "kenney/tree-pine-small",
+      "position": {
+        "x": -26.633,
+        "y": 0,
+        "z": 12.115
+      },
+      "yaw": 346,
+      "scale": 2.278,
+      "footprint": {
+        "type": "circle",
+        "cx": -26.633,
+        "cz": 12.115,
+        "r": 0.456
+      }
+    },
+    {
+      "id": "tree-0005",
+      "kind": "tree",
+      "asset": "nature/DeadTree_1",
+      "position": {
+        "x": -27.235,
+        "y": 0,
+        "z": -16.559
+      },
+      "yaw": 314,
+      "scale": 0.546,
+      "footprint": {
+        "type": "circle",
+        "cx": -27.235,
+        "cz": -16.559,
+        "r": 0.314
+      }
+    },
+    {
+      "id": "tree-0006",
+      "kind": "tree",
+      "asset": "nature/Pine_1",
+      "position": {
+        "x": 27.226,
+        "y": 0,
+        "z": -22.064
+      },
+      "yaw": 127,
+      "scale": 0.608,
+      "footprint": {
+        "type": "circle",
+        "cx": 27.226,
+        "cz": -22.064,
+        "r": 0.276
+      }
+    },
+    {
+      "id": "tree-0007",
+      "kind": "tree",
+      "asset": "kenney/tree-pine",
+      "position": {
+        "x": -3.614,
+        "y": 0,
+        "z": -24.983
+      },
+      "yaw": 144,
+      "scale": 2.198,
+      "footprint": {
+        "type": "circle",
+        "cx": -3.614,
+        "cz": -24.983,
+        "r": 0.44
+      }
+    },
+    {
+      "id": "tree-0008",
+      "kind": "tree",
+      "asset": "kenney/tree",
+      "position": {
+        "x": -14.846,
+        "y": 0,
+        "z": -25.61
+      },
+      "yaw": 342,
+      "scale": 2.188,
+      "footprint": {
+        "type": "circle",
+        "cx": -14.846,
+        "cz": -25.61,
+        "r": 0.438
+      }
+    },
+    {
+      "id": "tree-0009",
+      "kind": "tree",
+      "asset": "nature/CommonTree_1",
+      "position": {
+        "x": -14.186,
+        "y": 0,
+        "z": -26.173
+      },
+      "yaw": 139,
+      "scale": 0.541,
+      "footprint": {
+        "type": "circle",
+        "cx": -14.186,
+        "cz": -26.173,
+        "r": 0.233
+      }
+    },
+    {
+      "id": "tree-0010",
+      "kind": "tree",
+      "asset": "nature/TwistedTree_1",
+      "position": {
+        "x": 26.973,
+        "y": 0,
+        "z": -9.85
+      },
+      "yaw": 188,
+      "scale": 0.284,
+      "footprint": {
+        "type": "circle",
+        "cx": 26.973,
+        "cz": -9.85,
+        "r": 0.328
+      }
+    },
+    {
+      "id": "tree-0011",
+      "kind": "tree",
+      "asset": "kenney/tree-pine-small",
+      "position": {
+        "x": 15.302,
+        "y": 0,
+        "z": 15.075
+      },
+      "yaw": 338,
+      "scale": 2.11,
+      "footprint": {
+        "type": "circle",
+        "cx": 15.302,
+        "cz": 15.075,
+        "r": 0.422
+      }
+    },
+    {
+      "id": "tree-0012",
+      "kind": "tree",
+      "asset": "nature/DeadTree_1",
+      "position": {
+        "x": 15.16,
+        "y": 0,
+        "z": 16.093
+      },
+      "yaw": 32,
+      "scale": 0.546,
+      "footprint": {
+        "type": "circle",
+        "cx": 15.16,
+        "cz": 16.093,
+        "r": 0.314
+      }
+    },
+    {
+      "id": "tree-0013",
+      "kind": "tree",
+      "asset": "nature/Pine_1",
+      "position": {
+        "x": 14.455,
+        "y": 0,
+        "z": 16.017
+      },
+      "yaw": 111,
+      "scale": 0.607,
+      "footprint": {
+        "type": "circle",
+        "cx": 14.455,
+        "cz": 16.017,
+        "r": 0.276
+      }
+    },
+    {
+      "id": "tree-0014",
+      "kind": "tree",
+      "asset": "kenney/tree-pine",
+      "position": {
+        "x": -10.841,
+        "y": 0,
+        "z": -20.973
+      },
+      "yaw": 87,
+      "scale": 1.978,
+      "footprint": {
+        "type": "circle",
+        "cx": -10.841,
+        "cz": -20.973,
+        "r": 0.396
+      }
+    },
+    {
+      "id": "tree-0015",
+      "kind": "tree",
+      "asset": "kenney/tree",
+      "position": {
+        "x": -5.33,
+        "y": 0,
+        "z": 13.88
+      },
+      "yaw": 257,
+      "scale": 1.822,
+      "footprint": {
+        "type": "circle",
+        "cx": -5.33,
+        "cz": 13.88,
+        "r": 0.364
+      }
+    },
+    {
+      "id": "tree-0016",
+      "kind": "tree",
+      "asset": "nature/CommonTree_1",
+      "position": {
+        "x": -6.18,
+        "y": 0,
+        "z": 14.42
+      },
+      "yaw": 165,
+      "scale": 0.581,
+      "footprint": {
+        "type": "circle",
+        "cx": -6.18,
+        "cz": 14.42,
+        "r": 0.25
+      }
+    },
+    {
+      "id": "tree-0017",
+      "kind": "tree",
+      "asset": "nature/TwistedTree_1",
+      "position": {
+        "x": 8.445,
+        "y": 0,
+        "z": 10.371
+      },
+      "yaw": 2,
+      "scale": 0.297,
+      "footprint": {
+        "type": "circle",
+        "cx": 8.445,
+        "cz": 10.371,
+        "r": 0.343
+      }
+    },
+    {
+      "id": "tree-0018",
+      "kind": "tree",
+      "asset": "kenney/tree-pine-small",
+      "position": {
+        "x": -10.283,
+        "y": 0,
+        "z": -7.949
+      },
+      "yaw": 129,
+      "scale": 2.07,
+      "footprint": {
+        "type": "circle",
+        "cx": -10.283,
+        "cz": -7.949,
+        "r": 0.414
+      }
+    },
+    {
+      "id": "tree-0019",
+      "kind": "tree",
+      "asset": "nature/DeadTree_1",
+      "position": {
+        "x": 17.684,
+        "y": 0,
+        "z": 11.158
+      },
+      "yaw": 87,
+      "scale": 0.533,
+      "footprint": {
+        "type": "circle",
+        "cx": 17.684,
+        "cz": 11.158,
+        "r": 0.306
+      }
+    },
+    {
+      "id": "tree-0020",
+      "kind": "tree",
+      "asset": "nature/Pine_1",
+      "position": {
+        "x": 20.548,
+        "y": 0,
+        "z": 12.95
+      },
+      "yaw": 238,
+      "scale": 0.617,
+      "footprint": {
+        "type": "circle",
+        "cx": 20.548,
+        "cz": 12.95,
+        "r": 0.28
+      }
+    },
+    {
+      "id": "tree-0021",
+      "kind": "tree",
+      "asset": "kenney/tree-pine",
+      "position": {
+        "x": 8.183,
+        "y": 0,
+        "z": -6.83
+      },
+      "yaw": 348,
+      "scale": 1.982,
+      "footprint": {
+        "type": "circle",
+        "cx": 8.183,
+        "cz": -6.83,
+        "r": 0.396
+      }
+    },
+    {
+      "id": "tree-0022",
+      "kind": "tree",
+      "asset": "kenney/tree",
+      "position": {
+        "x": -9.497,
+        "y": 0,
+        "z": -26.13
+      },
+      "yaw": 124,
+      "scale": 1.874,
+      "footprint": {
+        "type": "circle",
+        "cx": -9.497,
+        "cz": -26.13,
+        "r": 0.375
+      }
+    },
+    {
+      "id": "tree-0023",
+      "kind": "tree",
+      "asset": "nature/CommonTree_1",
+      "position": {
+        "x": -8.738,
+        "y": 0,
+        "z": -26.651
+      },
+      "yaw": 187,
+      "scale": 0.553,
+      "footprint": {
+        "type": "circle",
+        "cx": -8.738,
+        "cz": -26.651,
+        "r": 0.238
+      }
+    },
+    {
+      "id": "tree-0024",
+      "kind": "tree",
+      "asset": "nature/TwistedTree_1",
+      "position": {
+        "x": -5.095,
+        "y": 0,
+        "z": -14.299
+      },
+      "yaw": 187,
+      "scale": 0.317,
+      "footprint": {
+        "type": "circle",
+        "cx": -5.095,
+        "cz": -14.299,
+        "r": 0.366
+      }
+    },
+    {
+      "id": "wall-01-01",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-1",
+      "position": {
+        "x": -20.371,
+        "y": 0,
+        "z": 9.371
+      },
+      "yaw": 135,
+      "scale": 1,
+      "group": "formation-01-L",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": -20.371,
+        "cz": 9.371,
+        "halfW": 0.5,
+        "halfD": 0.4,
+        "yawDeg": 135
+      }
+    },
+    {
+      "id": "wall-01-02",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-2",
+      "position": {
+        "x": -21.431,
+        "y": 0,
+        "z": 10.431
+      },
+      "yaw": 135,
+      "scale": 1,
+      "group": "formation-01-L",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": -21.431,
+        "cz": 10.431,
+        "halfW": 1,
+        "halfD": 0.4,
+        "yawDeg": 135
+      }
+    },
+    {
+      "id": "wall-01-03",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-4",
+      "position": {
+        "x": -21.997,
+        "y": 0,
+        "z": 7.603
+      },
+      "yaw": 225,
+      "scale": 1,
+      "group": "formation-01-L",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": -21.997,
+        "cz": 7.603,
+        "halfW": 2,
+        "halfD": 0.4,
+        "yawDeg": 225
+      }
+    },
+    {
+      "id": "wall-02-01",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-1",
+      "position": {
+        "x": 24.7,
+        "y": 0,
+        "z": 14.3
+      },
+      "yaw": 90,
+      "scale": 1,
+      "group": "formation-02-straight",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": 24.7,
+        "cz": 14.3,
+        "halfW": 0.5,
+        "halfD": 0.4,
+        "yawDeg": 90
+      }
+    },
+    {
+      "id": "wall-02-02",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-2",
+      "position": {
+        "x": 24.7,
+        "y": 0,
+        "z": 15.8
+      },
+      "yaw": 90,
+      "scale": 1,
+      "group": "formation-02-straight",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": 24.7,
+        "cz": 15.8,
+        "halfW": 1,
+        "halfD": 0.4,
+        "yawDeg": 90
+      }
+    },
+    {
+      "id": "wall-02-03",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-4",
+      "position": {
+        "x": 24.7,
+        "y": 0,
+        "z": 18.8
+      },
+      "yaw": 90,
+      "scale": 1,
+      "group": "formation-02-straight",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": 24.7,
+        "cz": 18.8,
+        "halfW": 2,
+        "halfD": 0.4,
+        "yawDeg": 90
+      }
+    },
+    {
+      "id": "wall-02-04",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-1",
+      "position": {
+        "x": 24.7,
+        "y": 0,
+        "z": 21.3
+      },
+      "yaw": 90,
+      "scale": 1,
+      "group": "formation-02-straight",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": 24.7,
+        "cz": 21.3,
+        "halfW": 0.5,
+        "halfD": 0.4,
+        "yawDeg": 90
+      }
+    },
+    {
+      "id": "wall-02-05",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-2",
+      "position": {
+        "x": 24.7,
+        "y": 0,
+        "z": 22.8
+      },
+      "yaw": 90,
+      "scale": 1,
+      "group": "formation-02-straight",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": 24.7,
+        "cz": 22.8,
+        "halfW": 1,
+        "halfD": 0.4,
+        "yawDeg": 90
+      }
+    },
+    {
+      "id": "wall-03-01",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-1",
+      "position": {
+        "x": -15.654,
+        "y": 0,
+        "z": -21.746
+      },
+      "yaw": 135,
+      "scale": 1,
+      "group": "formation-03-ring-opening",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": -15.654,
+        "cz": -21.746,
+        "halfW": 0.5,
+        "halfD": 0.4,
+        "yawDeg": 135
+      }
+    },
+    {
+      "id": "wall-03-02",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-1",
+      "position": {
+        "x": -16.361,
+        "y": 0,
+        "z": -21.039
+      },
+      "yaw": 135,
+      "scale": 1,
+      "group": "formation-03-ring-opening",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": -16.361,
+        "cz": -21.039,
+        "halfW": 0.5,
+        "halfD": 0.4,
+        "yawDeg": 135
+      }
+    },
+    {
+      "id": "wall-03-03",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-1",
+      "position": {
+        "x": -17.068,
+        "y": 0,
+        "z": -20.332
+      },
+      "yaw": 135,
+      "scale": 1,
+      "group": "formation-03-ring-opening",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": -17.068,
+        "cz": -20.332,
+        "halfW": 0.5,
+        "halfD": 0.4,
+        "yawDeg": 135
+      }
+    },
+    {
+      "id": "wall-03-04",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-1",
+      "position": {
+        "x": -17.775,
+        "y": 0,
+        "z": -19.625
+      },
+      "yaw": 135,
+      "scale": 1,
+      "group": "formation-03-ring-opening",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": -17.775,
+        "cz": -19.625,
+        "halfW": 0.5,
+        "halfD": 0.4,
+        "yawDeg": 135
+      }
+    },
+    {
+      "id": "wall-03-05",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-1",
+      "position": {
+        "x": -18.482,
+        "y": 0,
+        "z": -18.918
+      },
+      "yaw": 135,
+      "scale": 1,
+      "group": "formation-03-ring-opening",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": -18.482,
+        "cz": -18.918,
+        "halfW": 0.5,
+        "halfD": 0.4,
+        "yawDeg": 135
+      }
+    },
+    {
+      "id": "wall-03-06",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-1",
+      "position": {
+        "x": -16.219,
+        "y": 0,
+        "z": -22.454
+      },
+      "yaw": 225,
+      "scale": 1,
+      "group": "formation-03-ring-opening",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": -16.219,
+        "cz": -22.454,
+        "halfW": 0.5,
+        "halfD": 0.4,
+        "yawDeg": 225
+      }
+    },
+    {
+      "id": "wall-03-07",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-1",
+      "position": {
+        "x": -16.926,
+        "y": 0,
+        "z": -23.161
+      },
+      "yaw": 225,
+      "scale": 1,
+      "group": "formation-03-ring-opening",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": -16.926,
+        "cz": -23.161,
+        "halfW": 0.5,
+        "halfD": 0.4,
+        "yawDeg": 225
+      }
+    },
+    {
+      "id": "wall-03-08",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-1",
+      "position": {
+        "x": -17.633,
+        "y": 0,
+        "z": -23.868
+      },
+      "yaw": 225,
+      "scale": 1,
+      "group": "formation-03-ring-opening",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": -17.633,
+        "cz": -23.868,
+        "halfW": 0.5,
+        "halfD": 0.4,
+        "yawDeg": 225
+      }
+    },
+    {
+      "id": "wall-03-09",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-1",
+      "position": {
+        "x": -19.189,
+        "y": 0,
+        "z": -19.484
+      },
+      "yaw": 225,
+      "scale": 1,
+      "group": "formation-03-ring-opening",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": -19.189,
+        "cz": -19.484,
+        "halfW": 0.5,
+        "halfD": 0.4,
+        "yawDeg": 225
+      }
+    },
+    {
+      "id": "wall-03-10",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-1",
+      "position": {
+        "x": -19.896,
+        "y": 0,
+        "z": -20.191
+      },
+      "yaw": 225,
+      "scale": 1,
+      "group": "formation-03-ring-opening",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": -19.896,
+        "cz": -20.191,
+        "halfW": 0.5,
+        "halfD": 0.4,
+        "yawDeg": 225
+      }
+    },
+    {
+      "id": "wall-03-11",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-1",
+      "position": {
+        "x": -20.603,
+        "y": 0,
+        "z": -20.898
+      },
+      "yaw": 225,
+      "scale": 1,
+      "group": "formation-03-ring-opening",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": -20.603,
+        "cz": -20.898,
+        "halfW": 0.5,
+        "halfD": 0.4,
+        "yawDeg": 225
+      }
+    },
+    {
+      "id": "wall-03-12",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-1",
+      "position": {
+        "x": -18.341,
+        "y": 0,
+        "z": -24.433
+      },
+      "yaw": 135,
+      "scale": 1,
+      "group": "formation-03-ring-opening",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": -18.341,
+        "cz": -24.433,
+        "halfW": 0.5,
+        "halfD": 0.4,
+        "yawDeg": 135
+      }
+    },
+    {
+      "id": "wall-03-13",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-1",
+      "position": {
+        "x": -21.169,
+        "y": 0,
+        "z": -21.605
+      },
+      "yaw": 135,
+      "scale": 1,
+      "group": "formation-03-ring-opening",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": -21.169,
+        "cz": -21.605,
+        "halfW": 0.5,
+        "halfD": 0.4,
+        "yawDeg": 135
+      }
+    },
+    {
+      "id": "wall-04-01",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-1",
+      "position": {
+        "x": 24,
+        "y": 0,
+        "z": -19.2
+      },
+      "yaw": 90,
+      "scale": 1,
+      "group": "formation-04-U",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": 24,
+        "cz": -19.2,
+        "halfW": 0.5,
+        "halfD": 0.4,
+        "yawDeg": 90
+      }
+    },
+    {
+      "id": "wall-04-02",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-2",
+      "position": {
+        "x": 24,
+        "y": 0,
+        "z": -17.7
+      },
+      "yaw": 90,
+      "scale": 1,
+      "group": "formation-04-U",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": 24,
+        "cz": -17.7,
+        "halfW": 1,
+        "halfD": 0.4,
+        "yawDeg": 90
+      }
+    },
+    {
+      "id": "wall-04-03",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-4",
+      "position": {
+        "x": 24,
+        "y": 0,
+        "z": -14.7
+      },
+      "yaw": 90,
+      "scale": 1,
+      "group": "formation-04-U",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": 24,
+        "cz": -14.7,
+        "halfW": 2,
+        "halfD": 0.4,
+        "yawDeg": 90
+      }
+    },
+    {
+      "id": "wall-04-04",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-1",
+      "position": {
+        "x": 24,
+        "y": 0,
+        "z": -12.2
+      },
+      "yaw": 90,
+      "scale": 1,
+      "group": "formation-04-U",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": 24,
+        "cz": -12.2,
+        "halfW": 0.5,
+        "halfD": 0.4,
+        "yawDeg": 90
+      }
+    },
+    {
+      "id": "wall-04-05",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-2",
+      "position": {
+        "x": 22.6,
+        "y": 0,
+        "z": -19.3
+      },
+      "yaw": 180,
+      "scale": 1,
+      "group": "formation-04-U",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": 22.6,
+        "cz": -19.3,
+        "halfW": 1,
+        "halfD": 0.4,
+        "yawDeg": 180
+      }
+    },
+    {
+      "id": "wall-04-06",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-4",
+      "position": {
+        "x": 19.6,
+        "y": 0,
+        "z": -19.3
+      },
+      "yaw": 180,
+      "scale": 1,
+      "group": "formation-04-U",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": 19.6,
+        "cz": -19.3,
+        "halfW": 2,
+        "halfD": 0.4,
+        "yawDeg": 180
+      }
+    },
+    {
+      "id": "wall-04-07",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-1",
+      "position": {
+        "x": 23.1,
+        "y": 0,
+        "z": -12.1
+      },
+      "yaw": 180,
+      "scale": 1,
+      "group": "formation-04-U",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": 23.1,
+        "cz": -12.1,
+        "halfW": 0.5,
+        "halfD": 0.4,
+        "yawDeg": 180
+      }
+    },
+    {
+      "id": "wall-04-08",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-2",
+      "position": {
+        "x": 21.6,
+        "y": 0,
+        "z": -12.1
+      },
+      "yaw": 180,
+      "scale": 1,
+      "group": "formation-04-U",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": 21.6,
+        "cz": -12.1,
+        "halfW": 1,
+        "halfD": 0.4,
+        "yawDeg": 180
+      }
+    },
+    {
+      "id": "wall-05-01",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-1",
+      "position": {
+        "x": -27.9,
+        "y": 0,
+        "z": 24
+      },
+      "yaw": 180,
+      "scale": 1,
+      "group": "formation-05-cross",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": -27.9,
+        "cz": 24,
+        "halfW": 0.5,
+        "halfD": 0.4,
+        "yawDeg": 180
+      }
+    },
+    {
+      "id": "wall-05-02",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-2",
+      "position": {
+        "x": -26.4,
+        "y": 0,
+        "z": 24
+      },
+      "yaw": 180,
+      "scale": 1,
+      "group": "formation-05-cross",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": -26.4,
+        "cz": 24,
+        "halfW": 1,
+        "halfD": 0.4,
+        "yawDeg": 180
+      }
+    },
+    {
+      "id": "wall-05-03",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-4",
+      "position": {
+        "x": -27.8,
+        "y": 0,
+        "z": 21.6
+      },
+      "yaw": 270,
+      "scale": 1,
+      "group": "formation-05-cross",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": -27.8,
+        "cz": 21.6,
+        "halfW": 2,
+        "halfD": 0.4,
+        "yawDeg": 270
+      }
+    },
+    {
+      "id": "wall-05-04",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-1",
+      "position": {
+        "x": -27.8,
+        "y": 0,
+        "z": 24.9
+      },
+      "yaw": 270,
+      "scale": 1,
+      "group": "formation-05-cross",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": -27.8,
+        "cz": 24.9,
+        "halfW": 0.5,
+        "halfD": 0.4,
+        "yawDeg": 270
+      }
+    },
+    {
+      "id": "wall-06-01",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-1",
+      "position": {
+        "x": 10.7,
+        "y": 0,
+        "z": 18.6
+      },
+      "yaw": 0,
+      "scale": 1,
+      "group": "formation-06-L",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": 10.7,
+        "cz": 18.6,
+        "halfW": 0.5,
+        "halfD": 0.4,
+        "yawDeg": 0
+      }
+    },
+    {
+      "id": "wall-06-02",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-2",
+      "position": {
+        "x": 12.2,
+        "y": 0,
+        "z": 18.6
+      },
+      "yaw": 0,
+      "scale": 1,
+      "group": "formation-06-L",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": 12.2,
+        "cz": 18.6,
+        "halfW": 1,
+        "halfD": 0.4,
+        "yawDeg": 0
+      }
+    },
+    {
+      "id": "wall-06-03",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-4",
+      "position": {
+        "x": 10.6,
+        "y": 0,
+        "z": 21
+      },
+      "yaw": 90,
+      "scale": 1,
+      "group": "formation-06-L",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": 10.6,
+        "cz": 21,
+        "halfW": 2,
+        "halfD": 0.4,
+        "yawDeg": 90
+      }
+    },
+    {
+      "id": "wall-06-04",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-1",
+      "position": {
+        "x": 10.6,
+        "y": 0,
+        "z": 23.5
+      },
+      "yaw": 90,
+      "scale": 1,
+      "group": "formation-06-L",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": 10.6,
+        "cz": 23.5,
+        "halfW": 0.5,
+        "halfD": 0.4,
+        "yawDeg": 90
+      }
+    },
+    {
+      "id": "wall-07-01",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-2",
+      "position": {
+        "x": 20,
+        "y": 0,
+        "z": 22.8
+      },
+      "yaw": 180,
+      "scale": 1,
+      "group": "formation-07-U",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": 20,
+        "cz": 22.8,
+        "halfW": 1,
+        "halfD": 0.4,
+        "yawDeg": 180
+      }
+    },
+    {
+      "id": "wall-07-02",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-4",
+      "position": {
+        "x": 17,
+        "y": 0,
+        "z": 22.8
+      },
+      "yaw": 180,
+      "scale": 1,
+      "group": "formation-07-U",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": 17,
+        "cz": 22.8,
+        "halfW": 2,
+        "halfD": 0.4,
+        "yawDeg": 180
+      }
+    },
+    {
+      "id": "wall-07-03",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-1",
+      "position": {
+        "x": 20.6,
+        "y": 0,
+        "z": 21.9
+      },
+      "yaw": 270,
+      "scale": 1,
+      "group": "formation-07-U",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": 20.6,
+        "cz": 21.9,
+        "halfW": 0.5,
+        "halfD": 0.4,
+        "yawDeg": 270
+      }
+    },
+    {
+      "id": "wall-07-04",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-2",
+      "position": {
+        "x": 15.4,
+        "y": 0,
+        "z": 21.4
+      },
+      "yaw": 270,
+      "scale": 1,
+      "group": "formation-07-U",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": 15.4,
+        "cz": 21.4,
+        "halfW": 1,
+        "halfD": 0.4,
+        "yawDeg": 270
+      }
+    },
+    {
+      "id": "wall-08-01",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-1",
+      "position": {
+        "x": 26.7,
+        "y": 0,
+        "z": 9.6
+      },
+      "yaw": 90,
+      "scale": 1,
+      "group": "formation-08-L",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": 26.7,
+        "cz": 9.6,
+        "halfW": 0.5,
+        "halfD": 0.4,
+        "yawDeg": 90
+      }
+    },
+    {
+      "id": "wall-08-02",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-2",
+      "position": {
+        "x": 25.3,
+        "y": 0,
+        "z": 9.5
+      },
+      "yaw": 180,
+      "scale": 1,
+      "group": "formation-08-L",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": 25.3,
+        "cz": 9.5,
+        "halfW": 1,
+        "halfD": 0.4,
+        "yawDeg": 180
+      }
+    },
+    {
+      "id": "wall-09-01",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-1",
+      "position": {
+        "x": 15.046,
+        "y": 0,
+        "z": -23.446
+      },
+      "yaw": 135,
+      "scale": 1,
+      "group": "formation-09-ring-opening",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": 15.046,
+        "cz": -23.446,
+        "halfW": 0.5,
+        "halfD": 0.4,
+        "yawDeg": 135
+      }
+    },
+    {
+      "id": "wall-09-02",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-1",
+      "position": {
+        "x": 14.339,
+        "y": 0,
+        "z": -22.739
+      },
+      "yaw": 135,
+      "scale": 1,
+      "group": "formation-09-ring-opening",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": 14.339,
+        "cz": -22.739,
+        "halfW": 0.5,
+        "halfD": 0.4,
+        "yawDeg": 135
+      }
+    },
+    {
+      "id": "wall-09-03",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-1",
+      "position": {
+        "x": 13.632,
+        "y": 0,
+        "z": -22.032
+      },
+      "yaw": 135,
+      "scale": 1,
+      "group": "formation-09-ring-opening",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": 13.632,
+        "cz": -22.032,
+        "halfW": 0.5,
+        "halfD": 0.4,
+        "yawDeg": 135
+      }
+    },
+    {
+      "id": "wall-09-04",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-1",
+      "position": {
+        "x": 12.925,
+        "y": 0,
+        "z": -21.325
+      },
+      "yaw": 135,
+      "scale": 1,
+      "group": "formation-09-ring-opening",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": 12.925,
+        "cz": -21.325,
+        "halfW": 0.5,
+        "halfD": 0.4,
+        "yawDeg": 135
+      }
+    },
+    {
+      "id": "wall-09-05",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-1",
+      "position": {
+        "x": 12.218,
+        "y": 0,
+        "z": -20.618
+      },
+      "yaw": 135,
+      "scale": 1,
+      "group": "formation-09-ring-opening",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": 12.218,
+        "cz": -20.618,
+        "halfW": 0.5,
+        "halfD": 0.4,
+        "yawDeg": 135
+      }
+    },
+    {
+      "id": "wall-09-06",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-1",
+      "position": {
+        "x": 14.481,
+        "y": 0,
+        "z": -24.154
+      },
+      "yaw": 225,
+      "scale": 1,
+      "group": "formation-09-ring-opening",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": 14.481,
+        "cz": -24.154,
+        "halfW": 0.5,
+        "halfD": 0.4,
+        "yawDeg": 225
+      }
+    },
+    {
+      "id": "wall-09-07",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-1",
+      "position": {
+        "x": 13.774,
+        "y": 0,
+        "z": -24.861
+      },
+      "yaw": 225,
+      "scale": 1,
+      "group": "formation-09-ring-opening",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": 13.774,
+        "cz": -24.861,
+        "halfW": 0.5,
+        "halfD": 0.4,
+        "yawDeg": 225
+      }
+    },
+    {
+      "id": "wall-09-08",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-1",
+      "position": {
+        "x": 13.067,
+        "y": 0,
+        "z": -25.568
+      },
+      "yaw": 225,
+      "scale": 1,
+      "group": "formation-09-ring-opening",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": 13.067,
+        "cz": -25.568,
+        "halfW": 0.5,
+        "halfD": 0.4,
+        "yawDeg": 225
+      }
+    },
+    {
+      "id": "wall-09-09",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-1",
+      "position": {
+        "x": 11.511,
+        "y": 0,
+        "z": -21.184
+      },
+      "yaw": 225,
+      "scale": 1,
+      "group": "formation-09-ring-opening",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": 11.511,
+        "cz": -21.184,
+        "halfW": 0.5,
+        "halfD": 0.4,
+        "yawDeg": 225
+      }
+    },
+    {
+      "id": "wall-09-10",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-1",
+      "position": {
+        "x": 10.804,
+        "y": 0,
+        "z": -21.891
+      },
+      "yaw": 225,
+      "scale": 1,
+      "group": "formation-09-ring-opening",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": 10.804,
+        "cz": -21.891,
+        "halfW": 0.5,
+        "halfD": 0.4,
+        "yawDeg": 225
+      }
+    },
+    {
+      "id": "wall-09-11",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-1",
+      "position": {
+        "x": 10.097,
+        "y": 0,
+        "z": -22.598
+      },
+      "yaw": 225,
+      "scale": 1,
+      "group": "formation-09-ring-opening",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": 10.097,
+        "cz": -22.598,
+        "halfW": 0.5,
+        "halfD": 0.4,
+        "yawDeg": 225
+      }
+    },
+    {
+      "id": "wall-09-12",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-1",
+      "position": {
+        "x": 12.359,
+        "y": 0,
+        "z": -26.133
+      },
+      "yaw": 135,
+      "scale": 1,
+      "group": "formation-09-ring-opening",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": 12.359,
+        "cz": -26.133,
+        "halfW": 0.5,
+        "halfD": 0.4,
+        "yawDeg": 135
+      }
+    },
+    {
+      "id": "wall-09-13",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-1",
+      "position": {
+        "x": 9.531,
+        "y": 0,
+        "z": -23.305
+      },
+      "yaw": 135,
+      "scale": 1,
+      "group": "formation-09-ring-opening",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": 9.531,
+        "cz": -23.305,
+        "halfW": 0.5,
+        "halfD": 0.4,
+        "yawDeg": 135
+      }
+    },
+    {
+      "id": "wall-10-01",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-1",
+      "position": {
+        "x": -16.1,
+        "y": 0,
+        "z": 20.6
+      },
+      "yaw": 180,
+      "scale": 1,
+      "group": "formation-10-cross",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": -16.1,
+        "cz": 20.6,
+        "halfW": 0.5,
+        "halfD": 0.4,
+        "yawDeg": 180
+      }
+    },
+    {
+      "id": "wall-10-02",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-2",
+      "position": {
+        "x": -17.6,
+        "y": 0,
+        "z": 20.6
+      },
+      "yaw": 180,
+      "scale": 1,
+      "group": "formation-10-cross",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": -17.6,
+        "cz": 20.6,
+        "halfW": 1,
+        "halfD": 0.4,
+        "yawDeg": 180
+      }
+    },
+    {
+      "id": "wall-10-03",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-4",
+      "position": {
+        "x": -20.6,
+        "y": 0,
+        "z": 20.6
+      },
+      "yaw": 180,
+      "scale": 1,
+      "group": "formation-10-cross",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": -20.6,
+        "cz": 20.6,
+        "halfW": 2,
+        "halfD": 0.4,
+        "yawDeg": 180
+      }
+    },
+    {
+      "id": "wall-10-04",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-1",
+      "position": {
+        "x": -15.1,
+        "y": 0,
+        "z": 20.6
+      },
+      "yaw": 180,
+      "scale": 1,
+      "group": "formation-10-cross",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": -15.1,
+        "cz": 20.6,
+        "halfW": 0.5,
+        "halfD": 0.4,
+        "yawDeg": 180
+      }
+    },
+    {
+      "id": "wall-10-05",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-2",
+      "position": {
+        "x": -13.6,
+        "y": 0,
+        "z": 20.6
+      },
+      "yaw": 180,
+      "scale": 1,
+      "group": "formation-10-cross",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": -13.6,
+        "cz": 20.6,
+        "halfW": 1,
+        "halfD": 0.4,
+        "yawDeg": 180
+      }
+    },
+    {
+      "id": "wall-10-06",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-4",
+      "position": {
+        "x": -16,
+        "y": 0,
+        "z": 18.2
+      },
+      "yaw": 270,
+      "scale": 1,
+      "group": "formation-10-cross",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": -16,
+        "cz": 18.2,
+        "halfW": 2,
+        "halfD": 0.4,
+        "yawDeg": 270
+      }
+    },
+    {
+      "id": "wall-10-07",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-1",
+      "position": {
+        "x": -16,
+        "y": 0,
+        "z": 15.7
+      },
+      "yaw": 270,
+      "scale": 1,
+      "group": "formation-10-cross",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": -16,
+        "cz": 15.7,
+        "halfW": 0.5,
+        "halfD": 0.4,
+        "yawDeg": 270
+      }
+    },
+    {
+      "id": "wall-10-08",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-2",
+      "position": {
+        "x": -16,
+        "y": 0,
+        "z": 22
+      },
+      "yaw": 270,
+      "scale": 1,
+      "group": "formation-10-cross",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": -16,
+        "cz": 22,
+        "halfW": 1,
+        "halfD": 0.4,
+        "yawDeg": 270
+      }
+    },
+    {
+      "id": "wall-10-09",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-4",
+      "position": {
+        "x": -16,
+        "y": 0,
+        "z": 25
+      },
+      "yaw": 270,
+      "scale": 1,
+      "group": "formation-10-cross",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": -16,
+        "cz": 25,
+        "halfW": 2,
+        "halfD": 0.4,
+        "yawDeg": 270
+      }
+    },
+    {
+      "id": "wall-11-01",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-1",
+      "position": {
+        "x": -22.171,
+        "y": 0,
+        "z": 16.129
+      },
+      "yaw": 225,
+      "scale": 1,
+      "group": "formation-11-L",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": -22.171,
+        "cz": 16.129,
+        "halfW": 0.5,
+        "halfD": 0.4,
+        "yawDeg": 225
+      }
+    },
+    {
+      "id": "wall-11-02",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-2",
+      "position": {
+        "x": -23.231,
+        "y": 0,
+        "z": 15.069
+      },
+      "yaw": 225,
+      "scale": 1,
+      "group": "formation-11-L",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": -23.231,
+        "cz": 15.069,
+        "halfW": 1,
+        "halfD": 0.4,
+        "yawDeg": 225
+      }
+    },
+    {
+      "id": "wall-11-03",
+      "kind": "wall",
+      "asset": "terrain/wall-seg-4",
+      "position": {
+        "x": -20.403,
+        "y": 0,
+        "z": 14.503
+      },
+      "yaw": 315,
+      "scale": 1,
+      "group": "formation-11-L",
+      "zone": "wall_formation",
+      "footprint": {
+        "type": "rect",
+        "cx": -20.403,
+        "cz": 14.503,
+        "halfW": 2,
+        "halfD": 0.4,
+        "yawDeg": 315
+      }
+    }
+  ],
+  "hidingAreas": [
+    {
+      "id": "hiding-1",
+      "cluster": "cluster-1",
+      "footprint": {
+        "type": "compound",
+        "parts": [
+          {
+            "type": "circle",
+            "cx": 28.373,
+            "cz": 19.361,
+            "r": 0.7
+          },
+          {
+            "type": "circle",
+            "cx": 27.165,
+            "cz": 19.167,
+            "r": 0.7
+          },
+          {
+            "type": "circle",
+            "cx": 27.499,
+            "cz": 20.679,
+            "r": 0.7
+          },
+          {
+            "type": "circle",
+            "cx": 26.433,
+            "cz": 20.482,
+            "r": 0.7
+          },
+          {
+            "type": "circle",
+            "cx": 27.309,
+            "cz": 18.053,
+            "r": 0.7
+          },
+          {
+            "type": "circle",
+            "cx": 28.317,
+            "cz": 18.014,
+            "r": 0.7
+          },
+          {
+            "type": "circle",
+            "cx": 28.387,
+            "cz": 20.286,
+            "r": 0.7
+          }
+        ]
+      }
+    },
+    {
+      "id": "hiding-2",
+      "cluster": "cluster-2",
+      "footprint": {
+        "type": "compound",
+        "parts": [
+          {
+            "type": "circle",
+            "cx": -17.68,
+            "cz": -26.052,
+            "r": 0.7
+          },
+          {
+            "type": "circle",
+            "cx": -19.821,
+            "cz": -24.47,
+            "r": 0.7
+          },
+          {
+            "type": "circle",
+            "cx": -17.613,
+            "cz": -25.152,
+            "r": 0.7
+          },
+          {
+            "type": "circle",
+            "cx": -19.294,
+            "cz": -26.515,
+            "r": 0.7
+          },
+          {
+            "type": "circle",
+            "cx": -18.634,
+            "cz": -25.457,
+            "r": 0.7
+          },
+          {
+            "type": "circle",
+            "cx": -19.945,
+            "cz": -25.445,
+            "r": 0.7
+          },
+          {
+            "type": "circle",
+            "cx": -19.385,
+            "cz": -23.527,
+            "r": 0.7
+          }
+        ]
+      }
+    },
+    {
+      "id": "hiding-3",
+      "cluster": "cluster-3",
+      "footprint": {
+        "type": "compound",
+        "parts": [
+          {
+            "type": "circle",
+            "cx": 15.129,
+            "cz": -26.977,
+            "r": 0.7
+          },
+          {
+            "type": "circle",
+            "cx": 15.198,
+            "cz": -28.101,
+            "r": 0.7
+          },
+          {
+            "type": "circle",
+            "cx": 16.393,
+            "cz": -26.527,
+            "r": 0.7
+          },
+          {
+            "type": "circle",
+            "cx": 17.107,
+            "cz": -28.39,
+            "r": 0.7
+          },
+          {
+            "type": "circle",
+            "cx": 14.333,
+            "cz": -27.648,
+            "r": 0.7
+          }
+        ]
+      }
+    },
+    {
+      "id": "hiding-4",
+      "cluster": "cluster-4",
+      "footprint": {
+        "type": "compound",
+        "parts": [
+          {
+            "type": "circle",
+            "cx": -21.584,
+            "cz": 19.666,
+            "r": 0.7
+          },
+          {
+            "type": "circle",
+            "cx": -23.319,
+            "cz": 20.394,
+            "r": 0.7
+          },
+          {
+            "type": "circle",
+            "cx": -22.127,
+            "cz": 21.784,
+            "r": 0.7
+          },
+          {
+            "type": "circle",
+            "cx": -21.121,
+            "cz": 22.153,
+            "r": 0.7
+          },
+          {
+            "type": "circle",
+            "cx": -23.909,
+            "cz": 21.237,
+            "r": 0.7
+          },
+          {
+            "type": "circle",
+            "cx": -22.288,
+            "cz": 19.058,
+            "r": 0.7
+          },
+          {
+            "type": "circle",
+            "cx": -23.068,
+            "cz": 19.507,
+            "r": 0.7
+          }
+        ]
+      }
+    },
+    {
+      "id": "hiding-5",
+      "cluster": "cluster-5",
+      "footprint": {
+        "type": "compound",
+        "parts": [
+          {
+            "type": "circle",
+            "cx": 27.464,
+            "cz": 22.294,
+            "r": 0.7
+          },
+          {
+            "type": "circle",
+            "cx": 26.805,
+            "cz": 24.506,
+            "r": 0.7
+          },
+          {
+            "type": "circle",
+            "cx": 28.023,
+            "cz": 23.332,
+            "r": 0.7
+          },
+          {
+            "type": "circle",
+            "cx": 26.008,
+            "cz": 23.328,
+            "r": 0.7
+          },
+          {
+            "type": "circle",
+            "cx": 27.057,
+            "cz": 23.127,
+            "r": 0.7
+          },
+          {
+            "type": "circle",
+            "cx": 27.887,
+            "cz": 24.777,
+            "r": 0.7
+          },
+          {
+            "type": "circle",
+            "cx": 28.372,
+            "cz": 21.979,
+            "r": 0.7
+          },
+          {
+            "type": "circle",
+            "cx": 26.576,
+            "cz": 22.039,
+            "r": 0.7
+          }
+        ]
+      }
+    },
+    {
+      "id": "hiding-6",
+      "cluster": "cluster-6",
+      "footprint": {
+        "type": "compound",
+        "parts": [
+          {
+            "type": "circle",
+            "cx": -21.352,
+            "cz": -23.337,
+            "r": 0.7
+          },
+          {
+            "type": "circle",
+            "cx": -22.584,
+            "cz": -23.315,
+            "r": 0.7
+          },
+          {
+            "type": "circle",
+            "cx": -22.351,
+            "cz": -21.611,
+            "r": 0.7
+          },
+          {
+            "type": "circle",
+            "cx": -21.978,
+            "cz": -20.476,
+            "r": 0.7
+          },
+          {
+            "type": "circle",
+            "cx": -21.747,
+            "cz": -22.504,
+            "r": 0.7
+          },
+          {
+            "type": "circle",
+            "cx": -23.162,
+            "cz": -22.212,
+            "r": 0.7
+          },
+          {
+            "type": "circle",
+            "cx": -20.034,
+            "cz": -22.259,
+            "r": 0.7
+          }
+        ]
+      }
+    },
+    {
+      "id": "hiding-7",
+      "cluster": "cluster-7",
+      "footprint": {
+        "type": "compound",
+        "parts": [
+          {
+            "type": "circle",
+            "cx": 13.777,
+            "cz": -28.419,
+            "r": 0.7
+          },
+          {
+            "type": "circle",
+            "cx": 12.335,
+            "cz": -27.262,
+            "r": 0.7
+          },
+          {
+            "type": "circle",
+            "cx": 13.528,
+            "cz": -26.922,
+            "r": 0.7
+          },
+          {
+            "type": "circle",
+            "cx": 14.105,
+            "cz": -26.007,
+            "r": 0.7
+          },
+          {
+            "type": "circle",
+            "cx": 12.322,
+            "cz": -28.375,
+            "r": 0.7
+          }
+        ]
+      }
+    },
+    {
+      "id": "hiding-8",
+      "cluster": "cluster-8",
+      "footprint": {
+        "type": "compound",
+        "parts": [
+          {
+            "type": "circle",
+            "cx": -23.647,
+            "cz": 23.152,
+            "r": 0.7
+          },
+          {
+            "type": "circle",
+            "cx": -22.351,
+            "cz": 24.038,
+            "r": 0.7
+          },
+          {
+            "type": "circle",
+            "cx": -22.232,
+            "cz": 22.871,
+            "r": 0.7
+          },
+          {
+            "type": "circle",
+            "cx": -23.528,
+            "cz": 22.236,
+            "r": 0.7
+          },
+          {
+            "type": "circle",
+            "cx": -24.512,
+            "cz": 22.774,
+            "r": 0.7
+          },
+          {
+            "type": "circle",
+            "cx": -23.29,
+            "cz": 24.116,
+            "r": 0.7
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -9,6 +9,31 @@ whiteboard
 /assets/*
 !/assets/terrain/
 !/assets/Fpp_Fbx/
+!/assets/greenary/
+!/assets/M16/
+!/assets/Npc2/
+# The rifle's 40 MB ambient occlusion map is not used.
+/assets/M16/textures/Ambient_Occlusion*
+# Only the tree source needs the greenary scene, bark colour and leaf pictures (pnpm assets:trees). The grass, ground and extra maps are not used.
+/assets/greenary/textures/Grass_C_*
+/assets/greenary/textures/material_*
+/assets/greenary/textures/Bark_metallicRoughness.png
+/assets/greenary/textures/Bark_normal.png
 
 # Playwright MCP session logs and screenshots.
 .playwright-mcp/
+
+# Screenshots and scratch pictures from testing.
+/shots/
+
+# Built copies of the arena viewer.
+dist-viewer/
+build/
+coverage/
+
+# Logs, local settings and system files.
+*.log
+.env
+.env.*
+.DS_Store
+Thumbs.db

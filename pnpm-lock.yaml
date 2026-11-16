@@ -690,6 +690,97 @@ importers:
         specifier: workspace:*
         version: link:../../packages/log
 
+  whiteboard/packages/board-app:
+    dependencies:
+      '@syncengine/contracts':
+        specifier: workspace:*
+        version: link:../../../packages/contracts
+      '@syncengine/datatypes':
+        specifier: workspace:*
+        version: link:../../../packages/datatypes
+
+  whiteboard/packages/board-client:
+    dependencies:
+      '@syncengine/canonical':
+        specifier: workspace:*
+        version: link:../../../packages/canonical
+      '@syncengine/client':
+        specifier: workspace:*
+        version: link:../../../packages/client
+      '@syncengine/contracts':
+        specifier: workspace:*
+        version: link:../../../packages/contracts
+      '@syncengine/datatypes':
+        specifier: workspace:*
+        version: link:../../../packages/datatypes
+      '@syncengine/ephemeral':
+        specifier: workspace:*
+        version: link:../../../packages/ephemeral
+      '@syncengine/optimistic-client':
+        specifier: workspace:*
+        version: link:../../../modules/optimistic-client
+      '@syncengine/transport':
+        specifier: workspace:*
+        version: link:../../../packages/transport
+      '@whiteboard/board-app':
+        specifier: workspace:*
+        version: link:../board-app
+
+  whiteboard/packages/board-server:
+    dependencies:
+      '@syncengine/canonical':
+        specifier: workspace:*
+        version: link:../../../packages/canonical
+      '@syncengine/contracts':
+        specifier: workspace:*
+        version: link:../../../packages/contracts
+      '@syncengine/engine':
+        specifier: workspace:*
+        version: link:../../../packages/engine
+      '@syncengine/gateway':
+        specifier: workspace:*
+        version: link:../../../packages/gateway
+      '@syncengine/log':
+        specifier: workspace:*
+        version: link:../../../packages/log
+      '@syncengine/persistence-sqlite':
+        specifier: workspace:*
+        version: link:../../../modules/persistence-sqlite
+      '@syncengine/replay':
+        specifier: workspace:*
+        version: link:../../../packages/replay
+      '@syncengine/rooms':
+        specifier: workspace:*
+        version: link:../../../packages/rooms
+      '@syncengine/store':
+        specifier: workspace:*
+        version: link:../../../packages/store
+      '@syncengine/transport':
+        specifier: workspace:*
+        version: link:../../../packages/transport
+      '@syncengine/verify':
+        specifier: workspace:*
+        version: link:../../../packages/verify
+      '@whiteboard/board-app':
+        specifier: workspace:*
+        version: link:../board-app
+    devDependencies:
+      '@types/ws':
+        specifier: 8.18.2
+        version: 8.18.2
+
+  whiteboard/packages/board-web:
+    dependencies:
+      '@syncengine/datatypes':
+        specifier: workspace:*
+        version: link:../../../packages/datatypes
+      '@whiteboard/board-app':
+        specifier: workspace:*
+        version: link:../board-app
+      '@whiteboard/board-client':
+        specifier: workspace:*
+        version: link:../board-client
+
 packages:
 
   '@esbuild/aix-ppc64@0.21.5':

@@ -1,0 +1,93 @@
+import type { ActorId, HitReport } from './actor.js';
+import type { Vec3 } from './geometry.js';
+
+/** Where the connection to the match stands. `refused` means the server will not let this player in. */
+export type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'refused' | 'closed';
+
+/** Answer to a submitted action. `reason` is set when `ok` is false. */
+export interface ActionOutcome {
+  readonly ok: boolean;
+  readonly reason?: string;
+}
+
+/** One player as the shared match state describes it. */
+export interface MatchPlayerView {
+  readonly id: ActorId;
+  readonly health: number;
+  readonly maxHealth: number;
+  readonly alive: boolean;
+  /** Height in millimetres. */
+  readonly heightMm: number;
+  readonly kills: number;
+  readonly deaths: number;
+  /** Index into the spawn point list. */
+  readonly spawnIndex: number;
+  /** Counts respawns. A change tells the view that the player jumped to a new place. */
+  readonly respawns: number;
+  /** Logical time of death, or null while alive. */
+  readonly diedAt: number | null;
+  readonly killer: ActorId | null;
+}
+
+export interface MatchView {
+  /** Sequence number of the newest log entry applied. */
+  readonly seq: number;
+  readonly players: readonly MatchPlayerView[];
+  /** The local player, or undefined while it is not in the match. */
+  readonly self: MatchPlayerView | undefined;
+}
+
+/** The rules the client needs, in metres. */
+export interface MatchRulesView {
+  readonly maxHealth: number;
+  readonly respawnDelayMs: number;
+  readonly spawnProtectionMs: number;
+  readonly spawnPoints: readonly { readonly x: number; readonly z: number }[];
+}
+
+/** One sample of a player's body, sent about 20 times per second over the unlogged channel. */
+export interface PoseSample {
+  /** Counts samples of one sender. */
+  readonly seq: number;
+  /** Sender's clock in milliseconds. Only used to space samples, never compared with the receiver's clock. */
+  readonly sentAtMs: number;
+  /** Position of the feet. */
+  readonly position: Vec3;
+  readonly velocity: Vec3;
+  readonly yaw: number;
+  readonly pitch: number;
+  readonly grounded: boolean;
+  readonly firing: boolean;
+  readonly reloading: boolean;
+  readonly respawns: number;
+}
+
+/** "This player fired from here to there", for bullet streaks and marks on other screens. */
+export interface ShotNotice {
+  readonly origin: Vec3;
+  readonly end: Vec3;
+  /** Surface normal when the shot hit the terrain, otherwise null. */
+  readonly surfaceNormal: Vec3 | null;
+}
+
+/** Everything the game needs from the network. The game depends on this port, not on SyncEngine. */
+export interface MatchSession {
+  readonly roomId: string;
+  readonly selfId: ActorId;
+  readonly rules: MatchRulesView;
+  start(): void;
+  close(): void;
+  status(): ConnectionStatus;
+  /** Why the join was refused, once the status is `refused`. */
+  refusal(): string | undefined;
+  onStatus(listener: (status: ConnectionStatus) => void): () => void;
+  view(): MatchView;
+  onView(listener: (view: MatchView, previous: MatchView) => void): () => void;
+  /** Throttled to the configured rate; dropped while not connected. */
+  sendPose(pose: PoseSample): void;
+  sendShot(shot: ShotNotice): void;
+  onPose(listener: (from: ActorId, pose: PoseSample) => void): () => void;
+  onShot(listener: (from: ActorId, shot: ShotNotice) => void): () => void;
+  reportHit(hit: HitReport): Promise<ActionOutcome>;
+  requestRespawn(): Promise<ActionOutcome>;
+}

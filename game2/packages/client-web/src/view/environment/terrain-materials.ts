@@ -1,0 +1,291 @@
+import { DoubleSide, ShaderChunk } from 'three';
+import { CLOUD_SHADOW_GLSL } from './cloud-shadow.js';
+import type { IUniform, Material, MeshStandardMaterial, Texture, Vector4, WebGLProgramParametersWithUniforms } from 'three';
+
+/** Textures and the clock the patched terrain shaders read. One set per game, passed in. */
+export interface TerrainShaderInputs {
+  readonly time: IUniform<number>;
+  readonly noise: Texture;
+  readonly gradient: Texture;
+  /** Where trunks and crowns are, as a picture of the map (r: near a trunk, g: under a crown). */
+  readonly treeMask: Texture;
+  /** minX, minZ, 1 / width, 1 / depth of the picture. */
+  readonly treeMaskRect: Vector4;
+}
+
+const WORLD_VARYINGS_VERTEX = /* glsl */ `
+varying vec3 vWPos;
+varying vec3 vWNormal;
+`;
+
+const WORLD_VARYINGS_FRAGMENT = /* glsl */ `
+varying vec3 vWPos;
+varying vec3 vWNormal;
+uniform sampler2D uNoise;
+uniform sampler2D uGrad;
+uniform float uTime;
+${CLOUD_SHADOW_GLSL}
+`;
+
+function patchVertex(shader: WebGLProgramParametersWithUniforms, afterProject: string, beforeProject = ''): void {
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', `#include <common>\n${WORLD_VARYINGS_VERTEX}\nuniform float uTime;`)
+    .replace('#include <begin_vertex>', `#include <begin_vertex>\n${beforeProject}`)
+    .replace(
+      '#include <project_vertex>',
+      `#include <project_vertex>
+{
+  vec4 wp4 = vec4(transformed, 1.0);
+  mat3 nm = mat3(modelMatrix);
+  #ifdef USE_INSTANCING
+    wp4 = instanceMatrix * wp4;
+    nm = nm * mat3(instanceMatrix);
+  #endif
+  vWPos = (modelMatrix * wp4).xyz;
+  vWNormal = normalize(nm * objectNormal);
+}
+${afterProject}`,
+    );
+}
+
+function bindInputs(shader: WebGLProgramParametersWithUniforms, inputs: TerrainShaderInputs): void {
+  shader.uniforms['uTime'] = inputs.time;
+  shader.uniforms['uNoise'] = { value: inputs.noise };
+  shader.uniforms['uGrad'] = { value: inputs.gradient };
+  shader.uniforms['uTreeMask'] = { value: inputs.treeMask };
+  shader.uniforms['uTreeMaskRect'] = { value: inputs.treeMaskRect };
+}
+
+const GROUND_PARS = /* glsl */ `
+uniform sampler2D uTreeMask;
+uniform vec4 uTreeMaskRect;
+`;
+
+const GROUND_COLOR = /* glsl */ `
+vec3 gN = normalize(vWNormal);
+float gDist = length(vViewPosition);
+float gSlope = 1.0 - gN.y;
+vec3 gBase = diffuseColor.rgb;
+float gLum = dot(gBase, vec3(0.299, 0.587, 0.114));
+float gWater = smoothstep(0.02, 0.10, gBase.b - max(gBase.r, gBase.g));
+float gBaked = clamp((gBase.g - max(gBase.r, gBase.b)) * 10.0, 0.0, 1.0);
+float gSand = smoothstep(0.20, 0.38, gLum);
+float gFlat = smoothstep(0.84, 0.95, gN.y);
+float gGreen = 0.0;
+float gNear = 1.0 - smoothstep(30.0, 170.0, gDist);
+
+vec2 gP = vWPos.xz;
+float gCoarse = mix(texture2D(uNoise, gP * 0.011).b, texture2D(uNoise, mat2(0.8, -0.6, 0.6, 0.8) * gP * 0.029 + 0.37).b, 0.5);
+float gFine = 0.5;
+float gMid = 0.5;
+float gMicro = 0.5;
+vec3 gPert = vec3(0.0);
+vec3 gRipple = vec3(0.0);
+float gFoam = 0.0;
+if (gNear > 0.0) {
+  vec3 gW = pow(abs(gN), vec3(4.0));
+  gW /= (gW.x + gW.y + gW.z);
+  vec4 tY = texture2D(uNoise, vWPos.xz * 0.33);
+  vec4 tX = texture2D(uNoise, vWPos.zy * 0.33);
+  vec4 tZ = texture2D(uNoise, vWPos.xy * 0.33);
+  gFine = tY.r * gW.y + tX.r * gW.x + tZ.r * gW.z;
+  gMid = tY.g * gW.y + tX.g * gW.x + tZ.g * gW.z;
+  gMicro = texture2D(uNoise, vWPos.xz * 1.9 + 0.21).r;
+  vec2 gG = texture2D(uGrad, vWPos.xz * 0.9).rg - 0.5;
+  vec2 gG2 = texture2D(uGrad, vWPos.xz * 3.1 + 0.4).rg - 0.5;
+  gPert = vec3(-(gG.x + 0.6 * gG2.x), 0.0, -(gG.y + 0.6 * gG2.y)) * gW.y;
+}
+
+gGreen = clamp(max(gBaked, gFlat * (0.6 + 0.7 * gCoarse) * (1.0 - gSand)), 0.0, 1.0);
+vec3 gGrass = mix(vec3(0.060, 0.140, 0.022), vec3(0.150, 0.250, 0.040), gCoarse);
+vec3 gDirt = mix(vec3(0.110, 0.070, 0.035), vec3(0.210, 0.140, 0.075), gMid);
+vec3 gRock = mix(vec3(0.100, 0.095, 0.090), vec3(0.230, 0.210, 0.190), gFine);
+vec3 gTarget = mix(gDirt, gGrass, gGreen);
+gTarget *= 0.85 + 0.3 * gCoarse;
+gTarget = mix(gTarget, gRock, smoothstep(0.30, 0.55, gSlope));
+// Forest floor: dark needle-and-earth litter around trunks, and a cooler shade under crowns.
+vec2 gTree = texture2D(uTreeMask, (vWPos.xz - uTreeMaskRect.xy) * uTreeMaskRect.zw).rg;
+vec3 gLitter = mix(vec3(0.050, 0.034, 0.018), vec3(0.105, 0.072, 0.040), gMid);
+gTarget = mix(gTarget, gLitter, gTree.r * 0.8 * (1.0 - gWater));
+gTarget *= 1.0 - 0.28 * gTree.g;
+vec3 gMixed = mix(gBase, gTarget * clamp(gLum / 0.08, 0.85, 1.25), 0.88 * (1.0 - gWater) * (1.0 - 0.6 * gSand));
+float gDetail = (0.62 + 0.76 * gFine) * (0.92 + 0.16 * gMicro);
+vec3 gLand = gMixed * mix(1.0, gDetail, gNear * (1.0 - gWater));
+
+// Clear water: the painted blue only says where water is. It is drawn as a see-through look onto a sandy bed that
+// darkens toward the middle, with moving light patterns on the bed and ripples that the sky and sun reflect in.
+float gDepth = smoothstep(0.08, 0.42, gBase.b - max(gBase.r, gBase.g)) * (0.5 + 0.5 * gCoarse);
+vec3 gBed = mix(vec3(0.20, 0.17, 0.11), vec3(0.34, 0.29, 0.20), gMid);
+vec2 gFlow = vec2(uTime * 0.035, uTime * 0.02);
+float gCaustic = texture2D(uNoise, gP * 0.55 + gFlow).g * texture2D(uNoise, gP * 0.71 - gFlow.yx * 1.3 + 0.3).g;
+gBed *= 0.92 + 0.5 * smoothstep(0.14, 0.36, gCaustic);
+vec3 gDeep = vec3(0.01, 0.07, 0.14);
+vec3 gShallow = vec3(0.045, 0.2, 0.3);
+vec3 gWaterColor = mix(gBed * gShallow * 3.4, gDeep, gDepth * 0.9);
+vec2 gR1 = texture2D(uGrad, gP * 0.33 + gFlow * 1.5).rg - 0.5;
+vec2 gR2 = texture2D(uGrad, gP * 0.87 - gFlow.yx * 2.4).rg - 0.5;
+gRipple = vec3(gR1.x + 0.6 * gR2.x, 0.0, gR1.y + 0.6 * gR2.y);
+// Foam: a bright wavering line right at the shore, and lines of foam that wash in over the shallows.
+float gShallow01 = smoothstep(0.08, 0.42, gBase.b - max(gBase.r, gBase.g));
+float gFoamNoise = texture2D(uNoise, gP * 0.9 + vec2(uTime * 0.02, -uTime * 0.015)).g;
+float gWash = 0.5 + 0.5 * sin(gShallow01 * 26.0 - uTime * 1.3 + gFoamNoise * 6.0);
+float gShore = 1.0 - smoothstep(0.0, 0.16, gShallow01);
+float gEdgeLine = (1.0 - smoothstep(0.0, 0.05, gShallow01)) * smoothstep(0.42, 0.7, gFoamNoise + 0.2) * 0.8;
+gFoam = clamp(gShore * smoothstep(0.6, 0.95, gWash * 0.7 + gFoamNoise * 0.5) * 0.55 + gEdgeLine, 0.0, 1.0) * gWater;
+gWaterColor = mix(gWaterColor, vec3(0.78, 0.86, 0.88), gFoam * 0.7);
+diffuseColor.rgb = mix(gLand, gWaterColor, gWater);
+diffuseColor.rgb *= cloudShadow(gP, uTime, uNoise);
+`;
+
+const GROUND_ROUGHNESS = /* glsl */ `
+roughnessFactor = mix(0.94, mix(0.05, 0.65, gFoam), gWater);
+`;
+
+const GROUND_NORMAL = /* glsl */ `
+vec3 gWN = normalize(gN + gPert * gNear * (1.0 - gWater) * 1.4 + gRipple * gWater * 0.55);
+normal = normalize((viewMatrix * vec4(gWN, 0.0)).xyz);
+`;
+
+/** Adds fine ground detail, natural grass/dirt/rock mixing, and glossy water on top of the baked ground colour. */
+export function enhanceGround(material: MeshStandardMaterial, inputs: TerrainShaderInputs): void {
+  material.metalness = 0;
+  material.roughness = 0.94;
+  material.onBeforeCompile = (shader): void => {
+    bindInputs(shader, inputs);
+    patchVertex(shader, '');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n${WORLD_VARYINGS_FRAGMENT}\n${GROUND_PARS}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${GROUND_COLOR}`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${GROUND_ROUGHNESS}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${GROUND_NORMAL}`);
+  };
+  material.customProgramCacheKey = (): string => 'ground-detail-4';
+  material.needsUpdate = true;
+}
+
+const ROCK_COLOR = /* glsl */ `
+vec3 rN = normalize(vWNormal);
+float rBroad = texture2D(uNoise, vWPos.xz * 0.05).b;
+float rMoss = smoothstep(0.55, 0.9, rN.y) * smoothstep(0.35, 0.7, rBroad);
+float rDust = smoothstep(0.0, 0.5, 1.0 - rN.y) * 0.0;
+vec3 rBase = diffuseColor.rgb * 0.95;
+float rGrey = dot(rBase, vec3(0.299, 0.587, 0.114));
+rBase = mix(vec3(rGrey), rBase, 0.8);
+diffuseColor.rgb = mix(rBase, vec3(0.045, 0.085, 0.02) * (0.6 + rGrey * 2.0), rMoss * 0.5);
+diffuseColor.rgb *= cloudShadow(vWPos.xz, uTime, uNoise);
+`;
+
+/** Tones down over-bright rock, makes it matte, and lets a little moss grow on top faces so it sits in the landscape. */
+export function enhanceRock(material: MeshStandardMaterial, inputs: TerrainShaderInputs): void {
+  material.metalness = 0.02;
+  material.roughness = 0.93;
+  material.onBeforeCompile = (shader): void => {
+    bindInputs(shader, inputs);
+    patchVertex(shader, '');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n${WORLD_VARYINGS_FRAGMENT}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${ROCK_COLOR}`);
+  };
+  material.customProgramCacheKey = (): string => 'rock-detail-2';
+  material.needsUpdate = true;
+}
+
+const LEAF_WIND = /* glsl */ `
+{
+  vec3 wp0 = (modelMatrix * vec4(transformed, 1.0)).xyz;
+  float ph = wp0.x * 0.31 + wp0.z * 0.23;
+  vec3 sway = vec3(
+    sin(uTime * 1.25 + ph) * 0.55 + sin(uTime * 2.9 + ph * 2.3) * 0.25,
+    sin(uTime * 1.7 + ph * 1.7) * 0.10,
+    cos(uTime * 1.05 + ph * 1.1) * 0.45 + sin(uTime * 3.3 + ph * 3.1) * 0.20
+  ) * 0.07;
+  transformed += transpose(mat3(modelMatrix)) * sway;
+}
+`;
+
+const LEAF_COLOR = /* glsl */ `
+float lA = texture2D(uNoise, vWPos.xz * 0.021).b;
+float lB = texture2D(uNoise, vWPos.xz * 0.083 + 0.5).g;
+vec3 lWarm = vec3(1.18, 1.08, 0.78);
+vec3 lCool = vec3(0.80, 0.98, 0.84);
+vec3 lTint = mix(lCool, lWarm, smoothstep(0.30, 0.75, lA * 0.7 + lB * 0.5));
+diffuseColor.rgb *= lTint * (0.92 + 0.2 * lB);
+// The leaf pictures fade out through a pale halo. Pull the faded rim toward dark leaf green so it does not show as a light outline.
+float lSolid = smoothstep(0.5, 0.98, diffuseColor.a);
+diffuseColor.rgb = mix(vec3(0.035, 0.07, 0.015), diffuseColor.rgb, lSolid);
+// Far away the picture shrinks and its thin leaves vanish. Thicken them a little with distance so the crown keeps its body.
+diffuseColor.a = min(1.0, diffuseColor.a * (1.0 + 0.7 * smoothstep(20.0, 140.0, length(vViewPosition))));
+`;
+
+// Sunlight shining through leaves: bright, warm leaves when looking toward the sun.
+const LEAF_GLOW = /* glsl */ `
+#if NUM_DIR_LIGHTS > 0
+{
+  vec3 lViewDir = -normalize(vViewPosition);
+  float lGlow = pow(clamp(dot(lViewDir, directionalLights[0].direction), 0.0, 1.0), 5.0);
+  totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.9, 0.5) * directionalLights[0].color * lGlow * 0.3;
+}
+#endif
+`;
+
+const FRONT_FACING_NORMAL = ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0');
+
+/**
+ * Foliage: matte material. Each tree has its own tint and a soft crown shade (set per vertex by `prepareTrees`),
+ * leaves glow when the sun is behind them, the pale picture rim is hidden, and the crown sways a little.
+ * Both sides of a card are lit alike, since the crown normals already point outward.
+ */
+export function enhanceLeaves(material: MeshStandardMaterial, inputs: TerrainShaderInputs): void {
+  material.metalness = 0;
+  material.roughness = 0.82;
+  material.color.multiplyScalar(1.55);
+  material.side = DoubleSide;
+  material.alphaToCoverage = true;
+  material.vertexColors = true;
+  material.onBeforeCompile = (shader): void => {
+    bindInputs(shader, inputs);
+    patchVertex(shader, '', LEAF_WIND);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n${WORLD_VARYINGS_FRAGMENT}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${LEAF_COLOR}`)
+      .replace('#include <normal_fragment_begin>', FRONT_FACING_NORMAL)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${LEAF_GLOW}`);
+  };
+  material.customProgramCacheKey = (): string => 'leaf-detail-2';
+  material.needsUpdate = true;
+}
+
+const BARK_COLOR = /* glsl */ `
+float bBase = 1.0 - smoothstep(0.0, 2.8, vTH);
+float bGrain = texture2D(uNoise, vec2(vWPos.x * 2.3 + vWPos.z * 1.7, vWPos.y * 1.1)).g;
+float bMoss = bBase * smoothstep(0.3, 0.7, bGrain);
+diffuseColor.rgb *= mix(1.0, 0.7, bBase * 0.8);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.04, 0.085, 0.02) * (0.6 + 2.0 * dot(diffuseColor.rgb, vec3(0.33))), bMoss * 0.55);
+`;
+
+/**
+ * Bark was authored with metal in it, which turns trunks dark and glossy, and with colour only. This makes it matte,
+ * gives it relief from the supplied normal map, and darkens and mosses the base so the trunk sits in the ground.
+ */
+export function enhanceBark(material: MeshStandardMaterial, inputs: TerrainShaderInputs, normalMap: Texture | undefined): void {
+  material.metalness = 0;
+  material.roughness = 0.92;
+  if (normalMap !== undefined) {
+    material.normalMap = normalMap;
+    material.normalScale.set(1.2, 1.2);
+  }
+  material.onBeforeCompile = (shader): void => {
+    bindInputs(shader, inputs);
+    patchVertex(shader, 'vTH = aTrunkHeight;');
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float aTrunkHeight;\nvarying float vTH;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n${WORLD_VARYINGS_FRAGMENT}\nvarying float vTH;`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${BARK_COLOR}`);
+  };
+  material.customProgramCacheKey = (): string => 'bark-detail-1';
+  material.needsUpdate = true;
+}
+
+export function isStandardMaterial(material: Material): material is MeshStandardMaterial {
+  return (material as MeshStandardMaterial).isMeshStandardMaterial === true;
+}

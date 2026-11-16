@@ -169,6 +169,15 @@ importers:
       '@game2/contracts':
         specifier: workspace:*
         version: link:packages/contracts
+      '@game2/match-app':
+        specifier: workspace:*
+        version: link:packages/match-app
+      '@game2/match-server':
+        specifier: workspace:*
+        version: link:packages/match-server
+      '@game2/net-client':
+        specifier: workspace:*
+        version: link:packages/net-client
       '@game2/physics-rapier':
         specifier: workspace:*
         version: link:packages/physics-rapier
@@ -203,6 +212,12 @@ importers:
       '@game2/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@game2/match-app':
+        specifier: workspace:*
+        version: link:../match-app
+      '@game2/net-client':
+        specifier: workspace:*
+        version: link:../net-client
       '@game2/physics-rapier':
         specifier: workspace:*
         version: link:../physics-rapier
@@ -212,6 +227,9 @@ importers:
       '@game2/terrain-assets':
         specifier: workspace:*
         version: link:../terrain-assets
+      pure-rand:
+        specifier: 8.4.2
+        version: 8.4.2
       three:
         specifier: 0.187.0
         version: 0.187.0
@@ -242,6 +260,166 @@ importers:
         version: 5.1.0(@types/node@26.6.6)(vite@8.3.8(@types/node@26.6.6))
 
   packages/contracts:
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.6
+        version: 26.6.6
+      '@typescript/native':
+        specifier: npm:typescript@7.0.2
+        version: typescript@7.0.2
+      eslint:
+        specifier: 10.14.0
+        version: 10.14.0
+      typescript:
+        specifier: npm:@typescript/typescript6@6.0.2
+        version: '@typescript/typescript6@6.0.2'
+      typescript-eslint:
+        specifier: 8.72.2
+        version: 8.72.2(@typescript/typescript6@6.0.2)(eslint@10.14.0)
+      vitest:
+        specifier: 5.1.0
+        version: 5.1.0(@types/node@26.6.6)(vite@8.3.8(@types/node@26.6.6))
+
+  packages/match-app:
+    dependencies:
+      '@game2/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@syncengine/canonical':
+        specifier: link:../../../packages/canonical
+        version: link:../../../packages/canonical
+      '@syncengine/contracts':
+        specifier: link:../../../packages/contracts
+        version: link:../../../packages/contracts
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.6
+        version: 26.6.6
+      '@typescript/native':
+        specifier: npm:typescript@7.0.2
+        version: typescript@7.0.2
+      eslint:
+        specifier: 10.14.0
+        version: 10.14.0
+      typescript:
+        specifier: npm:@typescript/typescript6@6.0.2
+        version: '@typescript/typescript6@6.0.2'
+      typescript-eslint:
+        specifier: 8.72.2
+        version: 8.72.2(@typescript/typescript6@6.0.2)(eslint@10.14.0)
+      vitest:
+        specifier: 5.1.0
+        version: 5.1.0(@types/node@26.6.6)(vite@8.3.8(@types/node@26.6.6))
+
+  packages/match-server:
+    dependencies:
+      '@game2/match-app':
+        specifier: workspace:*
+        version: link:../match-app
+      '@syncengine/canonical':
+        specifier: link:../../../packages/canonical
+        version: link:../../../packages/canonical
+      '@syncengine/contracts':
+        specifier: link:../../../packages/contracts
+        version: link:../../../packages/contracts
+      '@syncengine/gateway':
+        specifier: link:../../../packages/gateway
+        version: link:../../../packages/gateway
+      '@syncengine/rooms':
+        specifier: link:../../../packages/rooms
+        version: link:../../../packages/rooms
+      '@syncengine/store':
+        specifier: link:../../../packages/store
+        version: link:../../../packages/store
+      '@syncengine/transport':
+        specifier: link:../../../packages/transport
+        version: link:../../../packages/transport
+      ws:
+        specifier: 8.22.1
+        version: 8.22.1
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.6
+        version: 26.6.6
+      '@types/ws':
+        specifier: 8.18.2
+        version: 8.18.2
+      '@typescript/native':
+        specifier: npm:typescript@7.0.2
+        version: typescript@7.0.2
+      eslint:
+        specifier: 10.14.0
+        version: 10.14.0
+      typescript:
+        specifier: npm:@typescript/typescript6@6.0.2
+        version: '@typescript/typescript6@6.0.2'
+      typescript-eslint:
+        specifier: 8.72.2
+        version: 8.72.2(@typescript/typescript6@6.0.2)(eslint@10.14.0)
+      vitest:
+        specifier: 5.1.0
+        version: 5.1.0(@types/node@26.6.6)(vite@8.3.8(@types/node@26.6.6))
+
+  packages/match-smoke:
+    dependencies:
+      '@game2/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@game2/match-app':
+        specifier: workspace:*
+        version: link:../match-app
+      '@game2/match-server':
+        specifier: workspace:*
+        version: link:../match-server
+      '@game2/net-client':
+        specifier: workspace:*
+        version: link:../net-client
+      '@syncengine/canonical':
+        specifier: link:../../../packages/canonical
+        version: link:../../../packages/canonical
+      '@syncengine/store':
+        specifier: link:../../../packages/store
+        version: link:../../../packages/store
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.6
+        version: 26.6.6
+      '@typescript/native':
+        specifier: npm:typescript@7.0.2
+        version: typescript@7.0.2
+      eslint:
+        specifier: 10.14.0
+        version: 10.14.0
+      typescript:
+        specifier: npm:@typescript/typescript6@6.0.2
+        version: '@typescript/typescript6@6.0.2'
+      typescript-eslint:
+        specifier: 8.72.2
+        version: 8.72.2(@typescript/typescript6@6.0.2)(eslint@10.14.0)
+
+  packages/net-client:
+    dependencies:
+      '@game2/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@game2/match-app':
+        specifier: workspace:*
+        version: link:../match-app
+      '@syncengine/canonical':
+        specifier: link:../../../packages/canonical
+        version: link:../../../packages/canonical
+      '@syncengine/client':
+        specifier: link:../../../packages/client
+        version: link:../../../packages/client
+      '@syncengine/contracts':
+        specifier: link:../../../packages/contracts
+        version: link:../../../packages/contracts
+      '@syncengine/transport':
+        specifier: link:../../../packages/transport
+        version: link:../../../packages/transport
     devDependencies:
       '@types/node':
         specifier: 26.6.6
@@ -354,6 +532,49 @@ importers:
       vitest:
         specifier: 5.1.0
         version: 5.1.0(@types/node@26.6.6)(vite@8.3.8(@types/node@26.6.6))
+
+  spike/syncengine:
+    dependencies:
+      '@syncengine/canonical':
+        specifier: link:../../../packages/canonical
+        version: link:../../../packages/canonical
+      '@syncengine/client':
+        specifier: link:../../../packages/client
+        version: link:../../../packages/client
+      '@syncengine/contracts':
+        specifier: link:../../../packages/contracts
+        version: link:../../../packages/contracts
+      '@syncengine/gateway':
+        specifier: link:../../../packages/gateway
+        version: link:../../../packages/gateway
+      '@syncengine/rooms':
+        specifier: link:../../../packages/rooms
+        version: link:../../../packages/rooms
+      '@syncengine/store':
+        specifier: link:../../../packages/store
+        version: link:../../../packages/store
+      '@syncengine/transport':
+        specifier: link:../../../packages/transport
+        version: link:../../../packages/transport
+      ws:
+        specifier: 8.22.1
+        version: 8.22.1
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.6
+        version: 26.6.6
+      '@types/ws':
+        specifier: 8.18.2
+        version: 8.18.2
+      '@typescript/native':
+        specifier: npm:typescript@7.0.2
+        version: typescript@7.0.2
+      typescript:
+        specifier: npm:@typescript/typescript6@6.0.2
+        version: '@typescript/typescript6@6.0.2'
+      vite:
+        specifier: 8.3.8
+        version: 8.3.8(@types/node@26.6.6)
 
 packages:
 
@@ -603,6 +824,9 @@ packages:
 
   '@types/webxr@0.5.24':
     resolution: {integrity: sha512-h8fgEd/DpoS9CBrjEQXR+dIDraopAEfu4wYVNY2tEPwk60stPWhvZMf4Foo5FakuQ7HFZoa8WceaWFervK2Ovg==}
+
+  '@types/ws@8.18.2':
+    resolution: {integrity: sha512-67MQl+fpWKVTT1NYdnmo3U4sc/xPo/zQBncVnI74qmQa0z/b+1g6iYqNmGCPbxO+zz2aklb08a0oHfegiVd0/w==}
 
   '@typescript-eslint/eslint-plugin@8.72.2':
     resolution: {integrity: sha512-222PKFXKihmFpi/pS5njoBgdAqsPhj2/GBmFbrNw8Tq8gEG9Sv+kSlKFy4u2q+mJv9ZzJgM2Gkv/bUzRZwZw5g==}
@@ -1327,6 +1551,18 @@ packages:
     resolution: {integrity: sha512-BN22B5eaMMI9UMtjrGd5g5eCYPpCPDUy0FJXbYsaT5zYxjFOckS53SQDE3pWkVoWpHXVb3BrYcEN4Twa55B5cA==}
     engines: {node: '>=0.10.0'}
 
+  ws@8.22.1:
+    resolution: {integrity: sha512-oyL6OPYme/CmiFvNuGzeoxCJ4nOrZE2O1FwM9MWM1AsGri6nLXB2pg+lNA8aLeXMSav0J6eIVS1j6vUPzUtK9g==}
+    engines: {node: '>=10.0.0'}
+    peerDependencies:
+      bufferutil: ^4.0.1
+      utf-8-validate: '>=5.0.2'
+    peerDependenciesMeta:
+      bufferutil:
+        optional: true
+      utf-8-validate:
+        optional: true
+
   yocto-queue@0.1.0:
     resolution: {integrity: sha512-rVksvsnNCdJ/ohGc6xgPwyN8eheCxsiLM8mxuE/t/mOVqJewPuO1miLpTHQiRgTKCLexL4MeAFVagts7HmNZ2Q==}
     engines: {node: '>=10'}
@@ -1541,6 +1777,10 @@ snapshots:
       meshoptimizer: 1.1.1
 
   '@types/webxr@0.5.24': {}
+
+  '@types/ws@8.18.2':
+    dependencies:
+      '@types/node': 26.6.6
 
   '@typescript-eslint/eslint-plugin@8.72.2(@typescript-eslint/parser@8.72.2(@typescript/typescript6@6.0.2)(eslint@10.14.0))(@typescript/typescript6@6.0.2)(eslint@10.14.0)':
     dependencies:
@@ -2151,6 +2391,8 @@ snapshots:
   why-is-node-running@3.2.1: {}
 
   word-wrap@1.2.5: {}
+
+  ws@8.22.1: {}
 
   yocto-queue@0.1.0: {}
 

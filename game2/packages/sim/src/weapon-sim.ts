@@ -42,12 +42,14 @@ export interface WeaponStep {
   readonly events: readonly WeaponEvent[];
 }
 
-export type WeaponFrame = Pick<InputFrame, 'fire' | 'reload' | 'sprint' | 'moveZ'>;
+export type WeaponFrame = Pick<InputFrame, 'fire' | 'reload' | 'sprint' | 'moveZ' | 'aim'>;
 
 export interface WeaponSim {
   readonly state: WeaponState;
   /** Advances one fixed step. */
   step(frame: WeaponFrame): WeaponStep;
+  /** Full magazine and reserve, ready to fire, no cooldown. Used after a respawn. The step counter and shot count carry on. */
+  reset(): void;
 }
 
 export interface WeaponConfigError {
@@ -76,15 +78,17 @@ export function validateWeaponConfig(raw: unknown): Result<WeaponConfig, readonl
 
 /** Magazine, reserve, fire rate and reload. Firing is blocked while sprinting and while reloading. */
 export function createWeaponSim(config: WeaponConfig): WeaponSim {
-  let state: WeaponState = Object.freeze({
-    tick: 0,
-    phase: 'ready',
-    magazine: config.magazineSize,
-    reserve: config.reserveAmmo,
-    cooldownTicks: 0,
-    reloadTicksLeft: 0,
-    shotsFired: 0,
-  });
+  const fresh = (tick: number, shotsFired: number): WeaponState =>
+    Object.freeze({
+      tick,
+      phase: 'ready',
+      magazine: config.magazineSize,
+      reserve: config.reserveAmmo,
+      cooldownTicks: 0,
+      reloadTicksLeft: 0,
+      shotsFired,
+    });
+  let state: WeaponState = fresh(0, 0);
 
   function step(frame: WeaponFrame): WeaponStep {
     const events: WeaponEvent[] = [];
@@ -134,5 +138,8 @@ export function createWeaponSim(config: WeaponConfig): WeaponSim {
       return state;
     },
     step,
+    reset() {
+      state = fresh(state.tick, state.shotsFired);
+    },
   };
 }

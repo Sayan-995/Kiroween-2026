@@ -7,6 +7,7 @@ export const DEFAULT_MOVEMENT_CONFIG: MovementConfig = Object.freeze({
   fixedStepHz: 60,
   moveSpeed: 5,
   sprintSpeed: 8.5,
+  aimSpeed: 2.75,
   groundAcceleration: 50,
   airAcceleration: 15,
   gravity: 22,
@@ -37,6 +38,7 @@ const schema = z
     fixedStepHz: z.number().int().min(10).max(240),
     moveSpeed: positive(50),
     sprintSpeed: positive(80),
+    aimSpeed: positive(50),
     groundAcceleration: positive(1000),
     airAcceleration: nonNegative(1000),
     gravity: positive(200),
@@ -59,6 +61,10 @@ const schema = z
   .refine((c) => c.sprintSpeed >= c.moveSpeed, {
     path: ['sprintSpeed'],
     message: 'sprintSpeed must be at least moveSpeed',
+  })
+  .refine((c) => c.aimSpeed <= c.moveSpeed, {
+    path: ['aimSpeed'],
+    message: 'aimSpeed must be at most moveSpeed',
   });
 
 /** Validates a complete config. Errors name the offending key. */

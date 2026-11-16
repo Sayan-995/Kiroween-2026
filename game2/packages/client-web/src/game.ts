@@ -1,5 +1,5 @@
-import type { ByteSource, Clock, InputFrame, MovementConfig, PhysicsWorldFactory, PlayerState, Vec3 } from '@game2/contracts';
-import { DEFAULT_WEAPON_CONFIG, createPlayerSim, createStepAccumulator, createWeaponSim, isSprinting, resolveSpawn } from '@game2/sim';
+import type { ActorEvent, ByteSource, Clock, InputFrame, MovementConfig, PhysicsWorldFactory, PlayerState, RayHit, Vec3 } from '@game2/contracts';
+import { DEFAULT_DAMAGE_CONFIG, DEFAULT_WEAPON_CONFIG, createPlayerSim, createStepAccumulator, createWeaponSim, damageFor, findActorHit, isSprinting, resolveSpawn } from '@game2/sim';
 import type { WeaponEvent, WeaponState } from '@game2/sim';
 import { readCollisionFile } from '@game2/terrain-assets';
 import {
@@ -12,17 +12,30 @@ import {
   PMREMGenerator,
   Scene,
   SRGBColorSpace,
+  Vector3,
   WebGLRenderer,
 } from 'three';
+import type { Object3D } from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { createActorRegistry } from './actors/actor-registry.js';
+import type { ActorRegistry } from './actors/actor-registry.js';
 import { createFppCamera } from './camera/fpp-camera.js';
 import { DEFAULT_CLIENT_OPTIONS, validateClientOptions } from './client-options.js';
 import type { ClientOptions } from './client-options.js';
 import { createCreditsPanel } from './hud/credits-panel.js';
 import { createHud } from './hud/hud.js';
 import { createPlayerInput } from './input/player-input.js';
+import type { GameMode, ModeContext } from './modes/game-mode.js';
 import { createCollisionOverlay } from './view/collision-overlay.js';
+import { loadCharacterAssets } from './view/character/character-assets.js';
+import { loadRifleAsset } from './view/character/rifle-asset.js';
+import type { RifleAsset } from './view/character/rifle-asset.js';
+import { createEnvironment } from './view/environment/environment.js';
+import type { Environment } from './view/environment/environment.js';
 import { createImpactEffects } from './view/impact-effects.js';
+import { createPostProcessing } from './view/post-processing.js';
+import { createCompass } from './hud/compass.js';
+import { createShotTracers } from './view/shot-tracers.js';
 import { loadTerrainView } from './view/terrain-view.js';
 import { loadViewmodel } from './view/viewmodel.js';
 import type { Viewmodel } from './view/viewmodel.js';
@@ -38,6 +51,8 @@ export interface GameDeps {
   readonly worldFactory: PhysicsWorldFactory;
   readonly movementConfig: MovementConfig;
   readonly spawnPoint: { readonly x: number; readonly z: number };
+  /** Offline (the NPC) or match (other players). Everything else in the loop is shared. */
+  readonly mode: GameMode;
   readonly options?: ClientOptions;
 }
 
@@ -49,14 +64,18 @@ const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
 /** Wires the simulation, the physics, the first-person views and the input into one fixed-step game loop. */
 export async function startGame(deps: GameDeps): Promise<GameHandle | undefined> {
-  const { win, doc, canvas, clock, movementConfig } = deps;
+  const { win, doc, canvas, clock, movementConfig, mode } = deps;
   const options = deps.options ?? DEFAULT_CLIENT_OPTIONS;
   const weaponConfig = DEFAULT_WEAPON_CONFIG;
   const hud = createHud(doc, deps.hudRoot);
   createCreditsPanel(doc, deps.hudRoot, [
     { label: 'Terrain', url: `${options.assetBase}/terrain/license.txt` },
     { label: 'First-person weapon', url: `${options.assetBase}/fpp/license.txt` },
+    { label: 'Third-person character', url: `${options.assetBase}/tpp/license.txt` },
+    { label: 'Trees', url: `${options.assetBase}/trees/license.txt` },
   ]);
+
+  const compass = createCompass(doc, deps.hudRoot, 52);
 
   const problems = validateClientOptions(options);
   if (problems.length > 0) {
@@ -72,15 +91,10 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   renderer.autoClear = false;
 
   const scene = new Scene();
-  scene.background = new Color(0x87b4e0);
+  // The sky, sun, haze and shadows of the world scene come from the environment (created once the terrain is loaded).
+  // The weapon scene keeps its own studio lighting below.
   const pmrem = new PMREMGenerator(renderer);
   const environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environment = environment;
-  scene.environmentIntensity = 0.8;
-  scene.add(new HemisphereLight(0xdfeaff, 0x556644, 1.4));
-  const sun = new DirectionalLight(0xffffff, 2.2);
-  sun.position.set(120, 220, 80);
-  scene.add(sun);
 
   const viewScene = new Scene();
   viewScene.environment = environment;
@@ -92,8 +106,10 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
 
   const camera = new PerspectiveCamera(options.fovDeg, 1, 0.05, 2500);
   const viewCamera = new PerspectiveCamera(options.viewmodelFovDeg, 1, 0.005, 10);
+  const post = createPostProcessing(renderer, scene, camera, win.innerWidth, win.innerHeight);
   const resize = (): void => {
     renderer.setSize(win.innerWidth, win.innerHeight, false);
+    post.resize(win.innerWidth, win.innerHeight);
     const aspect = win.innerWidth / Math.max(1, win.innerHeight);
     camera.aspect = aspect;
     camera.updateProjectionMatrix();
@@ -105,8 +121,10 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
 
   // Terrain (visual). Without it nothing starts.
   const terrainUrl = `${options.assetBase}/terrain/scene.gltf`;
+  let terrainView: Object3D;
   try {
-    scene.add(await loadTerrainView(terrainUrl));
+    terrainView = await loadTerrainView(terrainUrl);
+    scene.add(terrainView);
   } catch (cause) {
     hud.fatal(`Could not load ${terrainUrl}: ${String(cause)}`);
     renderer.dispose();
@@ -138,10 +156,33 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   const sim = createPlayerSim({ world, config: movementConfig, spawn: spawn.value, bounds: mesh.bounds });
   const weapon = createWeaponSim(weaponConfig);
 
+  // Look of the world: sky, haze, sun and shadows, ground and foliage materials, scattered plants. The game plays without it.
+  let scenery: Environment | undefined;
+  try {
+    scenery = await createEnvironment({
+      renderer,
+      scene,
+      terrain: terrainView,
+      bounds: mesh.bounds,
+      doc,
+      assetBase: options.assetBase,
+      focus: { x: spawn.value.x, z: spawn.value.z },
+    });
+  } catch (cause) {
+    hud.addWarning(`Scenery failed to load: ${String(cause)}`);
+    scene.background = new Color(0x87b4e0);
+    scene.add(new HemisphereLight(0xdfeaff, 0x556644, 1.4));
+    const fallbackSun = new DirectionalLight(0xffffff, 2.2);
+    fallbackSun.position.set(120, 220, 80);
+    scene.add(fallbackSun);
+  }
+
   const overlay = createCollisionOverlay(mesh);
   scene.add(overlay);
   const impacts = createImpactEffects();
   scene.add(impacts.root);
+  const tracers = createShotTracers();
+  scene.add(tracers.root);
 
   // First-person weapon. The game stays playable (without the weapon picture) if it cannot be loaded.
   let viewmodel: Viewmodel | undefined;
@@ -150,6 +191,23 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     viewScene.add(viewmodel.root);
   } catch (cause) {
     hud.addWarning(`Weapon model failed to load: ${String(cause)}`);
+  }
+
+  // Other characters: one registry draws and steps whatever the mode adds (an NPC, remote players).
+  let actors: ActorRegistry | undefined;
+  let rifleAsset: RifleAsset | undefined;
+  try {
+    const characterAssets = await loadCharacterAssets({ baseUrl: `${options.assetBase}/tpp` });
+    // Their rifle. Without it they carry a plain box rifle.
+    try {
+      rifleAsset = await loadRifleAsset({ baseUrl: `${options.assetBase}/m16` });
+    } catch (cause) {
+      hud.addWarning(`Rifle model failed to load: ${String(cause)}`);
+    }
+    actors = createActorRegistry(characterAssets, rifleAsset, { showHealthBar: mode.showHealthBars });
+    scene.add(actors.root);
+  } catch (cause) {
+    hud.addWarning(`Character failed to load: ${String(cause)}`);
   }
 
   // Input and camera.
@@ -169,19 +227,59 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     } else if (event.code === 'F4') {
       event.preventDefault();
       overlay.visible = !overlay.visible;
+    } else if (event.code === 'F8') {
+      event.preventDefault();
+      post.cycleQuality();
+    } else if (event.code === 'F6') {
+      event.preventDefault();
+      scenery?.toggleTrees();
+    } else if (event.code === 'F7') {
+      event.preventDefault();
+      scenery?.toggleTreeShadows();
     }
   };
   win.addEventListener('keydown', onFunctionKey);
 
-  // A shot is a ray from the eyes along the view direction. The first thing it hits gets a bullet mark.
+  // Puts a bullet mark on the surface a shot reached.
+  const markImpact = (hit: RayHit, direction: Vec3): void => {
+    const facing = hit.normal.x * direction.x + hit.normal.y * direction.y + hit.normal.z * direction.z > 0 ? -1 : 1;
+    scenery?.impactAt(hit.point.x, hit.point.y, hit.point.z);
+    impacts.spawn(hit.point, { x: hit.normal.x * facing, y: hit.normal.y * facing, z: hit.normal.z * facing }, clock.nowMs() / 1000);
+  };
+
+  // A shot is a ray from the eyes along the view direction. It hits a character or the terrain, whichever is nearer.
   const fireShot = (from: PlayerState): void => {
     const cosPitch = Math.cos(rig.pitch);
     const direction: Vec3 = { x: -Math.sin(rig.yaw) * cosPitch, y: Math.sin(rig.pitch), z: -Math.cos(rig.yaw) * cosPitch };
     const eye: Vec3 = { x: from.position.x, y: from.position.y + options.eyeHeight, z: from.position.z };
-    const hit = world.raycast(eye, direction, options.shotRange);
-    if (hit === null) return;
-    const facing = hit.normal.x * direction.x + hit.normal.y * direction.y + hit.normal.z * direction.z > 0 ? -1 : 1;
-    impacts.spawn(hit.point, { x: hit.normal.x * facing, y: hit.normal.y * facing, z: hit.normal.z * facing }, clock.nowMs() / 1000);
+    const worldHit = world.raycast(eye, direction, options.shotRange);
+    const reach = worldHit === null ? options.shotRange : worldHit.distance;
+    const actorHit = actors === undefined ? null : findActorHit(eye, direction, reach, actors.snapshots());
+    const along = (distance: number): Vec3 => ({ x: eye.x + direction.x * distance, y: eye.y + direction.y * distance, z: eye.z + direction.z * distance });
+    if (actors !== undefined && actorHit !== null) {
+      const head = actorHit.part === 'head';
+      const answer = actors.feed(actorHit.id)?.reportHit({ shooter: mode.selfId, target: actorHit.id, part: actorHit.part, damage: damageFor(actorHit.part, DEFAULT_DAMAGE_CONFIG) });
+      // The marker shows once the actor says the hit counted: at once for the NPC, after the room's answer for a remote player.
+      void Promise.resolve(answer).then((result) => {
+        if (result?.accepted === true) hud.flashHit(head);
+      });
+      mode.onLocalShot({ origin: eye, end: actorHit.point, surfaceNormal: null });
+      return;
+    }
+    if (worldHit !== null) markImpact(worldHit, direction);
+    mode.onLocalShot({ origin: eye, end: worldHit === null ? along(options.shotRange) : worldHit.point, surfaceNormal: worldHit === null ? null : facingNormal(worldHit, direction) });
+  };
+
+  // Shots of other characters: a short streak from the barrel and a bullet mark on the terrain.
+  const muzzle = new Vector3();
+  const handleActorEvents = (events: readonly ActorEvent[]): void => {
+    for (const event of events) {
+      if (event.kind !== 'shot') continue;
+      const from = actors?.muzzleWorld(event.actor, muzzle);
+      tracers.spawn(from === undefined ? event.origin : { x: from.x, y: from.y, z: from.z }, event.end, clock.nowMs() / 1000);
+      if (!event.hitTarget && event.worldHit !== null) markImpact(event.worldHit, event.direction);
+    }
+    mode.onActorEvents(events);
   };
 
   const handleWeaponEvent = (event: WeaponEvent, from: PlayerState): void => {
@@ -200,10 +298,35 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   let current: PlayerState = sim.state;
   let weaponState: WeaponState = weapon.state;
   let lastFrame: InputFrame | undefined;
+  let controlsLocked = false;
+  let moveFov = options.fovDeg;
   let last = clock.nowMs();
   let fps = 60;
+  let frameCount = 0;
+  let renderStats = '';
+  renderer.info.autoReset = false;
   let frameHandle = 0;
   let running = true;
+
+  const modeContext: ModeContext = {
+    win,
+    doc,
+    hudRoot: deps.hudRoot,
+    hud,
+    options,
+    clock,
+    world,
+    bounds: mesh.bounds,
+    movementConfig,
+    spawnPoint: deps.spawnPoint,
+    sim,
+    weapon,
+    rig,
+    registry: actors,
+    rifle: rifleAsset,
+    player: () => current,
+  };
+  mode.attach(modeContext);
 
   const onVisibility = (): void => {
     if (!doc.hidden) last = clock.nowMs();
@@ -220,13 +343,19 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
 
     const plan = accumulator.advance(deltaSeconds);
     for (let i = 0; i < plan.steps; i += 1) {
-      const stepInput = input.sample(rig.yaw);
+      const sampled = input.sample(rig.yaw);
+      // While the mode locks the controls (for example when dead), presses are read and dropped.
+      const stepInput: InputFrame = controlsLocked
+        ? { moveX: 0, moveZ: 0, jump: false, yaw: sampled.yaw, sprint: false, aim: false, fire: false, reload: false }
+        : sampled;
       lastFrame = stepInput;
       previous = current;
       current = sim.step(stepInput);
       const weaponStep = weapon.step(stepInput);
       weaponState = weaponStep.state;
       for (const event of weaponStep.events) handleWeaponEvent(event, current);
+      if (actors !== undefined) handleActorEvents(actors.step());
+      controlsLocked = mode.onFixedStep(current).controls === 'locked';
     }
 
     // Do not sweep the drawn position across the map after a respawn.
@@ -239,14 +368,34 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     const speed = Math.hypot(current.velocity.x, current.velocity.z);
     const sprinting = lastFrame !== undefined && isSprinting(lastFrame) && current.grounded && speed > 1;
 
+    const aiming = lastFrame?.aim === true;
     rig.update(camera, feet, deltaSeconds);
-    const targetFov = options.fovDeg + (sprinting ? options.sprintFovBonusDeg : 0);
-    if (Math.abs(camera.fov - targetFov) > 0.01) {
-      camera.fov = lerp(camera.fov, targetFov, 1 - Math.exp(-deltaSeconds * 8));
+    viewmodel?.update(deltaSeconds, { speed, sprinting, grounded: current.grounded, aiming });
+
+    // The aim zoom follows the viewmodel's blend, so the sights and the zoom arrive together.
+    const aimAmount = viewmodel?.aimAmount ?? (aiming ? 1 : 0);
+    const sprintTarget = options.fovDeg + (sprinting ? options.sprintFovBonusDeg : 0);
+    moveFov = lerp(moveFov, sprintTarget, 1 - Math.exp(-deltaSeconds * 8));
+    const worldFov = lerp(moveFov, options.aimFovDeg, aimAmount);
+    const weaponFov = lerp(options.viewmodelFovDeg, options.aimViewmodelFovDeg, aimAmount);
+    if (Math.abs(camera.fov - worldFov) > 0.001 || Math.abs(viewCamera.fov - weaponFov) > 0.001) {
+      camera.fov = worldFov;
       camera.updateProjectionMatrix();
+      viewCamera.fov = weaponFov;
+      viewCamera.updateProjectionMatrix();
     }
-    viewmodel?.update(deltaSeconds, { speed, sprinting, grounded: current.grounded });
+    rig.setLookScale(Math.tan((worldFov * Math.PI) / 360) / Math.tan((options.fovDeg * Math.PI) / 360));
     impacts.update(now / 1000);
+    tracers.update(now / 1000);
+    actors?.update(plan.alpha, deltaSeconds);
+    compass.update(rig.yaw);
+    mode.onFrame(feet, deltaSeconds);
+    if (scenery !== undefined) {
+      scenery.update(deltaSeconds, camera, feet);
+      // Characters appear and leave while playing, so look for new ones now and then.
+      if (actors !== undefined && frameCount % 30 === 0) scenery.castShadowsFrom(actors.root);
+    }
+    frameCount += 1;
 
     if (deltaSeconds > 0) fps = lerp(fps, 1 / deltaSeconds, 0.1);
     hud.update({
@@ -254,16 +403,19 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       weapon: weaponState,
       reloadProgress: weaponState.phase === 'reloading' ? 1 - weaponState.reloadTicksLeft / weaponConfig.reloadTicks : 0,
       sprinting,
+      aimAmount,
       reserveCapacity: weaponConfig.reserveAmmo,
       infiniteReserve: weaponConfig.infiniteReserve,
       fps,
       triangles: manifest.triangleCount,
+      renderStats,
     });
 
-    renderer.clear();
-    renderer.render(scene, camera);
+    renderer.info.reset();
+    post.render();
     renderer.clearDepth();
     renderer.render(viewScene, viewCamera);
+    renderStats = `glow ${post.quality} (F8)   draw calls ${renderer.info.render.calls}   triangles ${(renderer.info.render.triangles / 1000).toFixed(0)}k`;
   };
   frameHandle = win.requestAnimationFrame(frame);
 
@@ -273,11 +425,22 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       win.cancelAnimationFrame(frameHandle);
       win.removeEventListener('resize', resize);
       win.removeEventListener('keydown', onFunctionKey);
+      mode.dispose();
+      actors?.dispose();
       doc.removeEventListener('visibilitychange', onVisibility);
+      scenery?.dispose();
+      post.dispose();
+      compass.dispose();
       input.dispose();
       rig.dispose();
       world.dispose();
       renderer.dispose();
     },
   };
+}
+
+/** The surface normal turned to face the shooter, as the bullet mark uses it. */
+function facingNormal(hit: RayHit, direction: Vec3): Vec3 {
+  const facing = hit.normal.x * direction.x + hit.normal.y * direction.y + hit.normal.z * direction.z > 0 ? -1 : 1;
+  return { x: hit.normal.x * facing, y: hit.normal.y * facing, z: hit.normal.z * facing };
 }

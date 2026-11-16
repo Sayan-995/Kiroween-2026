@@ -1,0 +1,18 @@
+// Public entry point of @game2/match-app: the shared, deterministic match rules and the config parsing.
+export { MATCH_APP_ID, MATCH_APP_VERSION, createMatchApp } from './app.js';
+export type { MatchAppDeps } from './app.js';
+export { MATCH_ACTIONS } from './actions.js';
+export { getPlayer, playerCount } from './state.js';
+export type { MatchAction, MatchPlayer, MatchState } from './state.js';
+export { DEFAULT_RULE_NUMBERS, MATCH_ID_PATTERN, rulesFingerprint, validateMatchRules } from './rules.js';
+export type { ConfigError, MatchRuleNumbers, MatchRules, SpawnPoint } from './rules.js';
+export {
+  DEFAULT_NET_OPTIONS,
+  DEFAULT_SERVER_OPTIONS,
+  DEFAULT_UI_OPTIONS,
+  SPAWN_POINTS_FORMAT_VERSION,
+  buildRules,
+  parseMatchConfig,
+  parseSpawnPoints,
+} from './config.js';
+export type { MatchConfig, NetOptions, ServerOptions, UiOptions } from './config.js';

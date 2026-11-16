@@ -1,4 +1,4 @@
-{
+﻿{
   "files": [],
   "references": [
     {
@@ -78,6 +78,15 @@
     },
     {
       "path": "./examples/module-removal"
-    }
+    },
+    { "path": "./whiteboard/packages/board-app" },
+    { "path": "./whiteboard/packages/board-server" },
+    { "path": "./whiteboard/packages/board-client" },
+    { "path": "./whiteboard/packages/board-web" },
+    { "path": "./pokemon/packages/battle-app" },
+    { "path": "./pokemon/packages/battle-runtime" },
+    { "path": "./pokemon/packages/battle-server" },
+    { "path": "./pokemon/packages/battle-client" },
+    { "path": "./pokemon/packages/battle-web" }
   ]
 }

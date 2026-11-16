@@ -7,6 +7,8 @@ export interface PlayerSim {
   step(input: InputFrame): PlayerState;
   /** Puts the character back at the spawn position and returns the new state. */
   respawn(): PlayerState;
+  /** Puts the character at the given feet position, makes that the spawn position from now on, and returns the new state. */
+  respawnAt(feet: Vec3): PlayerState;
 }
 
 export interface PlayerSimDeps {
@@ -27,7 +29,9 @@ function freezeVec(x: number, y: number, z: number): Vec3 {
 }
 
 export function createPlayerSim(deps: PlayerSimDeps): PlayerSim {
-  const { world, config, spawn, bounds } = deps;
+  const { world, config, bounds } = deps;
+  /** Where the character starts and respawns. Replaced by respawnAt. */
+  let spawn: Vec3 = deps.spawn;
   const dt = 1 / config.fixedStepHz;
   const jumpSpeed = Math.sqrt(2 * config.gravity * config.jumpHeight);
   const killY = bounds.min.y - config.killMargin;
@@ -74,7 +78,7 @@ export function createPlayerSim(deps: PlayerSimDeps): PlayerSim {
 
     // Horizontal velocity moves toward the target by at most accel * dt.
     const accel = prev.grounded ? config.groundAcceleration : config.airAcceleration;
-    const topSpeed = isSprinting(input) ? config.sprintSpeed : config.moveSpeed;
+    const topSpeed = input.aim ? config.aimSpeed : isSprinting(input) ? config.sprintSpeed : config.moveSpeed;
     const deltaX = wishX * topSpeed - prev.velocity.x;
     const deltaZ = wishZ * topSpeed - prev.velocity.z;
     const deltaLength = Math.hypot(deltaX, deltaZ);
@@ -129,6 +133,11 @@ export function createPlayerSim(deps: PlayerSimDeps): PlayerSim {
     },
     step,
     respawn() {
+      state = respawnState(state.tick, state.respawns + 1);
+      return state;
+    },
+    respawnAt(feet) {
+      spawn = freezeVec(feet.x, feet.y, feet.z);
       state = respawnState(state.tick, state.respawns + 1);
       return state;
     },

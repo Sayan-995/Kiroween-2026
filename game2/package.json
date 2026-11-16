@@ -9,11 +9,22 @@
     "test": "pnpm -r test",
     "lint": "pnpm -r lint",
     "assets:prepare": "pnpm --filter @game2/terrain-assets prepare-assets",
-    "dev": "pnpm -r --filter \"!@game2/client-web\" build && pnpm --filter @game2/client-web dev",
+    "assets:trees": "pnpm --filter @game2/terrain-assets extract-trees",
+    "dev:syncengine": "pnpm --dir .. exec tsc -b packages/contracts packages/canonical packages/transport packages/client packages/ephemeral packages/engine packages/rooms packages/gateway packages/store packages/log",
+    "dev:libs": "pnpm -r --filter \"!@game2/client-web\" --filter \"!@game2/match-server\" build",
+    "dev:server": "pnpm --filter @game2/match-server build && pnpm --filter @game2/match-server start",
+    "dev:client": "pnpm --filter @game2/client-web dev",
+    "dev": "pnpm dev:syncengine && pnpm dev:libs && pnpm --filter @game2/match-server build && pnpm --parallel --filter @game2/match-server --filter @game2/client-web dev",
+    "match-smoke": "pnpm --filter @game2/match-smoke smoke",
+    "match-smoke": "pnpm --filter @game2/match-smoke smoke",
+    "spawn-points": "node --experimental-transform-types --no-warnings --import ./tools/register-ts-hooks.mjs tools/generate-spawn-points.ts",
     "spike": "node --experimental-transform-types --no-warnings --import ./tools/register-ts-hooks.mjs spike/rapier-terrain.ts"
   },
   "dependencies": {
     "@game2/contracts": "workspace:*",
+    "@game2/match-app": "workspace:*",
+    "@game2/match-server": "workspace:*",
+    "@game2/net-client": "workspace:*",
     "@game2/physics-rapier": "workspace:*",
     "@game2/sim": "workspace:*",
     "@game2/terrain-assets": "workspace:*"

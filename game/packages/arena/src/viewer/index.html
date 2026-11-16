@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Showdown Arena Viewer</title>
+    <style>
+      html, body { margin: 0; height: 100%; font: 14px system-ui, sans-serif; }
+      #arena-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+      #panel { position: absolute; top: 8px; left: 8px; padding: 8px 10px; display: grid; gap: 6px; max-width: 360px;
+        background: rgba(255, 255, 255, 0.9); color: #111; border-radius: 6px; }
+      #panel label { display: flex; gap: 6px; align-items: center; }
+      #errors { color: #a00000; white-space: pre-wrap; margin: 0; }
+      #stats { font-variant-numeric: tabular-nums; }
+    </style>
+  </head>
+  <body>
+    <canvas id="arena-canvas"></canvas>
+    <div id="panel">
+      <label>Seed <input id="seed-input" type="text" inputmode="numeric" autocomplete="off" /></label>
+      <button id="regenerate" type="button">Regenerate</button>
+      <label><input id="overlay-toggle" type="checkbox" /> Debug overlay</label>
+      <label>Source
+        <select id="source-select">
+          <option value="built">Built scene</option>
+          <option value="glb">arena.glb</option>
+        </select>
+      </label>
+      <label>Tilt <input id="tilt-input" type="range" min="0" max="25" step="1" value="0" /></label>
+      <div id="stats" aria-live="polite"></div>
+      <p id="errors" role="alert" hidden></p>
+    </div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
