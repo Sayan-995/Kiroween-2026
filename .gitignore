@@ -4,6 +4,7 @@ dist/
 examples
 .vscode
 whiteboard
+/game/
 
 # Asset packs are local only, except the sources game2's `pnpm assets:prepare` needs.
 /assets/*
