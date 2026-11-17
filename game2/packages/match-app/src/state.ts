@@ -11,6 +11,11 @@ export interface MatchPlayer {
   readonly deaths: number;
   /** Id of the page that joined last. A late `leave` from an older page does not match it. */
   readonly session: string;
+  /**
+   * False after the player's page left during the match. The player keeps its place, health and score, so a page
+   * refresh or a dropped connection can come back after the start, when new players are refused.
+   */
+  readonly present: boolean;
   /** Logical time of this player's latest join, a rejoin included. Lets that page estimate the server clock. */
   readonly lastJoinAt: number;
   /** Index into the spawn point list. */
@@ -55,8 +60,15 @@ export function getPlayer(state: MatchState, id: string): MatchPlayer | undefine
   return Object.hasOwn(state.players, id) ? state.players[id] : undefined;
 }
 
+/** Seats taken, absent players included: they keep their place until the match ends. */
 export function playerCount(state: MatchState): number {
   return Object.keys(state.players).length;
+}
+
+/** A player whose page is in the room now. */
+export function getPresentPlayer(state: MatchState, id: string): MatchPlayer | undefined {
+  const player = getPlayer(state, id);
+  return player?.present === true ? player : undefined;
 }
 
 /** True when the lobby of the room has ended at logical time `time`. */

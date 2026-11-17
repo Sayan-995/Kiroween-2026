@@ -3,12 +3,13 @@ import { MATCH_ACTIONS } from './actions.js';
 import { REFUSALS } from './refusals.js';
 import { MATCH_ID_PATTERN, rulesFingerprint } from './rules.js';
 import type { MatchRules } from './rules.js';
-import { getPlayer, hasStarted, playerCount } from './state.js';
+import { getPlayer, getPresentPlayer, hasStarted, playerCount } from './state.js';
 import type { MatchAction, MatchPlayer, MatchRoom, MatchState } from './state.js';
 
 /**
  * Bump when `validate` or `apply` change their meaning, so an old log is never read with new rules unnoticed.
  * 2: rooms are created once, have a lobby that ends at `startsAt`, and players start on distinct spawn points.
+ *    A player who leaves during the match goes absent and may rejoin.
  */
 export const MATCH_APP_VERSION = 2;
 export const MATCH_APP_ID = 'game2-match';
@@ -38,7 +39,8 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
       case 'join': {
         if (!MATCH_ID_PATTERN.test(ctx.actor)) return refuse(REFUSALS.badId);
         if (action.payload.fingerprint !== fingerprint) return refuse(REFUSALS.rules);
-        // A player who is already in (a page refresh or a reconnect) may always come back.
+        // A player who is already in, or who left during the match (a page refresh or a dropped connection), may
+        // always come back.
         if (me !== undefined) return OK;
         if (action.payload.mode === 'create') return state.room === null ? OK : refuse(REFUSALS.codeInUse);
         if (state.room === null) return refuse(REFUSALS.noRoom);
@@ -47,14 +49,15 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
         return OK;
       }
       case 'leave':
-        if (me === undefined) return refuse('Not in the room.');
+        if (me === undefined || !me.present) return refuse('Not in the room.');
         if (me.session !== action.payload.session) return refuse('Another page of this player has joined.');
         return OK;
       case 'hit': {
         if (!hasStarted(state, ctx.time)) return refuse(REFUSALS.notStarted);
-        if (me === undefined || !me.alive) return refuse('The shooter is not alive.');
+        const shooter = getPresentPlayer(state, ctx.actor);
+        if (shooter === undefined || !shooter.alive) return refuse('The shooter is not alive.');
         if (action.payload.target === ctx.actor) return refuse('A player cannot hit itself.');
-        const target = getPlayer(state, action.payload.target);
+        const target = getPresentPlayer(state, action.payload.target);
         if (target === undefined) return refuse('The target is not in the room.');
         if (!target.alive) return refuse('The target is already dead.');
         if (ctx.time < target.spawnedAt + rules.spawnProtectionMs) return refuse('The target is protected after its spawn.');
@@ -62,7 +65,7 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
       }
       case 'respawn':
         if (!hasStarted(state, ctx.time)) return refuse(REFUSALS.notStarted);
-        if (me === undefined) return refuse('Not in the room.');
+        if (me === undefined || !me.present) return refuse('Not in the room.');
         if (me.alive) return refuse('Still alive.');
         if (me.diedAt !== null && ctx.time < me.diedAt + rules.respawnDelayMs) return refuse('Too early to respawn.');
         return OK;
@@ -73,7 +76,7 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
     const me = getPlayer(state, ctx.actor);
     switch (action.type) {
       case 'join': {
-        if (me !== undefined) return withPlayer(state, ctx.actor, { ...me, session: action.payload.session, lastJoinAt: ctx.time });
+        if (me !== undefined) return withPlayer(state, ctx.actor, { ...me, session: action.payload.session, present: true, lastJoinAt: ctx.time });
         const room: MatchRoom =
           state.room === null
             ? { createdAt: ctx.time, startsAt: ctx.time + rules.lobbyDurationMs, host: ctx.actor, joins: 1 }
@@ -87,6 +90,7 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
           kills: 0,
           deaths: 0,
           session: action.payload.session,
+          present: true,
           lastJoinAt: ctx.time,
           spawnIndex: freeSpawnIndex(state, spawnCount, ctx),
           // Spawn protection counts from the match start, the moment every player appears.
@@ -98,7 +102,10 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
         return withPlayer({ ...state, room }, ctx.actor, fresh);
       }
       case 'leave':
-        return withoutPlayer(state, ctx.actor);
+        // In the lobby the place and the spawn point become free. During the match the player only goes absent, so
+        // the same player can come back while new players are refused.
+        if (me === undefined) return state;
+        return hasStarted(state, ctx.time) ? withPlayer(state, ctx.actor, { ...me, present: false }) : withoutPlayer(state, ctx.actor);
       case 'hit': {
         const target = getPlayer(state, action.payload.target);
         if (me === undefined || target === undefined) return state;

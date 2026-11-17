@@ -67,7 +67,9 @@ function watchJoinRefusals(inner: Transport, onRefused: (message: string) => voi
 }
 
 function viewOf(state: MatchState, seq: number, selfId: ActorId, maxHealth: number, code: string): MatchView {
+  // Players whose page left during the match keep their seat in the state but are not shown until they come back.
   const players: MatchPlayerView[] = Object.entries(state.players)
+    .filter(([, p]) => p.present)
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([id, p]) => ({
       id,
@@ -153,8 +155,11 @@ export function createNetClient(deps: NetClientDeps): MatchSession {
     roleFor: () => 'member',
   });
 
-  /** True when the log has this player with this page's session. */
-  const isJoined = (): boolean => getPlayer(sync.getState(), playerId)?.session === sessionId;
+  /** True when the log has this player present with this page's session. */
+  const isJoined = (): boolean => {
+    const me = getPlayer(sync.getState(), playerId);
+    return me !== undefined && me.present && me.session === sessionId;
+  };
 
   /**
    * Makes sure this page is in the match. A late `leave` of an older connection can remove a player who has already
@@ -186,7 +191,7 @@ export function createNetClient(deps: NetClientDeps): MatchSession {
    */
   const estimateClock = (state: MatchState): void => {
     const me = getPlayer(state, playerId);
-    if (me === undefined || me.session !== sessionId || me.lastJoinAt === offsetFromJoinAt) return;
+    if (me === undefined || !me.present || me.session !== sessionId || me.lastJoinAt === offsetFromJoinAt) return;
     offsetFromJoinAt = me.lastJoinAt;
     clockOffset = me.lastJoinAt - deps.now();
   };

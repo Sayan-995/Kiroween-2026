@@ -227,8 +227,17 @@ try {
     `health ${bobNew.view().self?.health}`,
   );
   bobNew.close();
-  await waitFor(() => !alice.view().players.some((p) => p.id === 'bob'), 'bob to be removed');
-  check('closing a tab removes the player for everyone', true);
+  await waitFor(() => !alice.view().players.some((p) => p.id === 'bob'), 'bob to be hidden');
+  check('closing a tab during the match hides the player for everyone', true);
+  const bobBack = player('bob', CODE, { session: 'bob-third-page' });
+  await waitFor(() => bobBack.view().self !== undefined || bobBack.status() === 'refused', 'bob to come back');
+  await waitFor(() => alice.view().players.some((p) => p.id === 'bob'), 'alice to see bob again');
+  check(
+    'a player whose page closed during the match can come back with its health, while new players stay refused',
+    bobBack.status() === 'connected' && bobBack.view().self?.health === 60,
+    `status ${bobBack.status()}, health ${bobBack.view().self?.health}, refusal ${bobBack.refusal() ?? 'none'}`,
+  );
+  bobBack.close();
 
   // 8. Rooms are isolated.
   const loner = player('erin', 'W2X9RT', { intent: 'create' });
