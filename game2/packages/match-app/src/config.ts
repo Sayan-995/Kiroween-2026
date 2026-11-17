@@ -13,6 +13,8 @@ export interface NetOptions {
   readonly poseTimeoutMs: number;
 }
 export interface ServerOptions {
+  /** Address the server listens on. `0.0.0.0` lets other PCs on the network connect; `127.0.0.1` keeps it local. */
+  readonly host: string;
   readonly port: number;
   readonly maxRooms: number;
 }
@@ -30,7 +32,7 @@ export interface MatchConfig {
 }
 
 export const DEFAULT_NET_OPTIONS: NetOptions = Object.freeze({ poseHz: 20, interpolationDelayMs: 100, poseTimeoutMs: 5000 });
-export const DEFAULT_SERVER_OPTIONS: ServerOptions = Object.freeze({ port: 8787, maxRooms: 64 });
+export const DEFAULT_SERVER_OPTIONS: ServerOptions = Object.freeze({ host: '0.0.0.0', port: 8787, maxRooms: 64 });
 export const DEFAULT_UI_OPTIONS: UiOptions = Object.freeze({ enemyHealthBars: false });
 
 const netSchema = z.strictObject({
@@ -39,6 +41,7 @@ const netSchema = z.strictObject({
   poseTimeoutMs: z.number().int().min(500).max(60_000),
 });
 const serverSchema = z.strictObject({
+  host: z.union([z.ipv4(), z.literal('localhost')]),
   port: z.number().int().min(1).max(65_535),
   maxRooms: z.number().int().min(1).max(10_000),
 });

@@ -18,10 +18,14 @@ export interface MatchRules {
   /** A head hit does `bodyDamage * headMultiplier`. */
   readonly headMultiplier: number;
   readonly respawnDelayMs: number;
-  /** Time after a join or respawn during which a player cannot be hit. */
+  /** Time after the match start or a respawn during which a player cannot be hit. */
   readonly spawnProtectionMs: number;
   readonly maxPlayers: number;
   readonly playerHeightMm: number;
+  /** Length of the lobby: the match starts this long after the room is created. */
+  readonly lobbyDurationMs: number;
+  /** Least distance between two points of the spawn list, in centimetres. Players start on distinct points. */
+  readonly minSpawnDistanceCm: number;
   readonly spawnPoints: readonly SpawnPoint[];
 }
 
@@ -33,8 +37,10 @@ export const DEFAULT_RULE_NUMBERS: MatchRuleNumbers = Object.freeze({
   headMultiplier: 2,
   respawnDelayMs: 3000,
   spawnProtectionMs: 1500,
-  maxPlayers: 8,
+  maxPlayers: 16,
   playerHeightMm: 1800,
+  lobbyDurationMs: 60_000,
+  minSpawnDistanceCm: 2000,
 });
 
 export interface ConfigError {
@@ -45,9 +51,14 @@ export interface ConfigError {
 /** Player ids and session ids. Keeps keys such as `__proto__` out of the state. */
 export const MATCH_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 
+/** Display names: 1 to 16 letters, digits, spaces, `_` or `-`, with no space at either end. */
+export const DISPLAY_NAME_PATTERN = /^[A-Za-z0-9_-](?:[A-Za-z0-9 _-]{0,14}[A-Za-z0-9_-])?$/;
+
+const COORDINATE_LIMIT = 1_000_000;
+
 const spawnPointSchema = z.strictObject({
-  x: z.number().int().min(-1_000_000).max(1_000_000),
-  z: z.number().int().min(-1_000_000).max(1_000_000),
+  x: z.number().int().min(-COORDINATE_LIMIT).max(COORDINATE_LIMIT),
+  z: z.number().int().min(-COORDINATE_LIMIT).max(COORDINATE_LIMIT),
 });
 
 const ruleNumbersShape = {
@@ -58,6 +69,8 @@ const ruleNumbersShape = {
   spawnProtectionMs: z.number().int().min(0).max(60_000),
   maxPlayers: z.number().int().min(1).max(32),
   playerHeightMm: z.number().int().min(500).max(5000),
+  lobbyDurationMs: z.number().int().min(1000).max(600_000),
+  minSpawnDistanceCm: z.number().int().min(0).max(100_000),
 };
 
 export const ruleNumbersSchema = z.strictObject(ruleNumbersShape);
@@ -70,11 +83,45 @@ export function issuesOf(error: z.ZodError, prefix = ''): readonly ConfigError[]
   }));
 }
 
+/**
+ * The spawn list must have a point for every player, and any two points must be at least `minSpawnDistanceCm` apart,
+ * so that players on distinct points always start that far from each other. Integer arithmetic: coordinates are within
+ * ±1,000,000 cm, so a squared distance stays below 2^53.
+ */
+function spawnListErrors(rules: MatchRules): readonly ConfigError[] {
+  const points = rules.spawnPoints;
+  const errors: ConfigError[] = [];
+  if (points.length < rules.maxPlayers) {
+    errors.push({ key: 'spawnPoints', message: `needs at least ${rules.maxPlayers} points for maxPlayers ${rules.maxPlayers}, has ${points.length}` });
+  }
+  const min = rules.minSpawnDistanceCm;
+  const minSquared = min * min;
+  for (let i = 0; i < points.length; i += 1) {
+    const a = points[i];
+    if (a === undefined) continue;
+    for (let j = i + 1; j < points.length; j += 1) {
+      const b = points[j];
+      if (b === undefined) continue;
+      const dx = a.x - b.x;
+      const dz = a.z - b.z;
+      const squared = dx * dx + dz * dz;
+      if (squared < minSquared) {
+        const metres = (Math.sqrt(squared) / 100).toFixed(2);
+        errors.push({ key: `spawnPoints.${i}`, message: `is ${metres} m from point ${j}; minSpawnDistanceCm needs ${min / 100} m` });
+      }
+    }
+  }
+  return errors;
+}
+
 /** Validates a complete set of rules, with every wrong key named. */
 export function validateMatchRules(raw: unknown): Result<MatchRules, readonly ConfigError[]> {
   const parsed = matchRulesSchema.safeParse(raw);
   if (!parsed.success) return err(issuesOf(parsed.error));
-  return ok(Object.freeze({ ...parsed.data, spawnPoints: Object.freeze(parsed.data.spawnPoints.map((p) => Object.freeze({ x: p.x, z: p.z }))) }));
+  const rules: MatchRules = Object.freeze({ ...parsed.data, spawnPoints: Object.freeze(parsed.data.spawnPoints.map((p) => Object.freeze({ x: p.x, z: p.z }))) });
+  const errors = spawnListErrors(rules);
+  if (errors.length > 0) return err(errors);
+  return ok(rules);
 }
 
 /**
@@ -90,6 +137,8 @@ export function rulesFingerprint(rules: MatchRules, hash: HashAlgorithm): string
     spawnProtectionMs: rules.spawnProtectionMs,
     maxPlayers: rules.maxPlayers,
     playerHeightMm: rules.playerHeightMm,
+    lobbyDurationMs: rules.lobbyDurationMs,
+    minSpawnDistanceCm: rules.minSpawnDistanceCm,
     spawnPoints: rules.spawnPoints.map((p) => ({ x: p.x, z: p.z })),
   });
 }

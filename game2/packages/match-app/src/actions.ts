@@ -1,10 +1,15 @@
 import type { ActionSpec, Schema } from '@syncengine/contracts';
 import { z } from 'zod';
-import { MATCH_ID_PATTERN } from './rules.js';
+import { DISPLAY_NAME_PATTERN, MATCH_ID_PATTERN } from './rules.js';
 
 const id = z.string().regex(MATCH_ID_PATTERN);
 
-const joinSchema = z.strictObject({ session: id, fingerprint: z.string().regex(/^[0-9a-f]{64}$/) });
+const joinSchema = z.strictObject({
+  session: id,
+  fingerprint: z.string().regex(/^[0-9a-f]{64}$/),
+  mode: z.enum(['create', 'join']),
+  name: z.string().regex(DISPLAY_NAME_PATTERN),
+});
 const leaveSchema = z.strictObject({ session: id });
 const hitSchema = z.strictObject({ target: id, part: z.enum(['head', 'body']) });
 const respawnSchema = z.strictObject({});
