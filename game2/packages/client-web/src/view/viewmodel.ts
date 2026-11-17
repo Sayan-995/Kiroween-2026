@@ -5,6 +5,7 @@ import {
   CanvasTexture,
   Euler,
   Group,
+  LoadingManager,
   LoopOnce,
   Matrix4,
   MeshStandardMaterial,
@@ -17,6 +18,8 @@ import {
 } from 'three';
 import type { AnimationAction, AnimationClip, Material, Mesh, MeshPhongMaterial, Object3D, SkinnedMesh, Texture } from 'three';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+import { DeferredTextureLoader } from './texture-source.js';
+import type { TextureSource } from './texture-source.js';
 import { DEFAULT_VIEWMODEL_ANIMATIONS } from './viewmodel-animations.js';
 import type { ViewmodelAnimations } from './viewmodel-animations.js';
 import { VIEWMODEL_PLACEMENT } from './viewmodel-placement.js';
@@ -48,6 +51,8 @@ export interface ViewmodelDeps {
   readonly warn: (message: string) => void;
   readonly placement?: ViewmodelPlacement;
   readonly animations?: ViewmodelAnimations;
+  /** Source of the compressed textures. Without it the FBX loads its plain pictures itself. */
+  readonly textures?: TextureSource;
 }
 
 /**
@@ -80,9 +85,11 @@ function createFlashTexture(): CanvasTexture {
   return new CanvasTexture(canvas);
 }
 
-/** Replaces the FBX Phong materials listed in the placement with standard materials that use the pack's PBR textures. */
-function applyStandardMaterials(model: Object3D, placement: ViewmodelPlacement, texturesUrl: string): void {
-  const textureLoader = new TextureLoader();
+/**
+ * Replaces the FBX Phong materials listed in the placement with standard materials that use the pack's PBR textures.
+ * `textureLoader` is a plain loader, or a `DeferredTextureLoader` whose stand-ins `TextureSource.resolveDeferred` fills in later.
+ */
+function applyStandardMaterials(model: Object3D, placement: ViewmodelPlacement, texturesUrl: string, textureLoader: { load(url: string): Texture }): void {
   const textures = new Map<string, Texture>();
   const texture = (file: string | undefined): Texture | null => {
     if (file === undefined) return null;
@@ -127,10 +134,15 @@ export async function loadViewmodel(url: string, deps: ViewmodelDeps): Promise<V
   const animations = deps.animations ?? DEFAULT_VIEWMODEL_ANIMATIONS;
   // The FBX names its textures by absolute paths on the author's machine; the loader keeps the file names only.
   const texturesUrl = new URL('textures/', new URL(url, location.href)).href;
-  const loader = new FBXLoader().setResourcePath(texturesUrl);
+  // With a texture source, the FBX's own pictures are not fetched while parsing; they are loaded afterwards, compressed when possible.
+  const manager = new LoadingManager();
+  const deferred = deps.textures === undefined ? undefined : new DeferredTextureLoader(manager);
+  if (deferred !== undefined) manager.addHandler(/\.(png|jpe?g)$/i, deferred);
+  const loader = new FBXLoader(manager).setResourcePath(texturesUrl);
   const model = await loader.loadAsync(url);
   model.scale.setScalar(placement.modelScale);
-  applyStandardMaterials(model, placement, texturesUrl);
+  applyStandardMaterials(model, placement, texturesUrl, deferred ?? new TextureLoader());
+  if (deps.textures !== undefined) await deps.textures.resolveDeferred(model);
 
   const rifleMeshes: SkinnedMesh[] = [];
   model.traverse((object) => {

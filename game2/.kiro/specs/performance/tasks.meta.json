@@ -1,0 +1,420 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1.1 Per-category render statistics": [
+      {
+        "executionId": "702c18ef-1b20-43df-9345-eb49bdae72ee",
+        "chatSessionId": "sess_dcabba25-7285-4343-9452-1390ad54d8bb",
+        "timestamp": 1794899591809
+      },
+      {
+        "executionId": "702c18ef-1b20-43df-9345-eb49bdae72ee",
+        "chatSessionId": "sess_dcabba25-7285-4343-9452-1390ad54d8bb",
+        "timestamp": 1794899888481
+      }
+    ],
+    "1.2 GPU and CPU frame time": [
+      {
+        "executionId": "096f003e-d44d-4f86-b9eb-a31846d2c546",
+        "chatSessionId": "sess_591e9fb5-86d8-43df-841f-855e590964c1",
+        "timestamp": 1794899908251
+      },
+      {
+        "executionId": "096f003e-d44d-4f86-b9eb-a31846d2c546",
+        "chatSessionId": "sess_591e9fb5-86d8-43df-841f-855e590964c1",
+        "timestamp": 1794900159271
+      }
+    ],
+    "1.3 A repeatable test route": [
+      {
+        "executionId": "096f003e-d44d-4f86-b9eb-a31846d2c546",
+        "chatSessionId": "sess_591e9fb5-86d8-43df-841f-855e590964c1",
+        "timestamp": 1794900163940
+      },
+      {
+        "executionId": "096f003e-d44d-4f86-b9eb-a31846d2c546",
+        "chatSessionId": "sess_591e9fb5-86d8-43df-841f-855e590964c1",
+        "timestamp": 1794901000310
+      }
+    ],
+    "1.4 Checkpoint": [
+      {
+        "executionId": "096f003e-d44d-4f86-b9eb-a31846d2c546",
+        "chatSessionId": "sess_591e9fb5-86d8-43df-841f-855e590964c1",
+        "timestamp": 1794901001419
+      },
+      {
+        "executionId": "096f003e-d44d-4f86-b9eb-a31846d2c546",
+        "chatSessionId": "sess_591e9fb5-86d8-43df-841f-855e590964c1",
+        "timestamp": 1794901109155
+      }
+    ],
+    "1. Measure first": [
+      {
+        "executionId": "096f003e-d44d-4f86-b9eb-a31846d2c546",
+        "chatSessionId": "sess_591e9fb5-86d8-43df-841f-855e590964c1",
+        "timestamp": 1794901109306
+      }
+    ],
+    "2.1 Quality presets in config": [
+      {
+        "executionId": "884a1add-6059-4982-805f-a94ef9bd4d61",
+        "chatSessionId": "sess_d23d27da-3659-4ef9-a005-c4d23c5f1b4b",
+        "timestamp": 1794901131797
+      }
+    ],
+    "2.2 Render scale": [
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794902413596
+      },
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794902431656
+      },
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794903102807
+      }
+    ],
+    "2.3 Manual quality choice": [
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794902414566
+      },
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794903107873
+      }
+    ],
+    "2.4 Checkpoint": [
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794902415509
+      },
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794903308378
+      },
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794904317610
+      }
+    ],
+    "3.1 Inspect how trees and plants are drawn": [
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794902415925
+      },
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794904321465
+      },
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794904502836
+      }
+    ],
+    "3.2 Instancing and chunking": [
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794902416308
+      },
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794904506479
+      },
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794904848508
+      }
+    ],
+    "3.3 Levels of detail for trees": [
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794902416736
+      },
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794904852102
+      },
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794905664975
+      }
+    ],
+    "3.4 Distance culling and density for grass and small plants": [
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794902417119
+      },
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794905683503
+      }
+    ],
+    "3.5 Frustum and occlusion shortcuts": [
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794902417717
+      },
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794906477242
+      },
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794908648884
+      }
+    ],
+    "3.6 Checkpoint": [
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794902418002
+      },
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794908653507
+      },
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794909050458
+      }
+    ],
+    "4.1 Terrain in chunks": [
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794902418264
+      },
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794910804223
+      }
+    ],
+    "4.2 Cheaper water on lower presets": [
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794902418705
+      },
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794910913473
+      },
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794911222385
+      }
+    ],
+    "4.3 Checkpoint": [
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794902418983
+      },
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794911231802
+      }
+    ],
+    "5.1 Shadow budget": [
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794902419227
+      },
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794909058270
+      },
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794910791519
+      }
+    ],
+    "5.2 Post-processing": [
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794902420140
+      },
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794912058136
+      },
+      {
+        "executionId": "272ab978-6e10-4083-a51f-05f4675ff3c3",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794914454738
+      }
+    ],
+    "5.3 Particles and effects": [
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794902420315
+      },
+      {
+        "executionId": "272ab978-6e10-4083-a51f-05f4675ff3c3",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794914459822
+      },
+      {
+        "executionId": "272ab978-6e10-4083-a51f-05f4675ff3c3",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794914674736
+      }
+    ],
+    "5.4 Checkpoint": [
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794902420765
+      },
+      {
+        "executionId": "272ab978-6e10-4083-a51f-05f4675ff3c3",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794914682658
+      }
+    ],
+    "6.1 Texture compression": [
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794902421183
+      },
+      {
+        "executionId": "a163eb37-ab30-4564-a54a-e8318ed89af8",
+        "chatSessionId": "sess_4b47baaf-0dfe-4f18-9800-2ca5408f56ac",
+        "timestamp": 1794920934564
+      },
+      {
+        "executionId": "04ce6ae6-ec3e-45d0-934f-f1078e2eafcc",
+        "chatSessionId": "sess_4b47baaf-0dfe-4f18-9800-2ca5408f56ac",
+        "timestamp": 1794929350318
+      },
+      {
+        "executionId": "04ce6ae6-ec3e-45d0-934f-f1078e2eafcc",
+        "chatSessionId": "sess_4b47baaf-0dfe-4f18-9800-2ca5408f56ac",
+        "timestamp": 1794930391446
+      }
+    ],
+    "6.2 Mesh compression": [
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794902421528
+      }
+    ],
+    "6.3 Loading": [
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794902422124
+      }
+    ],
+    "6.4 Checkpoint": [
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794902422676
+      }
+    ],
+    "7.1 Allocation and traversal audit": [
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794902423047
+      }
+    ],
+    "7.2 Move work off the main thread if the profile asks for it": [
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794902423473
+      }
+    ],
+    "7.3 Checkpoint": [
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794902423884
+      }
+    ],
+    "8.1 Assess whether a WebGPU renderer would help after tasks 1 to 7, and write the finding in the Results log. Do this only if the target still is not met": [
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794902424194
+      }
+    ],
+    "9.1 Run the test route on three kinds of machine: an integrated GPU laptop, a mid laptop GPU, and a desktop GPU. Record fps, GPU time and the chosen preset for each": [
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794902424650
+      }
+    ],
+    "9.2 Compare with the budget table, update the table with the final numbers, and list what is still too slow": [
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794902425061
+      }
+    ],
+    "9.3 Update `README.md` with the quality presets, the debug-panel keys and the performance numbers": [
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794902425408
+      }
+    ],
+    "2. Adjustable quality": [
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794904318216
+      }
+    ],
+    "3. Fewer triangles from vegetation": [
+      {
+        "executionId": "7beca11d-8839-4b93-b520-562debef307f",
+        "chatSessionId": "sess_2d1edb0a-d353-4c9f-91ac-90ab4df6761d",
+        "timestamp": 1794909051200
+      }
+    ]
+  }
+}

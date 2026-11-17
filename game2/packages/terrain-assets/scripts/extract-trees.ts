@@ -4,7 +4,7 @@
 import { Document, NodeIO } from '@gltf-transform/core';
 import type { Material, Node } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -30,7 +30,7 @@ const STUMPS: readonly (readonly [number, number])[] = [
 /** Share of leaf pieces kept, and the height share of the trunk kept, per level of detail. */
 const LEVELS = [
   { leaves: 0.6, trunk: 1 },
-  { leaves: 0.45, trunk: 0.55 },
+  { leaves: 0.3, trunk: 0.35 },
   { leaves: 0.2, trunk: 0.2 },
 ] as const;
 
@@ -409,6 +409,8 @@ STUMPS.forEach(([radius, height], n) => addMesh(`stump${n}`, makeStump(radius, h
 
 mkdirSync(target, { recursive: true });
 await new NodeIO().write(join(target, 'trees.glb'), output);
+// The compressed copy made by `pnpm assets:prepare` is of the old trees now; the client falls back to trees.glb until prepare runs again.
+rmSync(join(target, 'trees.ktx2.glb'), { force: true });
 copyFileSync(join(source, 'license.txt'), join(target, 'license.txt'));
 writeFileSync(join(target, 'trees.json'), `${JSON.stringify({ variants: TREES.length, levels: LEVELS.length }, null, 2)}\n`);
 console.log(summary.join('\n'));

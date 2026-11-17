@@ -22,11 +22,17 @@ import type { TreeKind } from './tree-crowns.js';
 import { createSky } from './sky.js';
 import { shrinkTexture } from './texture-size.js';
 import { createTreeForest } from './tree-forest.js';
-import type { Forest } from './tree-forest.js';
+import { createTreeImpostors } from './tree-impostor.js';
+import type { Forest, ForestDistances, ShadowArea } from './tree-forest.js';
+import type { TreeImpostors } from './tree-impostor.js';
 import { loadTreeModels } from './tree-models.js';
 import { enhanceBark, enhanceGround, enhanceLeaves, enhanceRock, isStandardMaterial } from './terrain-materials.js';
 import type { TerrainShaderInputs } from './terrain-materials.js';
+import { createShadowSchedule } from './shadow-schedule.js';
 import { createVegetation } from './vegetation.js';
+import type { QualitySettings } from '../../quality/quality-config.js';
+import type { QualityController } from '../../quality/quality-controller.js';
+import type { TextureSource } from '../texture-source.js';
 
 export interface EnvironmentOptions {
   readonly renderer: WebGLRenderer;
@@ -46,9 +52,17 @@ export interface EnvironmentOptions {
   readonly shadowMapSize?: number;
   /** 0 to 1. Scales how many plants are placed. */
   readonly plantDensity?: number;
+  /** Where the tree level distances and the tree shadow setting come from. Followed live. Without it the High values are used. */
+  readonly quality?: Pick<QualityController, 'settings' | 'subscribe'>;
+  /** Source of the compressed tree textures. Without it the plain tree file is loaded. */
+  readonly textures?: TextureSource;
 }
 
 export interface Environment {
+  /** What the placed scenery knows about the ground (blocked spots, large water). Read-only, for tools such as the test route. */
+  readonly ground: GroundMap;
+  /** Where the trees stand. */
+  readonly treeSites: readonly { readonly x: number; readonly z: number }[];
   update(deltaSeconds: number, camera: Camera, feet: { readonly x: number; readonly y: number; readonly z: number }): void;
   /** Lets characters and other moving things throw shadows. Safe to call repeatedly. */
   castShadowsFrom(root: Object3D): void;
@@ -70,6 +84,16 @@ const TREE_KINDS: readonly TreeKind[] = [
   { leaf: 'Leaves2', trunk: 'Bark2' },
   { leaf: 'Leaves.001', trunk: 'Bark' },
 ];
+
+/** The value of the ground shader's water switch for a preset: 1 for the simple water, 0 for the full one. */
+export function waterSimpleOf(settings: QualitySettings | undefined): number {
+  return settings?.water === 'simple' ? 1 : 0;
+}
+
+/** The distances where trees change level and stop being drawn, from a preset. */
+function treeDistancesOf(settings: QualitySettings): ForestDistances {
+  return { detailed: settings.treeLod.detailedMeters, medium: settings.treeLod.mediumMeters, far: settings.treeLod.farMeters };
+}
 
 function materialsOf(mesh: Mesh): Material[] {
   return Array.isArray(mesh.material) ? mesh.material : [mesh.material];
@@ -115,8 +139,10 @@ async function readGroundColor(doc: Document, url: string): Promise<{ width: num
 export async function createEnvironment(options: EnvironmentOptions): Promise<Environment> {
   const { renderer, scene, terrain, doc } = options;
   const seed = options.seed ?? 20260;
-  const extent = options.shadowExtent ?? 80;
-  const shadowMapSize = options.shadowMapSize ?? 2048;
+  // Shadow size and map resolution come from the preset when there is one, and follow it live. The options are the fallback.
+  const initialShadows = options.quality?.settings.shadows;
+  let extent = initialShadows?.extentMeters ?? options.shadowExtent ?? 80;
+  let shadowMapSize = initialShadows?.mapSize ?? options.shadowMapSize ?? 2048;
   const maxAnisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 
   const noise = createNoiseField(256, seed);
@@ -134,11 +160,16 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
   // Renderer: soft shadows, daylight exposure.
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
+  // The shadow map is drawn when the schedule says so (every frame on High), not on every render.
+  const previousShadowAutoUpdate = renderer.shadowMap.autoUpdate;
+  renderer.shadowMap.autoUpdate = false;
+  const schedule = createShadowSchedule(initialShadows?.updateEveryFrames, initialShadows?.staleMeters);
   renderer.toneMappingExposure = 1.0;
 
   // Sky dome, haze and a lighting environment captured from the sky itself.
   const sky = createSky(SKY, SUN_DIRECTION, noise.texture);
   scene.background = null;
+  sky.dome.name = 'sky-dome';
   scene.add(sky.dome);
   const restoreFog = installHaze(SUN_DIRECTION);
   scene.fog = new FogExp2(new Color(SKY.horizon), FOG_DENSITY);
@@ -154,7 +185,7 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
   const hemisphere = new HemisphereLight(0xcfe2ff, 0x6c7a47, 1.05);
   scene.add(hemisphere);
   const sun = new DirectionalLight(SKY.sun, 3.1);
-  sun.castShadow = true;
+  sun.castShadow = initialShadows?.enabled ?? true;
   sun.shadow.mapSize.set(shadowMapSize, shadowMapSize);
   const shadowCamera = sun.shadow.camera;
   shadowCamera.left = -extent;
@@ -171,6 +202,12 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
   sun.shadow.intensity = 0.62;
   scene.add(sun, sun.target);
 
+  // 1 draws the cheaper water, 0 the full look (also when there is no preset). Followed live from the preset.
+  const waterSimple: IUniform<number> = { value: waterSimpleOf(options.quality?.settings) };
+  const stopWaterQuality = options.quality?.subscribe((next) => {
+    waterSimple.value = waterSimpleOf(next);
+  });
+
   // Materials of the terrain model, found by name so a different model is simply left alone.
   const patched = new Set<Material>();
   terrain.traverse((child) => {
@@ -185,7 +222,7 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
       }
       if (patched.has(material)) continue;
       patched.add(material);
-      if (material.name === 'TerrainShader') enhanceGround(material, inputs);
+      if (material.name === 'TerrainShader') enhanceGround(material, inputs, waterSimple);
       else if (material.name === 'Rock') enhanceRock(material, inputs);
       else if (LEAF_MATERIALS.includes(material.name)) enhanceLeaves(material, inputs);
       else if (TRUNK_MATERIALS.includes(material.name)) {
@@ -211,6 +248,7 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
     noise,
     time,
     seed,
+    ...(options.quality === undefined ? {} : { quality: options.quality }),
     stoneGeometry: stone?.geometry,
     stoneMaterial: stone?.material,
     density: Math.min(1, Math.max(0.2, options.plantDensity ?? 1)),
@@ -222,11 +260,35 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
   // Real trees in place of the model's flat leaf cards. If the tree file is missing, the model's own trees stay.
   let forest: Forest | undefined;
   let treesShown = true;
-  let treeShadows = true;
+  // Tree shadows need both the preset and the debug switch (F7).
+  let presetTreeShadows = initialShadows === undefined ? true : initialShadows.enabled && initialShadows.treeShadows;
+  let debugTreeShadows = true;
+  let stopQuality: (() => void) | undefined;
   try {
-    const models = await loadTreeModels(`${options.assetBase}/trees/trees.glb`, doc, maxAnisotropy, time);
-    forest = createTreeForest({ sites: layout.sites, models, seed });
-    scene.add(forest.group);
+    const models = await loadTreeModels(`${options.assetBase}/trees/trees.glb`, doc, maxAnisotropy, time, options.textures);
+    // Far trees are crossed quads textured from a picture of each tree made now. If that is not possible the simplest mesh level stays.
+    let impostors: TreeImpostors | undefined;
+    try {
+      impostors = createTreeImpostors({ renderer, models, anisotropy: maxAnisotropy });
+    } catch (cause) {
+      console.warn(`Tree impostors not used: ${String(cause)}`);
+    }
+    const settings = options.quality?.settings;
+    const created = createTreeForest({
+      sites: layout.sites,
+      models,
+      seed,
+      ...(impostors === undefined ? {} : { impostors }),
+      ...(settings === undefined ? {} : { distances: treeDistancesOf(settings) }),
+    });
+    forest = created;
+    created.setShadows(presetTreeShadows && debugTreeShadows);
+    stopQuality = options.quality?.subscribe((next) => {
+      created.setDistances(treeDistancesOf(next));
+      presetTreeShadows = next.shadows.enabled && next.shadows.treeShadows;
+      created.setShadows(presetTreeShadows && debugTreeShadows);
+    });
+    scene.add(created.group);
     terrain.traverse((child) => {
       const mesh = child as Mesh;
       if (mesh.isMesh !== true) return;
@@ -257,7 +319,7 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
 
   // The shadow box follows the player
   // The shadow box follows the player in whole shadow-map texels, so shadow edges do not crawl.
-  const texel = (2 * extent) / shadowMapSize;
+  let texel = (2 * extent) / shadowMapSize;
   const lightDirection = SUN_DIRECTION.clone();
   const right = new Vector3(0, 1, 0).cross(lightDirection).normalize();
   const up = lightDirection.clone().cross(right).normalize();
@@ -273,15 +335,57 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
     sun.target.updateMatrixWorld();
   };
   follow(options.focus.x, 0, options.focus.z);
+  // Where the shadow map lies, for the trees. The vectors and the centre are the live ones, so this object is made once.
+  const shadowArea: { -readonly [K in keyof ShadowArea]: ShadowArea[K] } = { centre: sun.target.position, right, up, halfWidth: extent };
 
+  // Characters and other movers that were handed over, so their shadow setting can change live.
+  const shadowCasters = new Set<Object3D>();
+  let characterShadows = initialShadows === undefined ? true : initialShadows.enabled && initialShadows.characterShadows;
+  const applyCharacterShadows = (root: Object3D): void => {
+    root.traverse((child) => {
+      const mesh = child as Mesh;
+      if (mesh.isMesh === true && mesh.castShadow !== characterShadows) mesh.castShadow = characterShadows;
+    });
+  };
+
+  /** Takes over the shadow fields of a preset: area, map resolution, redraw rate, and whether characters cast. */
+  const applyShadowSettings = (shadows: QualitySettings['shadows']): void => {
+    sun.castShadow = shadows.enabled;
+    characterShadows = shadows.enabled && shadows.characterShadows;
+    for (const root of shadowCasters) applyCharacterShadows(root);
+    schedule.configure(shadows.updateEveryFrames, shadows.staleMeters);
+    schedule.invalidate();
+    if (shadows.extentMeters !== extent) {
+      extent = shadows.extentMeters;
+      shadowCamera.left = -extent;
+      shadowCamera.right = extent;
+      shadowCamera.top = extent;
+      shadowCamera.bottom = -extent;
+      shadowCamera.updateProjectionMatrix();
+      shadowArea.halfWidth = extent;
+    }
+    if (shadows.mapSize !== shadowMapSize) {
+      shadowMapSize = shadows.mapSize;
+      sun.shadow.mapSize.set(shadowMapSize, shadowMapSize);
+      // The map is made again at the new size on the next draw.
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+    }
+    texel = (2 * extent) / shadowMapSize;
+    follow(shadowArea.centre.x, shadowArea.centre.y, shadowArea.centre.z);
+  };
+  const stopShadowQuality = options.quality?.subscribe((next) => applyShadowSettings(next.shadows));
   return {
+    ground,
+    treeSites: layout.sites,
     update(deltaSeconds, camera, feet): void {
       time.value += deltaSeconds;
       sky.setTime(time.value);
       sky.dome.position.copy(camera.position);
       follow(feet.x, feet.y, feet.z);
+      if (sun.castShadow && schedule.due(centre.x, centre.y, centre.z, lightDirection.x, lightDirection.y, lightDirection.z)) renderer.shadowMap.needsUpdate = true;
       vegetation.update(feet.x, feet.z);
-      forest?.update(camera);
+      forest?.update(camera, shadowArea);
       const viewHeight = options.renderer.domElement.height;
       atmosphere.update(camera, viewHeight);
       waterEffects.setViewHeight(viewHeight);
@@ -308,16 +412,18 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
       forest?.setVisible(treesShown);
     },
     toggleTreeShadows(): void {
-      treeShadows = !treeShadows;
-      forest?.setShadows(treeShadows);
+      debugTreeShadows = !debugTreeShadows;
+      forest?.setShadows(presetTreeShadows && debugTreeShadows);
     },
     castShadowsFrom(root): void {
-      root.traverse((child) => {
-        const mesh = child as Mesh;
-        if (mesh.isMesh === true && !mesh.castShadow) mesh.castShadow = true;
-      });
+      shadowCasters.add(root);
+      applyCharacterShadows(root);
     },
     dispose(): void {
+      stopQuality?.();
+      stopWaterQuality?.();
+      stopShadowQuality?.();
+      renderer.shadowMap.autoUpdate = previousShadowAutoUpdate;
       vegetation.dispose();
       forest?.dispose();
       atmosphere.dispose();

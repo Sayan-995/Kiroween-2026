@@ -59,6 +59,7 @@ function bindInputs(shader: WebGLProgramParametersWithUniforms, inputs: TerrainS
 const GROUND_PARS = /* glsl */ `
 uniform sampler2D uTreeMask;
 uniform vec4 uTreeMaskRect;
+uniform float uWaterSimple;
 `;
 
 const GROUND_COLOR = /* glsl */ `
@@ -118,22 +119,26 @@ vec3 gLand = gMixed * mix(1.0, gDetail, gNear * (1.0 - gWater));
 float gDepth = smoothstep(0.08, 0.42, gBase.b - max(gBase.r, gBase.g)) * (0.5 + 0.5 * gCoarse);
 vec3 gBed = mix(vec3(0.20, 0.17, 0.11), vec3(0.34, 0.29, 0.20), gMid);
 vec2 gFlow = vec2(uTime * 0.035, uTime * 0.02);
-float gCaustic = texture2D(uNoise, gP * 0.55 + gFlow).g * texture2D(uNoise, gP * 0.71 - gFlow.yx * 1.3 + 0.3).g;
-gBed *= 0.92 + 0.5 * smoothstep(0.14, 0.36, gCaustic);
+if (uWaterSimple < 0.5) {
+  float gCaustic = texture2D(uNoise, gP * 0.55 + gFlow).g * texture2D(uNoise, gP * 0.71 - gFlow.yx * 1.3 + 0.3).g;
+  gBed *= 0.92 + 0.5 * smoothstep(0.14, 0.36, gCaustic);
+}
 vec3 gDeep = vec3(0.01, 0.07, 0.14);
 vec3 gShallow = vec3(0.045, 0.2, 0.3);
 vec3 gWaterColor = mix(gBed * gShallow * 3.4, gDeep, gDepth * 0.9);
-vec2 gR1 = texture2D(uGrad, gP * 0.33 + gFlow * 1.5).rg - 0.5;
-vec2 gR2 = texture2D(uGrad, gP * 0.87 - gFlow.yx * 2.4).rg - 0.5;
-gRipple = vec3(gR1.x + 0.6 * gR2.x, 0.0, gR1.y + 0.6 * gR2.y);
-// Foam: a bright wavering line right at the shore, and lines of foam that wash in over the shallows.
-float gShallow01 = smoothstep(0.08, 0.42, gBase.b - max(gBase.r, gBase.g));
-float gFoamNoise = texture2D(uNoise, gP * 0.9 + vec2(uTime * 0.02, -uTime * 0.015)).g;
-float gWash = 0.5 + 0.5 * sin(gShallow01 * 26.0 - uTime * 1.3 + gFoamNoise * 6.0);
-float gShore = 1.0 - smoothstep(0.0, 0.16, gShallow01);
-float gEdgeLine = (1.0 - smoothstep(0.0, 0.05, gShallow01)) * smoothstep(0.42, 0.7, gFoamNoise + 0.2) * 0.25;
-gFoam = clamp(gShore * smoothstep(0.6, 0.95, gWash * 0.7 + gFoamNoise * 0.5) * 0.18 + gEdgeLine, 0.0, 1.0) * gWater;
-gWaterColor = mix(gWaterColor, vec3(0.78, 0.86, 0.88), gFoam * 0.45);
+if (uWaterSimple < 0.5) {
+  vec2 gR1 = texture2D(uGrad, gP * 0.33 + gFlow * 1.5).rg - 0.5;
+  vec2 gR2 = texture2D(uGrad, gP * 0.87 - gFlow.yx * 2.4).rg - 0.5;
+  gRipple = vec3(gR1.x + 0.6 * gR2.x, 0.0, gR1.y + 0.6 * gR2.y);
+  // Foam: a bright wavering line right at the shore, and lines of foam that wash in over the shallows.
+  float gShallow01 = smoothstep(0.08, 0.42, gBase.b - max(gBase.r, gBase.g));
+  float gFoamNoise = texture2D(uNoise, gP * 0.9 + vec2(uTime * 0.02, -uTime * 0.015)).g;
+  float gWash = 0.5 + 0.5 * sin(gShallow01 * 26.0 - uTime * 1.3 + gFoamNoise * 6.0);
+  float gShore = 1.0 - smoothstep(0.0, 0.16, gShallow01);
+  float gEdgeLine = (1.0 - smoothstep(0.0, 0.05, gShallow01)) * smoothstep(0.42, 0.7, gFoamNoise + 0.2) * 0.25;
+  gFoam = clamp(gShore * smoothstep(0.6, 0.95, gWash * 0.7 + gFoamNoise * 0.5) * 0.18 + gEdgeLine, 0.0, 1.0) * gWater;
+  gWaterColor = mix(gWaterColor, vec3(0.78, 0.86, 0.88), gFoam * 0.45);
+}
 diffuseColor.rgb = mix(gLand, gWaterColor, gWater);
 diffuseColor.rgb *= cloudShadow(gP, uTime, uNoise);
 `;
@@ -147,12 +152,17 @@ vec3 gWN = normalize(gN + gPert * gNear * (1.0 - gWater) * 1.4 + gRipple * gWate
 normal = normalize((viewMatrix * vec4(gWN, 0.0)).xyz);
 `;
 
-/** Adds fine ground detail, natural grass/dirt/rock mixing, and glossy water on top of the baked ground colour. */
-export function enhanceGround(material: MeshStandardMaterial, inputs: TerrainShaderInputs): void {
+/**
+ * Adds fine ground detail, natural grass/dirt/rock mixing, and glossy water on top of the baked ground colour.
+ * `waterSimple` is 0 for the full water and 1 for the cheaper one (no light patterns, ripples or foam).
+ * The shader reads it every frame, so changing its value needs no recompile.
+ */
+export function enhanceGround(material: MeshStandardMaterial, inputs: TerrainShaderInputs, waterSimple: IUniform<number>): void {
   material.metalness = 0;
   material.roughness = 0.94;
   material.onBeforeCompile = (shader): void => {
     bindInputs(shader, inputs);
+    shader.uniforms['uWaterSimple'] = waterSimple;
     patchVertex(shader, '');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${WORLD_VARYINGS_FRAGMENT}\n${GROUND_PARS}`)
@@ -160,7 +170,7 @@ export function enhanceGround(material: MeshStandardMaterial, inputs: TerrainSha
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${GROUND_ROUGHNESS}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${GROUND_NORMAL}`);
   };
-  material.customProgramCacheKey = (): string => 'ground-detail-4';
+  material.customProgramCacheKey = (): string => 'ground-detail-5';
   material.needsUpdate = true;
 }
 

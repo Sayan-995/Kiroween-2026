@@ -18,7 +18,8 @@
     "@game2/sim": "workspace:*",
     "@game2/terrain-assets": "workspace:*",
     "pure-rand": "8.4.2",
-    "three": "0.187.0"
+    "three": "0.187.0",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "26.6.6",
