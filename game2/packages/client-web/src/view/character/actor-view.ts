@@ -47,8 +47,8 @@ interface Holder {
 
 /**
  * Draws one character. The view places it, turns it to its heading and keeps the name plate. What is drawn comes from
- * a body per form, made on first use and kept: when a snapshot names another form, the bodies trade places
- * during the transform effect.
+ * a body per form, all made when the character is added and kept hidden until used, so a first change of form does not
+ * build a body mid-game: when a snapshot names another form, the bodies trade places during the transform effect.
  */
 export function createActorView(id: ActorId, bodies: ReadonlyMap<FormId, BodyFactory>, options: ActorViewOptions = { showHealthBar: true }): ActorView {
   const root = new Group();
@@ -77,6 +77,9 @@ export function createActorView(id: ActorId, bodies: ReadonlyMap<FormId, BodyFac
     holders.set(form, created);
     return created;
   };
+
+  // Every form's body now, while the character is added, not in the frame of its first change of form.
+  for (const form of bodies.keys()) holderFor(form);
 
   const nameplate = createNameplate();
   root.add(nameplate.sprite);

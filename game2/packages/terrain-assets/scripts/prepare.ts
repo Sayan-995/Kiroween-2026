@@ -7,7 +7,11 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { buildCollisionFile, collisionSetSchema } from '../src/build.ts';
+import { thinTrees, treeThinningSchema } from '../src/thin-trees.ts';
 import { sha256Hex } from '../src/collision-file.ts';
+import { createKtx2Toolkit } from '../src/ktx2-toolkit.ts';
+import { textureCompressionSchema } from '../src/texture-compression.ts';
+import { describeTextures, prepareTextures } from './prepare-textures.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const game2 = resolve(here, '..', '..', '..');
@@ -35,6 +39,8 @@ const formsManifest = join(game2, 'config', 'forms.json');
 // The panorama that fills the view while the player changes form (an equirectangular picture).
 const transformTexture = join(assetsRoot, 'Transformation', 'textures', 'texture_0.jpeg');
 const transformTarget = join(publicAssets, 'transform');
+// GPU-compressed (KTX2) copies of the textures are made next to the plain ones, see config/texture-compression.json.
+const textureConfigPath = join(game2, 'config', 'texture-compression.json');
 const audioSource = join(assetsRoot, 'audio');
 const audioTarget = join(publicAssets, 'audio');
 const audioFile = /\.(mp3|wav|ogg|m4a)$/i;
@@ -47,6 +53,14 @@ function fail(message: string): never {
 const configPath = join(game2, 'config', 'collision-set.json');
 const configParsed = collisionSetSchema.safeParse(JSON.parse(readFileSync(configPath, 'utf8')));
 if (!configParsed.success) fail(`invalid ${configPath}: ${configParsed.error.message}`);
+// Tree thinning is optional: without config/tree-thinning.json the terrain is copied unchanged.
+const thinningPath = join(game2, 'config', 'tree-thinning.json');
+const thinningParsed = existsSync(thinningPath) ? treeThinningSchema.safeParse(JSON.parse(readFileSync(thinningPath, 'utf8'))) : undefined;
+if (thinningParsed !== undefined && !thinningParsed.success) fail(`invalid ${thinningPath}: ${thinningParsed.error.message}`);
+
+const textureConfigParsed = existsSync(textureConfigPath) ? textureCompressionSchema.safeParse(JSON.parse(readFileSync(textureConfigPath, 'utf8'))) : undefined;
+if (textureConfigParsed === undefined) fail(`missing ${textureConfigPath}`);
+if (!textureConfigParsed.success) fail(`invalid ${textureConfigPath}: ${textureConfigParsed.error.message}`);
 
 for (const required of [join(terrainSource, 'scene.gltf'), join(terrainSource, 'scene.bin'), join(terrainSource, 'license.txt'), fppModel, fppTextures, fppLicense, join(audioSource, 'license.txt')]) {
   if (!existsSync(required)) fail(`missing source file ${required}`);
@@ -114,6 +128,8 @@ const gltfBytes = readFileSync(join(terrainSource, 'scene.gltf'));
 const sourceSha256 = sha256Hex(gltfBytes);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 const document = await io.read(join(terrainSource, 'scene.gltf'));
+// Thin the trees before the collision file is built, so the removed trunks stop blocking movement too.
+const thinning = thinningParsed?.success === true ? thinTrees(document, thinningParsed.data) : undefined;
 const built = buildCollisionFile(
   { document, sourceName: 'scene.gltf', sourceSha256, binaryName: 'terrain.collision.bin' },
   configParsed.data,
@@ -126,6 +142,8 @@ rmSync(fppTarget, { recursive: true, force: true });
 mkdirSync(join(fppTarget, 'textures'), { recursive: true });
 
 cpSync(terrainSource, terrainTarget, { recursive: true });
+// With thinning, the model the client draws is the thinned document, written over the copied scene.gltf and scene.bin.
+if (thinning !== undefined) await io.write(join(terrainTarget, 'scene.gltf'), document);
 // The FBX refers to its textures by absolute paths on the author's machine; the client maps them to textures/<name>.
 cpSync(fppModel, join(fppTarget, 'weapon.fbx'));
 cpSync(fppLicense, join(fppTarget, 'license.txt'));
@@ -164,8 +182,24 @@ cpSync(join(game2, 'config', 'spawn.json'), join(publicAssets, 'spawn.json'));
 writeFileSync(join(terrainTarget, 'terrain.collision.json'), built.value.manifestText);
 writeFileSync(join(terrainTarget, 'terrain.collision.bin'), built.value.binary);
 
+// KTX2 textures, the shrunk plain copies and the transcoder. The terrain document is changed by this step, so nothing may use it afterwards.
+const textureLines = await prepareTextures({
+  config: textureConfigParsed.data,
+  toolkit: createKtx2Toolkit(),
+  io,
+  terrainDocument: document,
+  terrainTarget,
+  animals: animalCopies.map((animal) => ({ folder: animal.to, model: animal.files[0] ?? '' })),
+  treesFile: join(publicAssets, 'trees', 'trees.glb'),
+  fppTarget,
+  rifleTarget,
+  panoramaTarget: transformTarget,
+  basisTarget: join(publicAssets, 'basis'),
+  clientPackageJson: join(game2, 'packages', 'client-web', 'package.json'),
+});
+
 const copiedSha256 = sha256Hex(readFileSync(join(terrainTarget, 'scene.gltf')));
-if (copiedSha256 !== sourceSha256) fail('the copied scene.gltf does not match the source hash');
+if (thinning === undefined && copiedSha256 !== sourceSha256) fail('the copied scene.gltf does not match the source hash');
 
 const m = built.value.manifest;
 const r = (n: number): string => n.toFixed(2);
@@ -175,6 +209,11 @@ console.log(`Third-person character (${tppFiles.length} files) copied to ${tppTa
 console.log(`Rifle copied to ${rifleTarget}`);
 console.log(`${animalCopies.length} animal model folder(s) copied to ${join(publicAssets, 'animals')}`);
 console.log(`${audioNames.length} sound files copied to ${audioTarget}`);
+for (const line of describeTextures(textureLines)) console.log(line);
 console.log(`Collision: ${m.triangleCount} triangles, ${m.vertexCount} vertices, ${m.binary.byteLength} bytes`);
 console.log(`Bounds: x ${r(m.bounds.min.x)}..${r(m.bounds.max.x)}, y ${r(m.bounds.min.y)}..${r(m.bounds.max.y)}, z ${r(m.bounds.min.z)}..${r(m.bounds.max.z)}`);
 console.log(`Source scene.gltf sha256 ${sourceSha256}`);
+if (thinning !== undefined) {
+  console.log(`Trees: ${thinning.treesBefore - thinning.treesRemoved} of ${thinning.treesBefore} kept (${thinning.treesRemoved} removed with ${thinning.leafCardsRemoved} leaf cards, ${thinning.trianglesRemoved} triangles)`);
+  console.log(`Thinned scene.gltf sha256 ${copiedSha256}`);
+}

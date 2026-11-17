@@ -3,11 +3,13 @@ import type { FormId } from '@game2/contracts';
 import type { FormRegistry, FormSpec } from '@game2/sim';
 import type { BodyFactory } from '../view/character/actor-body.js';
 import { createEagleBodyFactory, loadEagleModel } from '../view/character/eagle-body.js';
+import type { TextureSource } from '../view/texture-source.js';
 
 interface BodyLoaderContext {
   readonly spec: FormSpec;
   /** Base URL of the prepared assets, for example `/assets`. */
   readonly assetBase: string;
+  readonly textures: TextureSource | undefined;
 }
 
 /** Loads whatever a form's body needs and returns its factory. Rejects when the files cannot be loaded. */
@@ -15,10 +17,10 @@ type BodyLoader = (context: BodyLoaderContext) => Promise<BodyFactory>;
 
 /** The bodies of the animals, by form id. A new animal adds one entry here and one entry in `config/forms.json`. */
 const BODY_LOADERS: Readonly<Record<FormId, BodyLoader>> = {
-  eagle: async ({ spec, assetBase }) => {
+  eagle: async ({ spec, assetBase, textures }) => {
     const asset = spec.asset;
     if (asset === undefined) throw new Error('the form has no asset');
-    return createEagleBodyFactory(await loadEagleModel(`${assetBase}/${asset.folder}/${asset.model}`), spec.posture);
+    return createEagleBodyFactory(await loadEagleModel(`${assetBase}/${asset.folder}/${asset.model}`, textures), spec.posture);
   },
 };
 
@@ -30,7 +32,7 @@ export interface FormBodies {
 }
 
 /** Makes the body factories of every form in the registry. The soldier's factory comes from the character assets. */
-export async function loadFormBodies(registry: FormRegistry, soldier: BodyFactory | undefined, assetBase: string): Promise<FormBodies> {
+export async function loadFormBodies(registry: FormRegistry, soldier: BodyFactory | undefined, assetBase: string, textures?: TextureSource): Promise<FormBodies> {
   const bodies = new Map<FormId, BodyFactory>();
   const failures = new Map<FormId, string>();
   if (soldier !== undefined) bodies.set(SOLDIER_FORM, soldier);
@@ -42,7 +44,7 @@ export async function loadFormBodies(registry: FormRegistry, soldier: BodyFactor
       continue;
     }
     try {
-      bodies.set(id, await loader({ spec: registry.spec(id), assetBase }));
+      bodies.set(id, await loader({ spec: registry.spec(id), assetBase, textures }));
     } catch (cause) {
       failures.set(id, String(cause));
     }

@@ -4,6 +4,7 @@ import { Group } from 'three';
 import type { Object3D, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import type { TextureSource } from '../texture-source.js';
 import type { ActorBody, BodyFactory, BodyFrame } from './actor-body.js';
 
 /** The loaded eagle, kept at rest. Every body clones it, so the geometry and the texture are shared. */
@@ -12,8 +13,8 @@ export interface EagleModel {
 }
 
 /** Loads the eagle glTF once. The material is made opaque here, so every clone is solid. */
-export async function loadEagleModel(url: string): Promise<EagleModel> {
-  const gltf = await new GLTFLoader().loadAsync(url);
+export async function loadEagleModel(url: string, textures?: TextureSource): Promise<EagleModel> {
+  const gltf = textures === undefined ? await new GLTFLoader().loadAsync(url) : await textures.loadGltf(url);
   makeEagleOpaque(gltf.scene);
   gltf.scene.traverse((child) => {
     child.frustumCulled = false;

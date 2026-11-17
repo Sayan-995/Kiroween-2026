@@ -171,3 +171,6 @@ export function buildCollisionFile(input: BuildInput, config: CollisionSetConfig
   };
   return ok({ manifest, manifestText: encodeManifest(manifest), binary });
 }
+
+export { thinTrees, treeThinningSchema } from './thin-trees.js';
+export type { TreeKindConfig, TreeThinningConfig, TreeThinningReport } from './thin-trees.js';

@@ -43,6 +43,8 @@ void main() {
   float radius = aInfo.y * (0.12 + 0.88 * (1.0 - pow(1.0 - clamp(age, 0.0, 1.0), 2.0)));
   vUv = position.xz * 2.0;
   vFade = alive * aInfo.z * pow(1.0 - clamp(age, 0.0, 1.0), 1.6);
+  // A slot that is not alive collapses to a point, so it produces no fragments.
+  radius *= alive;
   vec3 world = aCenter + vec3(position.x * 2.0 * radius, 0.045, position.z * 2.0 * radius);
   gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
 }

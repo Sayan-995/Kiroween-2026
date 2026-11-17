@@ -44,8 +44,9 @@ function pushVertex(data: MeshData, p: Vector3, n: Vector3, v: number, shade: Sh
 
 /**
  * A tuft of separate grass blades, each a tapered, leaning ribbon with its own height, width and shade.
+ * `widthScale` widens every blade (a far tuft with fewer blades is made wider to cover the same ground).
  */
-export function createGrassTuftGeometry(rng: Rng, blades: number): BufferGeometry {
+export function createGrassTuftGeometry(rng: Rng, blades: number, widthScale = 1): BufferGeometry {
   const data = emptyData();
   for (let b = 0; b < blades; b += 1) {
     const angle = rng.next() * Math.PI * 2;
@@ -55,7 +56,7 @@ export function createGrassTuftGeometry(rng: Rng, blades: number): BufferGeometr
     const right = new Vector3(Math.cos(yaw), 0, Math.sin(yaw));
     const forward = new Vector3(-Math.sin(yaw), 0, Math.cos(yaw));
     const height = rng.range(0.55, 1.2);
-    const width = rng.range(0.02, 0.04);
+    const width = rng.range(0.02, 0.04) * widthScale;
     const lean = rng.range(0.03, 0.15);
     const jitter = rng.range(0.85, 1.15);
     const normal = forward.clone().multiplyScalar(0.45).add(new Vector3(0, 0.9, 0)).normalize();

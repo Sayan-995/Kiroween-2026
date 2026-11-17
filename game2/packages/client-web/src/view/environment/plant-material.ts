@@ -1,4 +1,4 @@
-import { DoubleSide, MeshStandardMaterial, ShaderChunk } from 'three';
+import { DoubleSide, MeshStandardMaterial, ShaderChunk, Vector2 } from 'three';
 import { CLOUD_SHADOW_GLSL } from './cloud-shadow.js';
 import type { IUniform, Texture } from 'three';
 
@@ -9,6 +9,8 @@ export interface PlantMaterialOptions {
   /** Plants shrink to nothing between these two camera distances, so they never pop. */
   readonly fadeStart: number;
   readonly fadeEnd: number;
+  /** Optional shared fade range (x = start, y = end). The owner can change it later and the material follows; it starts from the two numbers above. */
+  readonly fade?: IUniform<Vector2>;
   /** How far the tips move in the wind, in metres at scale 1. */
   readonly sway: number;
   /** Noise picture for the cloud shadows that pass over the plants, so they match the ground. */
@@ -28,7 +30,7 @@ export function createPlantMaterial(options: PlantMaterialOptions): MeshStandard
   });
   material.onBeforeCompile = (shader): void => {
     shader.uniforms['uTime'] = options.time;
-    shader.uniforms['uFade'] = { value: [options.fadeStart, options.fadeEnd] };
+    shader.uniforms['uFade'] = options.fade ?? { value: new Vector2(options.fadeStart, options.fadeEnd) };
     shader.uniforms['uSway'] = { value: options.sway };
     shader.uniforms['uCloudNoise'] = { value: options.cloudNoise };
     shader.vertexShader = shader.vertexShader
