@@ -89,4 +89,6 @@ export interface ActorFeed {
   step(): ActorUpdate;
   /** Tells the actor it was hit. A remote actor forwards this to the room instead of changing health itself. */
   reportHit(hit: HitReport): HitResult | Promise<HitResult>;
+  /** Name drawn over the character, for example another player's display name. Untrusted text, drawn as text only. */
+  label?(): string;
 }

@@ -66,7 +66,11 @@ export function createActorRegistry(bodies: ReadonlyMap<FormId, BodyFactory>, op
     add(feed): void {
       if (entries.has(feed.id)) throw new Error(`Actor ${feed.id} is already registered`);
       const first = feed.step();
-      const view = createActorView(feed.id, bodies, { showHealthBar: feed.id === options.localId ? false : showHealthBar, ...(options.effectSeconds === undefined ? {} : { effectSeconds: options.effectSeconds }) });
+      const view = createActorView(feed.id, bodies, {
+        showHealthBar: feed.id === options.localId ? false : showHealthBar,
+        ...(options.effectSeconds === undefined ? {} : { effectSeconds: options.effectSeconds }),
+        ...(feed.label === undefined ? {} : { label: () => feed.label?.() ?? '' }),
+      });
       view.root.visible = first.hidden !== true;
       root.add(view.root);
       entries.set(feed.id, { feed, view, previous: first.snapshot, current: first.snapshot, queued: first.events });

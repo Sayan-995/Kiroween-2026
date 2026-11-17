@@ -21,7 +21,7 @@ export interface ActorView {
   dispose(): void;
 }
 
-/** The health bar floats this far above the head, in metres. */
+/** The health bar (and the name above it) floats this far above the head, in metres. */
 const NAMEPLATE_CLEARANCE = 0.3;
 
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
@@ -38,6 +38,8 @@ export interface ActorViewOptions {
   readonly showHealthBar: boolean;
   /** Length of the change of form, in which the two bodies trade places. */
   readonly effectSeconds?: number;
+  /** Name drawn over the character, read every frame. Shown even when the health bar is hidden. */
+  readonly label?: () => string;
 }
 
 interface Holder {
@@ -123,8 +125,9 @@ export function createActorView(id: ActorId, bodies: ReadonlyMap<FormId, BodyFac
       root.updateMatrixWorld(true);
       shown?.body.update({ previous, current, yaw, pitch, deltaSeconds });
 
-      nameplate.set(current.health, current.maxHealth);
-      nameplate.sprite.visible = options.showHealthBar && current.alive;
+      const label = options.label?.() ?? '';
+      nameplate.set({ label, health: current.health, maxHealth: current.maxHealth, showBar: options.showHealthBar });
+      nameplate.sprite.visible = current.alive && (options.showHealthBar || label !== '');
     },
     onShot(): void {
       shown?.body.onShot();

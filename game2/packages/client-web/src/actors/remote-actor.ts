@@ -102,6 +102,7 @@ export function createRemoteActor(deps: RemoteActorDeps): RemoteActor {
   return {
     id,
     step,
+    label: () => previous?.name ?? '',
     reportHit(hit: HitReport): Promise<HitResult> {
       return session.reportHit(hit).then((outcome) => ({ accepted: outcome.ok }));
     },
