@@ -77,6 +77,11 @@ export function createLobbyScreen(doc: Document, deps: LobbyScreenDeps): LobbySc
   let visible = true;
   let listKey = '';
 
+  const hideNow = (): void => {
+    visible = false;
+    panel.style.display = 'none';
+  };
+
   const drawPlayers = (): void => {
     const view = session.view();
     const players = [...view.players].sort((a, b) => a.order - b.order);
@@ -104,6 +109,12 @@ export function createLobbyScreen(doc: Document, deps: LobbyScreenDeps): LobbySc
 
   const draw = (): void => {
     if (!visible) return;
+    // Leave on this screen's own timer at the start, not on the next game frame, so every screen closes at the same
+    // moment even when a page draws slowly or sits in the background. Match mode unlocks the controls on its next step.
+    if (loaded && secondsLeft(session.view(), session.serverNow()) === 0) {
+      hideNow();
+      return;
+    }
     drawPlayers();
     drawCountdown();
   };
@@ -136,10 +147,7 @@ export function createLobbyScreen(doc: Document, deps: LobbyScreenDeps): LobbySc
       loaded = true;
       draw();
     },
-    hide() {
-      visible = false;
-      panel.style.display = 'none';
-    },
+    hide: hideNow,
     get visible() {
       return visible;
     },

@@ -149,6 +149,10 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
       win.addEventListener('pagehide', onPageHide);
       cleanups.push(() => win.removeEventListener('pagehide', onPageHide));
 
+      // The session was started and joined before the island loaded, so the room may hold every player already and no
+      // further change may come. Build the other players from the view as it is now.
+      syncRemotes(session.view());
+      showHealth(session.view().self);
       refreshChip();
       session.start();
       deps.lobby?.setLoaded();
