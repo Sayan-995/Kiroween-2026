@@ -72,7 +72,8 @@ Other scripts: `pnpm lint`, `pnpm test` (no tests yet), `pnpm spike` (headless p
 | Right mouse button | Hold to aim down the iron sights (zoom to 50°, walk at 2.75 m/s, no sprint, not while reloading) |
 | Left mouse button | Fire (hold for automatic fire, 10 rounds per second) |
 | R | Reload (30-round magazine, 90 in reserve, 3.75 s) |
-| Space | Jump (one jump per press, no double jump) |
+| Space | Jump (one jump per press, no double jump). As the eagle on the ground: take off |
+| T | Change into the next form (soldier to eagle and back, offline mode only), see Transformation |
 | Mouse | Look around (click the game first to lock the pointer, Esc releases it) |
 | M | Mute or unmute all sound |
 | F3 | Show or hide the debug panel |
@@ -149,6 +150,21 @@ The client draws and hit-tests anything that implements the `ActorFeed` port (`p
 | `ActorSnapshot` and `ActorEvent` | unchanged: the view, nameplate, tracers and hit markers read only these |
 
 Register it with `actors.add(feed)` in `game.ts`; nothing in the views changes. The NPC's brain output is an `InputFrame`, which is also what a player submits, so an NPC can later be run by the server the same way.
+
+## Transformation
+
+Press **T** and the soldier becomes an eagle; press **T** again to change back. Offline mode only for now (spec: `.kiro/specs/transformation/`). Health is one value for both forms. The eagle is drawn from behind (third person) and uses the animations of `creatures/`.
+
+| Eagle control | Action |
+|---|---|
+| W, A, S, D | Move relative to the camera, on the ground and in the air. The eagle flaps by itself whenever it flies; with no key held it hovers |
+| Mouse | Look. W moves along the look direction, so looking up and pressing W climbs |
+| Space (on the ground) | Take off |
+| Shift (in the air) | Glide: spread wings, forward momentum, a slow sink. W adds speed and S brakes. (On the ground Shift sprints) |
+| Left mouse button (in the air) | Dive attack along the aim: 50 damage to the first character hit, once every 10 s. Needs 4 m of height |
+| Fly down to the ground | Lands by itself |
+
+All numbers are in `config/forms.json` (reload the page to apply, no asset step); the eagle model is copied by `pnpm assets:prepare`. A form is one entry in that file, a movement (`walker` or `flier`), and a body in `packages/client-web/src/forms/form-bodies.ts`. The simulation is in `packages/sim/src/forms/`.
 
 ## Layout
 

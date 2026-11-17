@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@game2/contracts": "workspace:*",
+    "@game2/creatures": "workspace:*",
     "@game2/match-app": "workspace:*",
     "@game2/net-client": "workspace:*",
     "@game2/physics-rapier": "workspace:*",

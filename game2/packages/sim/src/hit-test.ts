@@ -30,6 +30,8 @@ export interface HitTarget {
   readonly alive: boolean;
   /** Standing height in metres. */
   readonly height: number;
+  /** Hit volumes of this target's form. Without it the hitbox argument of findActorHit is used. */
+  readonly hitbox?: ActorHitbox;
 }
 
 export interface ActorHit {
@@ -98,11 +100,12 @@ export function findActorHit(
     if (!target.alive) continue;
     const { x, y, z } = target.position;
     const k = target.height / REFERENCE_ACTOR_HEIGHT;
-    const head = raySphere(origin, direction, x, y + hitbox.headCenter * k, z, hitbox.headRadius * k);
-    const body = rayVerticalCapsule(origin, direction, x, z, y + hitbox.bodyBottom * k, y + hitbox.bodyTop * k, hitbox.bodyRadius * k);
+    const volumes = target.hitbox ?? hitbox;
+    const head = raySphere(origin, direction, x, y + volumes.headCenter * k, z, volumes.headRadius * k);
+    const body = rayVerticalCapsule(origin, direction, x, z, y + volumes.bodyBottom * k, y + volumes.bodyTop * k, volumes.bodyRadius * k);
     let distance: number | null = null;
     let part: HitPart = 'body';
-    if (head !== null && (body === null || head <= body + hitbox.headRadius)) {
+    if (head !== null && (body === null || head <= body + volumes.headRadius)) {
       distance = head;
       part = 'head';
     } else if (body !== null) {

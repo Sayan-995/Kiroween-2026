@@ -15,6 +15,7 @@
     "dev:server": "pnpm --filter @game2/match-server build && pnpm --filter @game2/match-server start",
     "dev:client": "pnpm --filter @game2/client-web dev",
     "dev": "pnpm dev:syncengine && pnpm dev:libs && pnpm --filter @game2/match-server build && pnpm --parallel --filter @game2/match-server --filter @game2/client-web dev",
+    "creatures": "pnpm --filter @game2/creatures dev",
     "match-smoke": "pnpm --filter @game2/match-smoke smoke",
     "match-smoke": "pnpm --filter @game2/match-smoke smoke",
     "spawn-points": "node --experimental-transform-types --no-warnings --import ./tools/register-ts-hooks.mjs tools/generate-spawn-points.ts",

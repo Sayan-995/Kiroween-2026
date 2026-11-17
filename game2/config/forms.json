@@ -1,0 +1,70 @@
+{
+  "transform": { "lockSeconds": 0.5, "effectSeconds": 0.6, "cameraBlendSeconds": 0.5 },
+  "forms": {
+    "eagle": {
+      "heightMeters": 0.8,
+      "view": "chase",
+      "canFire": false,
+      "aimHeightRatio": 0.4,
+      "locomotion": "flier",
+      "keyHint": "WASD move  Shift glide  Space take off  LMB dive",
+      "posture": { "standPitchDeg": 30, "walkPitchDeg": 28, "runPitchDeg": 16, "stanceSplayDeg": 6 },
+      "asset": { "folder": "animals/Eagle", "model": "scene.gltf" },
+      "hitbox": { "bodyRadius": 0.32, "bodyBottom": 0.1, "bodyTop": 0.6, "headCenter": 0.7, "headRadius": 0.14 },
+      "ground": {
+        "moveSpeed": 4,
+        "sprintSpeed": 5.5,
+        "aimSpeed": 3,
+        "capsuleRadius": 0.22,
+        "capsuleHeight": 0.7,
+        "maxStepHeight": 0.2,
+        "snapToGroundDistance": 0.2
+      },
+      "flight": {
+        "flapSpeed": 12,
+        "glideSpeed": 11,
+        "glideBoost": 3,
+        "glideBrake": 5,
+        "stallSpeed": 4,
+        "strafeSpeed": 8,
+        "accel": 20,
+        "glideAccel": 8,
+        "pitchSpeedGain": 6,
+        "turnRateDegPerSec": 120,
+        "glideSinkRate": 1.2,
+        "maxClimbDeg": 55,
+        "maxDiveDeg": 75,
+        "maxHeightAboveGround": 45,
+        "takeoffSeconds": 1.2,
+        "takeoffExitSpeed": 8,
+        "takeoffClimbSpeed": 5,
+        "landSeconds": 1.6,
+        "landStartHeight": 2.5,
+        "landMinDescent": 2,
+        "glideFlapMinSeconds": 3,
+        "glideFlapMaxSeconds": 4,
+        "glideFlapSeconds": 0.8,
+        "startsInFlight": true,
+        "startLift": 1.5,
+        "soarSeconds": 0,
+        "soarClimbSpeed": 6
+      },
+      "dive": {
+        "cooldownSeconds": 10,
+        "speed": 30,
+        "accel": 40,
+        "damage": 50,
+        "maxSeconds": 1.6,
+        "minHeightAboveGround": 4,
+        "reach": 1.2,
+        "turnRateDegPerSec": 30,
+        "pullOutHeight": 1,
+        "exitSpeedFactor": 0.6,
+        "pullUpSeconds": 1.4,
+        "pullUpDeg": 40,
+        "pullUpSpeed": 14
+      },
+      "chase": { "distance": 2.4, "height": 0.5, "groundDistance": 1.1, "groundHeight": 0.65, "groundMaxPitchDeg": -12, "followSeconds": 0.12, "lagSeconds": 0.12 }
+    }
+  }
+}

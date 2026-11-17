@@ -12,7 +12,8 @@ import type {
   PhysicsWorld,
   Vec3,
 } from '@game2/contracts';
-import { REFERENCE_ACTOR_HEIGHT, findActorHit } from './hit-test.js';
+import { SOLDIER_FORM } from '@game2/contracts';
+import { findActorHit } from './hit-test.js';
 import type { ActorHitbox } from './hit-test.js';
 import { createNpcBrain } from './npc-brain.js';
 import type { NpcBrainConfig } from './npc-brain.js';
@@ -40,8 +41,19 @@ export interface NpcActorDeps {
   readonly shotRange: number;
   /** Largest angle (radians) a bullet may miss its aim point by. */
   readonly maxSpread: number;
-  /** Feet position of what the NPC fights, or null when there is nothing to fight. Read once per step. */
-  readonly target: () => Vec3 | null;
+  /** What the NPC fights, or null when there is nothing to fight. Read once per step. */
+  readonly target: () => NpcTarget | null;
+}
+
+/** The body the NPC aims at and tests its bullets against. A soldier and an eagle differ in all four values. */
+export interface NpcTarget {
+  /** Feet position (the origin of the character). */
+  readonly position: Vec3;
+  /** Height above `position` that is aimed at, in metres. */
+  readonly aimHeight: number;
+  /** Standing height in metres. */
+  readonly height: number;
+  readonly hitbox: ActorHitbox;
 }
 
 export interface NpcActor extends ActorFeed {
@@ -67,6 +79,8 @@ const IDLE_FRAME = (yaw: number): InputFrame => ({
   aim: false,
   fire: false,
   reload: false,
+  pitch: 0,
+  transform: false,
 });
 
 function normalize(v: Vec3): Vec3 {
@@ -99,7 +113,7 @@ export function createNpcActor(deps: NpcActorDeps): NpcActor {
   }
 
   /** Builds the bullet for one shot: a ray from the eyes toward the target, bent by a fixed spread pattern. */
-  function fireBullet(eye: Vec3, aimPoint: Vec3, target: Vec3, shotIndex: number): ActorEvent {
+  function fireBullet(eye: Vec3, aimPoint: Vec3, target: NpcTarget, shotIndex: number): ActorEvent {
     const toTarget = normalize({ x: aimPoint.x - eye.x, y: aimPoint.y - eye.y, z: aimPoint.z - eye.z });
     const right = normalize(cross(toTarget, { x: 0, y: 1, z: 0 }));
     const up = cross(right, toTarget);
@@ -112,7 +126,7 @@ export function createNpcActor(deps: NpcActorDeps): NpcActor {
     });
     const worldHit = world.raycast(eye, direction, deps.shotRange);
     const reach = worldHit === null ? deps.shotRange : worldHit.distance;
-    const targetHit = findActorHit(eye, direction, reach, [{ id: 'target', position: target, alive: true, height: REFERENCE_ACTOR_HEIGHT }], hitbox);
+    const targetHit = findActorHit(eye, direction, reach, [{ id: 'target', position: target.position, alive: true, height: target.height, hitbox: target.hitbox }], hitbox);
     const distance = targetHit !== null ? targetHit.distance : reach;
     return {
       kind: 'shot',
@@ -143,6 +157,8 @@ export function createNpcActor(deps: NpcActorDeps): NpcActor {
       firing: alive && state.tick - lastShotTick < FIRING_HOLD_TICKS,
       reloading: alive && weaponState.phase === 'reloading',
       respawns: state.respawns,
+      form: SOLDIER_FORM,
+      motion: '',
     });
   }
 
@@ -156,12 +172,13 @@ export function createNpcActor(deps: NpcActorDeps): NpcActor {
     let frame: InputFrame = IDLE_FRAME(yaw);
     let aimPoint: Vec3 | null = null;
     if (target !== null) {
-      aimPoint = { x: target.x, y: target.y + deps.brain.aimHeight, z: target.z };
+      aimPoint = { x: target.position.x, y: target.position.y + target.aimHeight, z: target.position.z };
       const intent = brain.think({
         tick: before.tick,
         position: before.position,
         yaw,
-        target,
+        target: target.position,
+        aimHeight: target.aimHeight,
         hasLineOfSight: lineOfSight(eye, aimPoint),
       });
       frame = intent.frame;

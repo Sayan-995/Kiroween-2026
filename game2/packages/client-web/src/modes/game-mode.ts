@@ -1,5 +1,5 @@
 import type { ActorEvent, Bounds3, Clock, MovementConfig, PhysicsWorld, PlayerState, Vec3 } from '@game2/contracts';
-import type { PlayerSim, WeaponSim } from '@game2/sim';
+import type { FormedPlayerSim, FormRegistry, FormSpec, TransformResult, WeaponSim } from '@game2/sim';
 import type { ActorRegistry } from '../actors/actor-registry.js';
 import type { FppCamera } from '../camera/fpp-camera.js';
 import type { RifleAsset } from '../view/character/rifle-asset.js';
@@ -19,7 +19,9 @@ export interface ModeContext {
   readonly movementConfig: MovementConfig;
   /** Where the first spawn is looked for. */
   readonly spawnPoint: { readonly x: number; readonly z: number };
-  readonly sim: PlayerSim;
+  readonly sim: FormedPlayerSim;
+  /** The forms of this game and their numbers. */
+  readonly forms: FormRegistry;
   readonly weapon: WeaponSim;
   readonly rig: FppCamera;
   /** Steps and draws the other characters. Undefined when the character models could not be loaded. */
@@ -53,6 +55,8 @@ export interface GameMode {
   readonly selfId: string;
   /** Whether the health bar floats over other characters. */
   readonly showHealthBars: boolean;
+  /** Whether the player may change form. Off in a match until the room knows about forms. */
+  readonly formsEnabled: boolean;
   /** Adds the other characters and the mode's HUD pieces. Called once, before the loop starts. */
   attach(ctx: ModeContext): void;
   /** Called after every fixed step (player, weapon and actors have stepped). */
@@ -60,6 +64,10 @@ export interface GameMode {
   /** Events of the other characters from the last fixed step. */
   onActorEvents(events: readonly ActorEvent[]): void;
   onLocalShot(shot: LocalShot): void;
+  /** The answer to a transform key press. */
+  onTransformResult(result: TransformResult): void;
+  /** The key hints for the HUD while the player is in this form. */
+  keyHint(spec: FormSpec): string;
   /** Called once per drawn frame, after the actors were posed. `feet` is the interpolated player position. */
   onFrame(feet: Vec3, deltaSeconds: number): void;
   dispose(): void;

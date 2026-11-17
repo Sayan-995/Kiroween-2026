@@ -16,9 +16,13 @@ export interface InputFrame {
   readonly fire: boolean;
   /** True on the one step that consumes a reload press. */
   readonly reload: boolean;
+  /** Aim angle in radians, positive looks up. Flight and dives read it; the soldier's movement does not. */
+  readonly pitch: number;
+  /** True on the one step that consumes a transform key press. */
+  readonly transform: boolean;
 }
 
-/** Produces one InputFrame per fixed step. `yaw` is the current camera heading. */
+/** Produces one InputFrame per fixed step. `yaw` is the current camera heading and `pitch` the aim angle. */
 export interface InputSource {
-  sample(yaw: number): InputFrame;
+  sample(yaw: number, pitch?: number): InputFrame;
 }

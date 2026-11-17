@@ -1,6 +1,7 @@
 import type { ActorEvent, ByteSource, Clock, InputFrame, MovementConfig, PhysicsWorldFactory, PlayerState, RayHit, Vec3 } from '@game2/contracts';
-import { DEFAULT_DAMAGE_CONFIG, DEFAULT_WEAPON_CONFIG, createPlayerSim, createStepAccumulator, createWeaponSim, damageFor, findActorHit, isSprinting, resolveSpawn } from '@game2/sim';
-import type { WeaponEvent, WeaponState } from '@game2/sim';
+import { SOLDIER_FORM } from '@game2/contracts';
+import { DEFAULT_DAMAGE_CONFIG, DEFAULT_WEAPON_CONFIG, createFormedPlayerSim, createStepAccumulator, createWeaponSim, damageFor, findActorHit, isSprinting, resolveSpawn } from '@game2/sim';
+import type { FormedPlayerSim, TransformResult, WeaponEvent, WeaponState } from '@game2/sim';
 import { readCollisionFile } from '@game2/terrain-assets';
 import {
   ACESFilmicToneMapping,
@@ -21,15 +22,23 @@ import { createActorRegistry } from './actors/actor-registry.js';
 import type { ActorRegistry } from './actors/actor-registry.js';
 import { createSoundDirector } from './audio/sound-director.js';
 import type { SoundPlayer } from './audio/sound-player.js';
+import { createChaseCamera } from './camera/chase-camera.js';
 import { createFppCamera } from './camera/fpp-camera.js';
+import { createViewBlend } from './camera/view-blend.js';
 import { DEFAULT_CLIENT_OPTIONS, validateClientOptions } from './client-options.js';
 import type { ClientOptions } from './client-options.js';
+import { createDiveAttack } from './forms/dive-attack.js';
+import { loadFormBodies } from './forms/form-bodies.js';
+import { loadForms } from './forms/forms-config.js';
 import { createCreditsPanel } from './hud/credits-panel.js';
+import { createDiveIndicator } from './hud/dive-indicator.js';
 import { createHud } from './hud/hud.js';
 import { createPlayerInput } from './input/player-input.js';
 import type { GameMode, ModeContext } from './modes/game-mode.js';
 import { createCollisionOverlay } from './view/collision-overlay.js';
+import type { BodyFactory } from './view/character/actor-body.js';
 import { loadCharacterAssets } from './view/character/character-assets.js';
+import { createSoldierBodyFactory } from './view/character/soldier-body.js';
 import { loadRifleAsset } from './view/character/rifle-asset.js';
 import type { RifleAsset } from './view/character/rifle-asset.js';
 import { createEnvironment } from './view/environment/environment.js';
@@ -38,6 +47,8 @@ import { createImpactEffects } from './view/impact-effects.js';
 import { createPostProcessing } from './view/post-processing.js';
 import { createCompass } from './hud/compass.js';
 import { createShotTracers } from './view/shot-tracers.js';
+import { createTransformSky } from './view/transform-sky.js';
+import type { TransformSky } from './view/transform-sky.js';
 import { loadTerrainView } from './view/terrain-view.js';
 import { loadViewmodel } from './view/viewmodel.js';
 import type { Viewmodel } from './view/viewmodel.js';
@@ -72,12 +83,21 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   const options = deps.options ?? DEFAULT_CLIENT_OPTIONS;
   const weaponConfig = DEFAULT_WEAPON_CONFIG;
   const hud = createHud(doc, deps.hudRoot);
+  // The forms (soldier, eagle, ...) and their numbers. A bad config leaves only the soldier and says why.
+  const loadedForms = loadForms(movementConfig);
+  const forms = loadedForms.registry;
+  for (const warning of loadedForms.warnings) hud.addWarning(warning);
+  const formCredits = forms.ids().flatMap((id) => {
+    const asset = forms.spec(id).asset;
+    return asset === undefined ? [] : [{ label: id, url: `${options.assetBase}/${asset.folder}/license.txt` }];
+  });
   createCreditsPanel(doc, deps.hudRoot, [
     { label: 'Terrain', url: `${options.assetBase}/terrain/license.txt` },
     { label: 'First-person weapon', url: `${options.assetBase}/fpp/license.txt` },
     { label: 'Third-person character', url: `${options.assetBase}/tpp/license.txt` },
     { label: 'Trees', url: `${options.assetBase}/trees/license.txt` },
     { label: 'Sounds', url: `${options.assetBase}/audio/license.txt` },
+    ...formCredits,
   ]);
 
   const compass = createCompass(doc, deps.hudRoot, 52);
@@ -158,7 +178,6 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     renderer.dispose();
     return undefined;
   }
-  const sim = createPlayerSim({ world, config: movementConfig, spawn: spawn.value, bounds: mesh.bounds });
   const weapon = createWeaponSim(weaponConfig);
 
   // Look of the world: sky, haze, sun and shadows, ground and foliage materials, scattered plants. The game plays without it.
@@ -201,6 +220,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   // Other characters: one registry draws and steps whatever the mode adds (an NPC, remote players).
   let actors: ActorRegistry | undefined;
   let rifleAsset: RifleAsset | undefined;
+  let soldierBody: BodyFactory | undefined;
   try {
     const characterAssets = await loadCharacterAssets({ baseUrl: `${options.assetBase}/tpp` });
     // Their rifle. Without it they carry a plain box rifle.
@@ -209,11 +229,20 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     } catch (cause) {
       hud.addWarning(`Rifle model failed to load: ${String(cause)}`);
     }
-    actors = createActorRegistry(characterAssets, rifleAsset, { showHealthBar: mode.showHealthBars });
-    scene.add(actors.root);
+    soldierBody = createSoldierBodyFactory(characterAssets, rifleAsset);
   } catch (cause) {
     hud.addWarning(`Character failed to load: ${String(cause)}`);
   }
+  // A body for every form that can be drawn. A form whose body fails to load is left out of the game, with a warning.
+  const formBodies = await loadFormBodies(forms, soldierBody, options.assetBase);
+  for (const [id, reason] of formBodies.failures) hud.addWarning(`The form "${id}" is not available: ${reason}`);
+  if (formBodies.bodies.size > 0) {
+    actors = createActorRegistry(formBodies.bodies, { showHealthBar: mode.showHealthBars, effectSeconds: forms.transform.effectSeconds, localId: mode.selfId });
+    scene.add(actors.root);
+  }
+  // The player may change into every form that can be drawn, when the mode allows it at all.
+  const enabledForms = mode.formsEnabled && actors !== undefined ? forms.ids().filter((id) => formBodies.bodies.has(id)) : [SOLDIER_FORM];
+  const sim: FormedPlayerSim = createFormedPlayerSim({ world, bounds: mesh.bounds, spawn: spawn.value, registry: forms, enabledForms });
   // Sound. The files load in the background, and the browser starts the sound after the first click or key press.
   const sound = deps.createSoundPlayer({ masterVolume: options.masterVolume, warn: (message) => hud.addWarning(message) });
   const director = createSoundDirector({
@@ -280,7 +309,19 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     const eye: Vec3 = { x: from.position.x, y: from.position.y + options.eyeHeight, z: from.position.z };
     const worldHit = world.raycast(eye, direction, options.shotRange);
     const reach = worldHit === null ? options.shotRange : worldHit.distance;
-    const actorHit = actors === undefined ? null : findActorHit(eye, direction, reach, actors.snapshots());
+    // The local player's own body is not a target.
+    const actorHit =
+      actors === undefined
+        ? null
+        : findActorHit(
+            eye,
+            direction,
+            reach,
+            actors
+              .snapshots()
+              .filter((snapshot) => snapshot.id !== mode.selfId)
+              .map((snapshot) => ({ id: snapshot.id, position: snapshot.position, alive: snapshot.alive, height: snapshot.height, hitbox: forms.hitboxFor(snapshot.form) })),
+          );
     const along = (distance: number): Vec3 => ({ x: eye.x + direction.x * distance, y: eye.y + direction.y * distance, z: eye.z + direction.z * distance });
     if (actors !== undefined && actorHit !== null) {
       const head = actorHit.part === 'head';
@@ -318,6 +359,48 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     }
   };
 
+  // Forms: the dive hit test, the chase camera, the blend between views and the HUD pieces that depend on the form.
+  const diveAttack = createDiveAttack({ sim, registry: forms, actors: () => actors, selfId: mode.selfId });
+  const diveIndicator = createDiveIndicator(doc, deps.hudRoot);
+  const chaseCamera = createChaseCamera(world);
+  const viewBlend = createViewBlend(forms.transform.cameraBlendSeconds);
+  const applyFormUi = (id: string): void => {
+    const spec = forms.spec(id);
+    hud.setAmmoVisible(spec.canFire);
+    // The crosshair and the hit marker belong to the rifle: a form that cannot fire has neither.
+    hud.setCrosshairVisible(spec.canFire);
+    hud.setKeyHint(mode.keyHint(spec));
+  };
+  // The panorama that fills the view during a change of form. The game works without it if it cannot be loaded.
+  let transformSky: TransformSky | undefined;
+  try {
+    transformSky = await createTransformSky(scene, `${options.assetBase}/transform/panorama.jpeg`, forms.transform.effectSeconds);
+  } catch (cause) {
+    hud.addWarning(`The transformation picture failed to load: ${String(cause)}`);
+  }
+  const onTransform = (result: TransformResult): void => {
+    mode.onTransformResult(result);
+    if (!result.ok) return;
+    // The orb belongs to the change into an animal: the way back to the soldier has none.
+    if (result.to !== SOLDIER_FORM) transformSky?.play();
+    viewBlend.begin(camera);
+    chaseCamera.reset();
+    applyFormUi(result.to);
+  };
+  const diveTopSpeed = (): number => forms.dive()?.speed ?? 0;
+  const DIVE_FOV_BONUS_DEG = 12;
+  const AIM_RANGE = 150;
+  /** Pitch from the middle of the body to the point under the screen centre, which is where a dive is aimed. */
+  const chaseAimPitch = (position: Vec3): number => {
+    const cosPitch = Math.cos(rig.pitch);
+    const direction: Vec3 = { x: -Math.sin(rig.yaw) * cosPitch, y: Math.sin(rig.pitch), z: -Math.cos(rig.yaw) * cosPitch };
+    const origin: Vec3 = { x: camera.position.x, y: camera.position.y, z: camera.position.z };
+    const hit = world.raycast(origin, direction, AIM_RANGE);
+    const point: Vec3 = hit === null ? { x: origin.x + direction.x * AIM_RANGE, y: origin.y + direction.y * AIM_RANGE, z: origin.z + direction.z * AIM_RANGE } : hit.point;
+    const centre = position.y + 0.4 * forms.spec(sim.form).heightMeters;
+    return Math.atan2(point.y - centre, Math.max(1e-6, Math.hypot(point.x - position.x, point.z - position.z)));
+  };
+
   // Fixed-step loop with interpolated drawing.
   const accumulator = createStepAccumulator(1 / movementConfig.fixedStepHz, movementConfig.maxStepsPerFrame);
   let previous: PlayerState = sim.state;
@@ -346,6 +429,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     movementConfig,
     spawnPoint: deps.spawnPoint,
     sim,
+    forms,
     weapon,
     rig,
     registry: actors,
@@ -353,6 +437,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     player: () => current,
   };
   mode.attach(modeContext);
+  if (enabledForms.length > 1) applyFormUi(sim.form);
 
   const onVisibility = (): void => {
     if (!doc.hidden) last = clock.nowMs();
@@ -371,21 +456,30 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
 
     const plan = accumulator.advance(deltaSeconds);
     for (let i = 0; i < plan.steps; i += 1) {
-      const sampled = input.sample(rig.yaw);
+      const stepSpec = forms.spec(sim.form);
+      // A form seen from behind aims at the point under the screen centre, a first-person form along its view.
+      const sampled = input.sample(rig.yaw, stepSpec.view === 'chase' ? chaseAimPitch(current.position) : rig.pitch);
       // While the mode locks the controls (for example when dead), presses are read and dropped.
       const stepInput: InputFrame = controlsLocked
-        ? { moveX: 0, moveZ: 0, jump: false, yaw: sampled.yaw, sprint: false, aim: false, fire: false, reload: false }
+        ? { moveX: 0, moveZ: 0, jump: false, yaw: sampled.yaw, sprint: false, aim: false, fire: false, reload: false, pitch: sampled.pitch, transform: false }
         : sampled;
       lastFrame = stepInput;
       previous = current;
       current = sim.step(stepInput);
-      const weaponStep = weapon.step(stepInput);
+      const transformResult = sim.takeTransformResult();
+      if (transformResult !== undefined) onTransform(transformResult);
+      const spec = forms.spec(sim.form);
+      // A form that cannot fire never reaches the weapon: its left click is its own ability.
+      const weaponStep = weapon.step(spec.canFire ? stepInput : { ...stepInput, fire: false, reload: false, aim: false });
       weaponState = weaponStep.state;
       for (const event of weaponStep.events) handleWeaponEvent(event, current);
       if (actors !== undefined) handleActorEvents(actors.step());
+      diveAttack.step(previous, current);
       controlsLocked = mode.onFixedStep(current).controls === 'locked';
-      director.step({ previous, current, frame: stepInput, weaponEvents: weaponStep.events });
+      if (spec.view === 'first-person') director.step({ previous, current, frame: stepInput, weaponEvents: weaponStep.events });
     }
+    const view = forms.spec(sim.form);
+    const chase = view.view === 'chase' ? view.chase : undefined;
 
     // Do not sweep the drawn position across the map after a respawn.
     const t = previous.respawns === current.respawns ? plan.alpha : 1;
@@ -395,15 +489,23 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       z: lerp(previous.position.z, current.position.z, t),
     };
     const speed = Math.hypot(current.velocity.x, current.velocity.z);
-    const sprinting = lastFrame !== undefined && isSprinting(lastFrame) && current.grounded && speed > 1;
+    const sprinting = chase === undefined && lastFrame !== undefined && isSprinting(lastFrame) && current.grounded && speed > 1;
 
-    const aiming = lastFrame?.aim === true;
-    rig.update(camera, feet, deltaSeconds);
-    viewmodel?.update(deltaSeconds, { speed, sprinting, grounded: current.grounded, aiming });
+    const aiming = chase === undefined && lastFrame?.aim === true;
+    if (chase === undefined) {
+      rig.update(camera, feet, deltaSeconds);
+      viewmodel?.update(deltaSeconds, { speed, sprinting, grounded: current.grounded, aiming });
+    } else {
+      chaseCamera.update(camera, feet, rig.yaw, rig.pitch, deltaSeconds, chase, !current.grounded);
+    }
+    viewBlend.apply(camera, deltaSeconds);
 
     // The aim zoom follows the viewmodel's blend, so the sights and the zoom arrive together.
-    const aimAmount = viewmodel?.aimAmount ?? (aiming ? 1 : 0);
-    const sprintTarget = options.fovDeg + (sprinting ? options.sprintFovBonusDeg : 0);
+    const aimAmount = chase === undefined ? (viewmodel?.aimAmount ?? (aiming ? 1 : 0)) : 0;
+    // The view opens up as a dive speeds up.
+    const diveSpeed = diveTopSpeed();
+    const diveWiden = sim.diveActive && diveSpeed > 0 ? DIVE_FOV_BONUS_DEG * Math.min(1, Math.hypot(current.velocity.x, current.velocity.y, current.velocity.z) / diveSpeed) : 0;
+    const sprintTarget = options.fovDeg + (sprinting ? options.sprintFovBonusDeg : 0) + diveWiden;
     moveFov = lerp(moveFov, sprintTarget, 1 - Math.exp(-deltaSeconds * 8));
     const worldFov = lerp(moveFov, options.aimFovDeg, aimAmount);
     const weaponFov = lerp(options.viewmodelFovDeg, options.aimViewmodelFovDeg, aimAmount);
@@ -417,6 +519,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     impacts.update(now / 1000);
     tracers.update(now / 1000);
     actors?.update(plan.alpha, deltaSeconds);
+    transformSky?.update({ x: feet.x, y: feet.y + 0.5 * forms.spec(sim.form).heightMeters, z: feet.z }, deltaSeconds);
     compass.update(rig.yaw);
     mode.onFrame(feet, deltaSeconds);
     if (scenery !== undefined) {
@@ -440,10 +543,15 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       renderStats,
     });
 
+    diveIndicator.update(sim.diveCooldown.ticksLeft, sim.diveCooldown.ticksTotal, movementConfig.fixedStepHz, view.dive !== undefined);
+
     renderer.info.reset();
     post.render();
-    renderer.clearDepth();
-    renderer.render(viewScene, viewCamera);
+    // The weapon is drawn on top of the world, and only from the eyes of a first-person form.
+    if (chase === undefined) {
+      renderer.clearDepth();
+      renderer.render(viewScene, viewCamera);
+    }
     renderStats = `glow ${post.quality} (F8)   draw calls ${renderer.info.render.calls}   triangles ${(renderer.info.render.triangles / 1000).toFixed(0)}k`;
   };
   frameHandle = win.requestAnimationFrame(frame);
@@ -455,6 +563,8 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       win.removeEventListener('resize', resize);
       win.removeEventListener('keydown', onFunctionKey);
       mode.dispose();
+      diveIndicator.dispose();
+      transformSky?.dispose();
       actors?.dispose();
       doc.removeEventListener('visibilitychange', onVisibility);
       scenery?.dispose();

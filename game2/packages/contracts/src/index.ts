@@ -13,6 +13,8 @@ export type {
   PhysicsWorldFactory,
 } from './physics.js';
 export type { ByteSource, Clock } from './io.js';
+export type { FormId } from './form.js';
+export { SOLDIER_FORM } from './form.js';
 export type { ActorEvent, ActorFeed, ActorId, ActorSnapshot, ActorUpdate, HitPart, HitReport, HitResult } from './actor.js';
 export type {
   ActionOutcome,

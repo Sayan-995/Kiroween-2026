@@ -1,4 +1,5 @@
 import type { ActorEvent, ActorFeed, ActorId, ActorSnapshot, ActorUpdate, HitReport, HitResult, MatchPlayerView, MatchSession, RayHit, ShotNotice } from '@game2/contracts';
+import { SOLDIER_FORM } from '@game2/contracts';
 import { createPoseBuffer } from './pose-buffer.js';
 
 export interface RemoteActorDeps {
@@ -91,6 +92,8 @@ export function createRemoteActor(deps: RemoteActorDeps): RemoteActor {
       firing: alive && (body?.firing ?? false),
       reloading: alive && (body?.reloading ?? false),
       respawns: body?.respawns ?? player.respawns,
+      form: SOLDIER_FORM,
+      motion: '',
     };
     last = snapshot;
     return { snapshot, events, hidden };

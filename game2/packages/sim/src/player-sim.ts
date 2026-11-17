@@ -9,6 +9,8 @@ export interface PlayerSim {
   respawn(): PlayerState;
   /** Puts the character at the given feet position, makes that the spawn position from now on, and returns the new state. */
   respawnAt(feet: Vec3): PlayerState;
+  /** Moves the character to eet without counting a respawn. Used when another simulation hands the character over. */
+  placeAt(feet: Vec3, velocity?: Vec3): PlayerState;
 }
 
 export interface PlayerSimDeps {
@@ -139,6 +141,17 @@ export function createPlayerSim(deps: PlayerSimDeps): PlayerSim {
     respawnAt(feet) {
       spawn = freezeVec(feet.x, feet.y, feet.z);
       state = respawnState(state.tick, state.respawns + 1);
+      return state;
+    },
+    placeAt(feet, velocity) {
+      body.teleport(feet);
+      state = Object.freeze({
+        tick: state.tick,
+        position: freezeVec(feet.x, feet.y, feet.z),
+        velocity: velocity === undefined ? ZERO : freezeVec(velocity.x, velocity.y, velocity.z),
+        grounded: false,
+        respawns: state.respawns,
+      });
       return state;
     },
   };

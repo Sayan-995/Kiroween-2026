@@ -248,7 +248,8 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
   const waterEffects = createWaterEffects(time, seed);
   scene.add(waterEffects.group);
   const waterSample: GroundSample = { height: 0, normalY: 1, r: 0, g: 0, b: 0, blocked: false, nearRock: false, water: 0 };
-  const waterAt = (x: number, z: number): boolean => ground.sample(x, z, waterSample) && waterSample.water > 0.6;
+  // Splashes and rings are for the sea and other big water, not for the small pools on the hills.
+  const waterAt = (x: number, z: number): boolean => ground.sample(x, z, waterSample) && waterSample.water > 0.6 && ground.inLargeWater(x, z);
   let lastFeetX = options.focus.x;
   let lastFeetZ = options.focus.z;
   let wasWading = false;

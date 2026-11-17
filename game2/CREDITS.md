@@ -28,6 +28,12 @@ Files: `assets/Npc2/*.fbx` (the earlier soldier in `assets/Tpp` is no longer use
 
 - Model "a_soldier_mercenary_with_helmet_and_yellow_visor" (and the unused "german-bundeswehr-soldier-mixamo-textured"): author, source and license unknown, to be filled in before the game is shared.
 - Animations: Mixamo (Adobe).
+## Eagle
+
+This work is based on "animated EAGLE" (https://sketchfab.com/3d-models/animated-eagle-8fb150270adb45aa9653e857f3fa351b) by Asim3d (https://sketchfab.com/Asim3d) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+Files: `assets/animals/Eagle`. The animations are generated from code by `creatures/`; the model's own clip is not used.
+
 ## Sounds
 
 Files: `assets/audio/*`. The author, license and URL of each file are in `assets/audio/license.txt`, which the client shows in its Credits panel. They are still to be filled in before the game is shared. For a commercial release, every file needs a license that allows commercial use.

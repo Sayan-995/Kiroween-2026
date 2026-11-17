@@ -29,9 +29,20 @@ export interface GroundMap {
   /** Fills `out` and returns true when the point is on the terrain. */
   sample(x: number, z: number, out: GroundSample): boolean;
   readonly treeBases: readonly TreeBase[];
+  /**
+   * True when the point is in water that belongs to a body at least `minWaterArea` square metres big (the sea, a lake, a river),
+   * and not in a puddle or a small pond. Splashes and rings are only for those.
+   */
+  inLargeWater(x: number, z: number): boolean;
 }
 
+/** Water bodies smaller than this (square metres) get no splashes, rings or bullet splashes. */
+/** The map's water bodies measure about 60 000, 1 800, 1 100 and then 400 square metres and less, so only the first is the sea, and the minimum is set far above the others. */
+export const DEFAULT_MIN_WATER_AREA = 25000;
+
 export interface GroundMapOptions {
+  /** Smallest water body, in square metres, that counts as large water. Defaults to `DEFAULT_MIN_WATER_AREA`. */
+  readonly minWaterArea?: number;
   readonly root: Object3D;
   readonly bounds: { readonly minX: number; readonly maxX: number; readonly minZ: number; readonly maxZ: number };
   /** Metres per cell. */
@@ -42,6 +53,8 @@ export interface GroundMapOptions {
   readonly trunkMaterials: readonly string[];
 }
 
+/** The `water` value of a sample above which a spot counts as water (see `GroundSample.water`). */
+const WATER_THRESHOLD = 0.6;
 const GROUND_NODE = 'Terrain_1';
 const ROCK_NODE = 'Cliffs_2';
 const BLOCKING_NODES: readonly string[] = ['Haven_3', 'Roads_5'];
@@ -304,6 +317,42 @@ export function buildGroundMap(options: GroundMapOptions): GroundMap {
   const blockedWide = widen(blocked, 1);
   const rockZone = widen(rockSource, Math.max(1, Math.round(3 / cellSize)));
 
+  // Water bodies: connected areas of water cells. Only the big ones are "large water".
+  const minCells = Math.ceil((options.minWaterArea ?? DEFAULT_MIN_WATER_AREA) / (cellSize * cellSize));
+  const largeWater = new Uint8Array(total);
+  const isWaterCell = (cell: number): boolean => {
+    if (Number.isNaN(heights[cell] ?? Number.NaN)) return false;
+    const r = (colors[cell * 3] ?? 0) / 255;
+    const g = (colors[cell * 3 + 1] ?? 0) / 255;
+    const b = (colors[cell * 3 + 2] ?? 0) / 255;
+    return (b - Math.max(r, g) + 0.02) * 8 > WATER_THRESHOLD;
+  };
+  const visited = new Uint8Array(total);
+  const stack = new Int32Array(total);
+  for (let start = 0; start < total; start += 1) {
+    if (visited[start] !== 0 || !isWaterCell(start)) continue;
+    let top = 0;
+    let size = 0;
+    stack[top++] = start;
+    visited[start] = 1;
+    // First pass counts the body, the second pass marks it when it is big enough.
+    const members: number[] = [];
+    while (top > 0) {
+      const cell = stack[--top] ?? 0;
+      size += 1;
+      members.push(cell);
+      const x = cell % cols;
+      const z = Math.floor(cell / cols);
+      const neighbours = [x > 0 ? cell - 1 : -1, x < cols - 1 ? cell + 1 : -1, z > 0 ? cell - cols : -1, z < rows - 1 ? cell + cols : -1];
+      for (const next of neighbours) {
+        if (next < 0 || visited[next] !== 0 || !isWaterCell(next)) continue;
+        visited[next] = 1;
+        stack[top++] = next;
+      }
+    }
+    if (size >= minCells) for (const cell of members) largeWater[cell] = 1;
+  }
+
   const heightAt = (cx: number, cz: number): number => {
     if (cx < 0 || cz < 0 || cx >= cols || cz >= rows) return Number.NaN;
     return heights[cz * cols + cx] ?? Number.NaN;
@@ -335,7 +384,14 @@ export function buildGroundMap(options: GroundMapOptions): GroundMap {
     return true;
   };
 
-  return { sample, treeBases };
+  const inLargeWater = (x: number, z: number): boolean => {
+    const cx = Math.floor(cellX(x));
+    const cz = Math.floor(cellZ(z));
+    if (cx < 0 || cz < 0 || cx >= cols || cz >= rows) return false;
+    return (largeWater[cz * cols + cx] ?? 0) !== 0;
+  };
+
+  return { sample, treeBases, inLargeWater };
 }
 
 /** Reads a texture image into bytes at a reduced size. Returns undefined if no canvas is available. */
