@@ -1,20 +1,18 @@
 import { MATCH_ID_PATTERN } from '@game2/match-app';
+import { ROOM_CODE_PATTERN, normalizeRoomCode } from './start/room-code.js';
 
-/** Room ids: 1 to 32 characters of letters, digits, `_` and `-`, starting with a letter or digit. */
-export const ROOM_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/;
-
-export interface MatchParams {
-  readonly room: string;
+export interface PageParams {
+  /** The room code from `?room=`, in capital letters, or undefined when the address has none. */
+  readonly room: string | undefined;
   readonly player: string;
   /** Random per page load. Tells this page from an older one with the same player id. */
   readonly session: string;
   readonly server: string;
+  /** `?mode=offline` skips the start screen and starts the practice mode. */
+  readonly offline: boolean;
 }
 
-export type UrlChoice =
-  | { readonly kind: 'offline' }
-  | { readonly kind: 'match'; readonly params: MatchParams }
-  | { readonly kind: 'invalid'; readonly errors: readonly string[] };
+export type UrlChoice = { readonly kind: 'ok'; readonly params: PageParams } | { readonly kind: 'invalid'; readonly errors: readonly string[] };
 
 /** The part of `sessionStorage` that is used. Injected so the function is easy to try out. */
 export interface TabStorage {
@@ -23,7 +21,7 @@ export interface TabStorage {
 }
 
 export interface UrlDeps {
-  /** `location.search`, for example `?room=arena1&player=alice`. */
+  /** `location.search`, for example `?room=K7QM4P&player=alice`. */
   readonly search: string;
   readonly storage: TabStorage;
   /** Source of random ids, for example `crypto.randomUUID`. */
@@ -35,16 +33,16 @@ export interface UrlDeps {
 const PLAYER_KEY = 'game2.playerId';
 
 /**
- * Reads `room`, `player` and `server` from the URL.
- * No `room` means offline mode. Without `player`, each tab gets its own id, kept for page refreshes.
+ * Reads `room`, `player`, `server` and `mode` from the URL.
+ * Without `player`, each tab gets its own id, kept for page refreshes.
  */
 export function readUrlParams(deps: UrlDeps): UrlChoice {
   const query = new URLSearchParams(deps.search);
-  const room = query.get('room');
-  if (room === null) return { kind: 'offline' };
-
   const errors: string[] = [];
-  if (!ROOM_ID_PATTERN.test(room)) errors.push('"room" must be 1 to 32 letters, digits, "_" or "-", starting with a letter or digit.');
+
+  const rawRoom = query.get('room');
+  const room = rawRoom === null ? undefined : normalizeRoomCode(rawRoom);
+  if (room !== undefined && !ROOM_CODE_PATTERN.test(room)) errors.push('"room" must be a 6 character room code.');
 
   let player = query.get('player');
   if (player === null) {
@@ -61,5 +59,5 @@ export function readUrlParams(deps: UrlDeps): UrlChoice {
   if (!/^wss?:\/\/[^\s/]+(\/\S*)?$/.test(server)) errors.push('"server" must be a ws:// or wss:// address.');
 
   if (errors.length > 0) return { kind: 'invalid', errors };
-  return { kind: 'match', params: { room, player, session: `s-${deps.newId().slice(0, 12)}`, server } };
+  return { kind: 'ok', params: { room, player, session: `s-${deps.newId().slice(0, 12)}`, server, offline: query.get('mode') === 'offline' } };
 }

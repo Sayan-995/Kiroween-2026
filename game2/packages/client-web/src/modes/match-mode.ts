@@ -9,17 +9,21 @@ import { createDeathOverlay } from '../hud/death-overlay.js';
 import type { DeathOverlay } from '../hud/death-overlay.js';
 import { createPlayerPanel } from '../hud/player-panel.js';
 import type { PlayerPanel } from '../hud/player-panel.js';
+import type { LobbyScreen } from '../hud/lobby-screen.js';
 import { createRoomChip } from '../hud/room-chip.js';
 import type { RoomChip } from '../hud/room-chip.js';
 import { renderWeaponIcon } from '../weapons/weapon-icon.js';
 import type { WeaponRegistry } from '../weapons/weapon-registry.js';
 import type { GameMode, LocalShot, ModeContext, ModeStep } from './game-mode.js';
+import { phaseOf } from './match-phase.js';
 
 export interface MatchModeDeps {
   readonly session: MatchSession;
   readonly net: NetOptions;
   readonly ui: UiOptions;
   readonly weapons: WeaponRegistry;
+  /** The waiting room, shown until the match starts. Undefined when the page opened after the start. */
+  readonly lobby?: LobbyScreen | undefined;
 }
 
 /** The firing pose is held this long after a shot (14 fixed steps at 60 per second, the same as the NPC). */
@@ -48,6 +52,8 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
   let damage: DamageFlash | undefined;
 
   let appliedSpawn: string | undefined;
+  /** Set on the first fixed step after the lobby has ended. */
+  let started = false;
   let deathObservedAt: number | undefined;
   let nextRespawnAt = 0;
   let lastShotAt = -Infinity;
@@ -145,6 +151,7 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
 
       refreshChip();
       session.start();
+      deps.lobby?.setLoaded();
     },
 
     onFixedStep(player: PlayerState): ModeStep {
@@ -156,6 +163,21 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
       if (self === undefined) return { controls: 'locked' };
 
       const spawnKey = `${self.respawns}:${self.spawnIndex}`;
+      if (phaseOf(session.view(), session.serverNow()) === 'lobby') {
+        // Waiting behind the lobby screen: already on the start point, but no moving, shooting or poses.
+        if (spawnKey !== appliedSpawn) {
+          appliedSpawn = spawnKey;
+          applySpawn(context, self);
+        }
+        return { controls: 'locked' };
+      }
+      if (!started) {
+        // Every player appears now. Put this one back on its start point in case it drifted while locked.
+        started = true;
+        deps.lobby?.hide();
+        appliedSpawn = spawnKey;
+        applySpawn(context, self);
+      }
       if (spawnKey !== appliedSpawn) {
         appliedSpawn = spawnKey;
         applySpawn(context, self);
@@ -227,6 +249,7 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
         remotes.delete(id);
       }
       session.close();
+      deps.lobby?.dispose();
       panel?.dispose();
       chip?.dispose();
       overlay?.dispose();

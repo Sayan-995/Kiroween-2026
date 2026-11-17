@@ -1,6 +1,6 @@
-import type { ByteSource } from '@game2/contracts';
+import type { ByteSource, MatchSession } from '@game2/contracts';
 import { buildRules, parseMatchConfig, parseSpawnPoints } from '@game2/match-app';
-import type { ConfigError } from '@game2/match-app';
+import type { ConfigError, JoinMode, MatchConfig, MatchRules } from '@game2/match-app';
 import { createDefaultHash, createNetClient, createTimerScheduler } from '@game2/net-client';
 import { createRapierWorldFactory } from '@game2/physics-rapier';
 import { resolveMovementConfig } from '@game2/sim';
@@ -9,11 +9,20 @@ import spawnPointsFile from '../../../config/spawn-points.json';
 import weaponsFile from '../../../config/weapons.json';
 import { createWebSoundPlayer } from './audio/web-sound-player.js';
 import { startGame } from './game.js';
+import { createLobbyScreen } from './hud/lobby-screen.js';
+import type { LobbyScreen } from './hud/lobby-screen.js';
 import type { GameMode } from './modes/game-mode.js';
 import { createMatchMode } from './modes/match-mode.js';
+import { phaseOf } from './modes/match-phase.js';
 import { createOfflineMode } from './modes/offline-mode.js';
+import { joinRoom } from './start/join-room.js';
+import type { JoinRequest } from './start/join-room.js';
+import { newRoomCode } from './start/room-code.js';
+import { createStartScreen, displayNameProblem } from './start/start-screen.js';
 import { readUrlParams } from './url-params.js';
+import type { PageParams } from './url-params.js';
 import { parseWeaponRegistry } from './weapons/weapon-registry.js';
+import type { WeaponRegistry } from './weapons/weapon-registry.js';
 
 /** Reads files over HTTP from a base URL. */
 function createHttpByteSource(baseUrl: string): ByteSource {
@@ -31,36 +40,28 @@ function showProblem(title: string, lines: readonly string[]): void {
   const box = document.createElement('pre');
   box.id = 'startup-problem';
   box.textContent = [title, ...lines.map((line) => `  ${line}`)].join('\n');
-  box.style.cssText = 'color:#fff;padding:16px;position:fixed;top:0;left:0;font:14px/1.5 monospace;white-space:pre-wrap;max-width:90vw;background:rgba(80,0,0,0.85);';
+  box.style.cssText = 'color:#fff;padding:16px;position:fixed;top:0;left:0;z-index:30;font:14px/1.5 monospace;white-space:pre-wrap;max-width:90vw;background:rgba(80,0,0,0.85);';
   document.body.append(box);
 }
 
 const describe = (errors: readonly ConfigError[]): readonly string[] => errors.map((e) => `${e.key}: ${e.message}`);
 
-/** Builds the match mode from the URL and the config files, or explains why it cannot. */
-function createMatchModeFromUrl(): GameMode | undefined {
-  const config = parseMatchConfig(matchConfigFile);
-  if (!config.ok) {
-    showProblem('config/match.json is not valid:', describe(config.error));
-    return undefined;
-  }
-  const choice = readUrlParams({
-    search: location.search,
-    storage: sessionStorage,
-    newId: () => crypto.randomUUID(),
-    defaultServer: `ws://127.0.0.1:${config.value.server.port}`,
-  });
-  if (choice.kind === 'offline') return createOfflineMode();
-  if (choice.kind === 'invalid') {
-    showProblem('The page address has a problem:', choice.errors);
-    return undefined;
-  }
+const NAME_KEY = 'game2.displayName';
+
+/** Everything the online modes need from the config files, or undefined after the problem was shown. */
+interface OnlineConfig {
+  readonly config: MatchConfig;
+  readonly rules: MatchRules;
+  readonly weapons: WeaponRegistry;
+}
+
+function readOnlineConfig(config: MatchConfig): OnlineConfig | undefined {
   const points = parseSpawnPoints(spawnPointsFile);
   if (!points.ok) {
     showProblem('config/spawn-points.json is not valid:', describe(points.error));
     return undefined;
   }
-  const rules = buildRules(config.value, points.value);
+  const rules = buildRules(config, points.value);
   if (!rules.ok) {
     showProblem('The match rules are not valid:', describe(rules.error));
     return undefined;
@@ -70,20 +71,116 @@ function createMatchModeFromUrl(): GameMode | undefined {
     showProblem('config/weapons.json is not valid:', weapons.errors);
     return undefined;
   }
-  const { params } = choice;
-  const session = createNetClient({
-    roomId: params.room,
-    playerId: params.player,
-    sessionId: params.session,
-    serverUrl: params.server,
-    rules: rules.value,
-    net: config.value.net,
-    hash: createDefaultHash(),
-    scheduler: createTimerScheduler(),
-    now: () => performance.now(),
-    newActionId: () => crypto.randomUUID(),
+  return { config, rules: rules.value, weapons: weapons.value };
+}
+
+/** Puts the room code in the address, so a refresh comes back to the same room. Other parameters are kept. */
+function rememberRoomInAddress(code: string): void {
+  const query = new URLSearchParams(location.search);
+  query.set('room', code);
+  query.delete('mode');
+  history.replaceState(null, '', `${location.pathname}?${query.toString()}`);
+}
+
+/** Back to the start screen: the same address without the room. */
+function leaveRoom(): void {
+  const query = new URLSearchParams(location.search);
+  query.delete('room');
+  const search = query.toString();
+  location.assign(search === '' ? location.pathname : `${location.pathname}?${search}`);
+}
+
+/**
+ * The first page: practise offline, create a room or join one. When the address names a room and a name is remembered,
+ * the page joins that room directly (a refresh), and falls back to the start screen if that fails.
+ */
+async function chooseMode(): Promise<GameMode | undefined> {
+  const config = parseMatchConfig(matchConfigFile);
+  if (!config.ok) {
+    showProblem('config/match.json is not valid:', describe(config.error));
+    return undefined;
+  }
+  const url = readUrlParams({
+    search: location.search,
+    storage: sessionStorage,
+    newId: () => crypto.randomUUID(),
+    defaultServer: `ws://${location.hostname}:${config.value.server.port}`,
   });
-  return createMatchMode({ session, net: config.value.net, ui: config.value.ui, weapons: weapons.value });
+  if (url.kind === 'invalid') {
+    showProblem('The page address has a problem:', url.errors);
+    return undefined;
+  }
+  const params: PageParams = url.params;
+  if (params.offline) return createOfflineMode();
+
+  const online = readOnlineConfig(config.value);
+  if (online === undefined) return undefined;
+
+  const scheduler = createTimerScheduler();
+  const connect = (name: string) => (code: string, intent: JoinMode) =>
+    createNetClient({
+      roomId: code,
+      playerId: params.player,
+      sessionId: params.session,
+      serverUrl: params.server,
+      intent,
+      name,
+      rules: online.rules,
+      net: online.config.net,
+      hash: createDefaultHash(),
+      scheduler,
+      now: () => performance.now(),
+      newActionId: () => crypto.randomUUID(),
+    });
+  const attempt = (request: JoinRequest, name: string) =>
+    joinRoom(request, { connect: connect(name), newCode: newRoomCode, schedule: (ms, cb) => scheduler.schedule(ms, cb), serverLabel: params.server });
+
+  const remembered = localStorage.getItem(NAME_KEY) ?? '';
+  let message = '';
+  if (params.room !== undefined && displayNameProblem(remembered) === undefined) {
+    const direct = await attempt({ kind: 'join', code: params.room }, remembered);
+    if (direct.ok) return enterRoom(direct.session, online);
+    message = direct.message;
+  }
+
+  const screen = createStartScreen(document, { name: remembered, code: params.room ?? '' });
+  screen.showMessage(message);
+  for (;;) {
+    const choice = await screen.choose();
+    if (choice.kind === 'offline') {
+      screen.dispose();
+      return createOfflineMode();
+    }
+    localStorage.setItem(NAME_KEY, choice.name);
+    screen.setBusy(true, choice.kind === 'create' ? 'Creating a room…' : `Joining ${choice.code}…`);
+    const result = await attempt(choice.kind === 'create' ? { kind: 'create' } : { kind: 'join', code: choice.code }, choice.name);
+    if (result.ok) {
+      screen.dispose();
+      return enterRoom(result.session, online);
+    }
+    screen.setBusy(false, result.message);
+  }
+}
+
+/** The page is in a room: show the lobby while it lasts and build the match mode on the joined session. */
+function enterRoom(session: MatchSession, online: OnlineConfig): GameMode {
+  rememberRoomInAddress(session.roomId);
+  let lobby: LobbyScreen | undefined;
+  if (phaseOf(session.view(), session.serverNow()) === 'lobby') {
+    lobby = createLobbyScreen(document, {
+      session,
+      every: (ms, callback) => {
+        const handle = window.setInterval(callback, ms);
+        return () => window.clearInterval(handle);
+      },
+      copy: (text) => navigator.clipboard.writeText(text),
+      onLeave: () => {
+        session.close();
+        leaveRoom();
+      },
+    });
+  }
+  return createMatchMode({ session, net: online.config.net, ui: online.config.ui, weapons: online.weapons, lobby });
 }
 
 async function main(): Promise<void> {
@@ -94,7 +191,7 @@ async function main(): Promise<void> {
   const config = resolveMovementConfig(undefined);
   if (!config.ok) throw new Error(`Invalid movement config: ${config.error.map((e) => `${e.key}: ${e.message}`).join('; ')}`);
 
-  const mode = createMatchModeFromUrl();
+  const mode = await chooseMode();
   if (mode === undefined) return;
 
   const spawnResponse = await fetch('/assets/spawn.json');

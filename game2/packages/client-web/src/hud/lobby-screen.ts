@@ -1,0 +1,152 @@
+import type { MatchSession } from '@game2/contracts';
+import { secondsLeft } from '../modes/match-phase.js';
+
+export interface LobbyScreenDeps {
+  readonly session: MatchSession;
+  /** Runs `callback` every `ms` milliseconds until the returned function is called. */
+  readonly every: (ms: number, callback: () => void) => () => void;
+  /** Copies text to the clipboard. */
+  readonly copy: (text: string) => Promise<void>;
+  /** The Leave button was pressed. */
+  readonly onLeave: () => void;
+}
+
+export interface LobbyScreen {
+  /** The island has loaded; the screen stops saying "Loading". */
+  setLoaded(): void;
+  hide(): void;
+  readonly visible: boolean;
+  dispose(): void;
+}
+
+const REDRAW_MS = 250;
+
+/**
+ * The waiting room: the room code to share, who has joined, and the seconds until the match starts. It only reads the
+ * match session. Every name is set as text, never as HTML.
+ */
+export function createLobbyScreen(doc: Document, deps: LobbyScreenDeps): LobbyScreen {
+  const { session } = deps;
+  const panel = doc.createElement('div');
+  panel.id = 'lobby-screen';
+  panel.style.cssText =
+    'position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 40%,rgba(20,40,60,0.9),rgba(5,10,18,0.96));color:#fff;font:15px system-ui,sans-serif;';
+  const card = doc.createElement('div');
+  card.style.cssText = 'width:min(460px,92vw);padding:28px;border-radius:10px;background:rgba(0,0,0,0.45);box-shadow:0 8px 32px rgba(0,0,0,0.5);display:flex;flex-direction:column;gap:12px;';
+  panel.append(card);
+
+  const caption = doc.createElement('div');
+  caption.textContent = 'Room code: share it with your friends';
+  caption.style.cssText = 'color:#9bb;font:600 13px system-ui,sans-serif;';
+
+  const codeRow = doc.createElement('div');
+  codeRow.style.cssText = 'display:flex;align-items:center;gap:12px;';
+  const code = doc.createElement('div');
+  code.id = 'lobby-code';
+  code.textContent = session.roomId;
+  code.style.cssText = 'font:700 40px ui-monospace,monospace;letter-spacing:6px;user-select:all;';
+  const copyButton = doc.createElement('button');
+  copyButton.type = 'button';
+  copyButton.id = 'lobby-copy';
+  copyButton.textContent = 'Copy code';
+  copyButton.style.cssText = 'padding:8px 12px;border-radius:6px;border:0;background:#2f5f9d;color:#fff;font:600 14px system-ui,sans-serif;cursor:pointer;';
+  codeRow.append(code, copyButton);
+
+  const countdown = doc.createElement('div');
+  countdown.id = 'lobby-countdown';
+  countdown.style.cssText = 'font:700 22px system-ui,sans-serif;color:#ffd66b;';
+
+  const count = doc.createElement('div');
+  count.id = 'lobby-count';
+  count.style.cssText = 'color:#9bb;font:600 13px system-ui,sans-serif;';
+
+  const list = doc.createElement('ol');
+  list.id = 'lobby-players';
+  list.style.cssText = 'margin:0;padding-left:22px;max-height:40vh;overflow:auto;line-height:1.7;';
+
+  const leaveButton = doc.createElement('button');
+  leaveButton.type = 'button';
+  leaveButton.id = 'lobby-leave';
+  leaveButton.textContent = 'Leave';
+  leaveButton.style.cssText = 'align-self:flex-start;padding:8px 14px;border-radius:6px;border:0;background:#6b2f2f;color:#fff;font:600 14px system-ui,sans-serif;cursor:pointer;';
+
+  card.append(caption, codeRow, countdown, count, list, leaveButton);
+  doc.body.append(panel);
+
+  let loaded = false;
+  let visible = true;
+  let listKey = '';
+
+  const drawPlayers = (): void => {
+    const view = session.view();
+    const players = [...view.players].sort((a, b) => a.order - b.order);
+    const key = players.map((p) => `${p.id}:${p.name}`).join('|');
+    count.textContent = `${players.length} / ${session.rules.maxPlayers} players`;
+    if (key === listKey) return;
+    listKey = key;
+    list.replaceChildren(
+      ...players.map((player) => {
+        const item = doc.createElement('li');
+        const marks = [player.id === view.room?.host ? 'host' : '', player.id === session.selfId ? 'you' : ''].filter((m) => m !== '');
+        item.textContent = marks.length > 0 ? `${player.name}  (${marks.join(', ')})` : player.name;
+        if (player.id === session.selfId) item.style.color = '#8fe3a8';
+        return item;
+      }),
+    );
+  };
+
+  const drawCountdown = (): void => {
+    const left = secondsLeft(session.view(), session.serverNow());
+    if (left === undefined) countdown.textContent = 'Starting in …';
+    else if (left > 0) countdown.textContent = `Starting in ${left} s`;
+    else countdown.textContent = loaded ? 'Starting…' : 'Loading the island…';
+  };
+
+  const draw = (): void => {
+    if (!visible) return;
+    drawPlayers();
+    drawCountdown();
+  };
+
+  const stopTimer = deps.every(REDRAW_MS, draw);
+  const stopView = session.onView(draw);
+
+  copyButton.addEventListener('click', () => {
+    deps.copy(session.roomId).then(
+      () => {
+        copyButton.textContent = 'Copied';
+      },
+      () => {
+        // No clipboard access (for example a page opened over plain http from another PC): select the code instead.
+        const range = doc.createRange();
+        range.selectNodeContents(code);
+        const selection = doc.getSelection();
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+        copyButton.textContent = 'Press Ctrl+C';
+      },
+    );
+  });
+  leaveButton.addEventListener('click', () => deps.onLeave());
+
+  draw();
+
+  return {
+    setLoaded() {
+      loaded = true;
+      draw();
+    },
+    hide() {
+      visible = false;
+      panel.style.display = 'none';
+    },
+    get visible() {
+      return visible;
+    },
+    dispose() {
+      stopTimer();
+      stopView();
+      panel.remove();
+    },
+  };
+}
