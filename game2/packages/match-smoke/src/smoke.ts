@@ -2,8 +2,8 @@
 // Not a test suite: it prints one PASS or FAIL line per check. Run: pnpm match-smoke
 import { randomUUID } from 'node:crypto';
 import type { MatchSession, PoseSample } from '@game2/contracts';
-import { DEFAULT_NET_OPTIONS, DEFAULT_RULE_NUMBERS } from '@game2/match-app';
-import type { MatchRules } from '@game2/match-app';
+import { DEFAULT_NET_OPTIONS, DEFAULT_RULE_NUMBERS, REFUSALS } from '@game2/match-app';
+import type { JoinMode, MatchRules } from '@game2/match-app';
 import { createMatchServer } from '@game2/match-server';
 import { createDefaultHash, createNetClient, createTimerScheduler } from '@game2/net-client';
 import { createMemoryLogStore } from '@syncengine/store';
@@ -21,26 +21,32 @@ async function waitFor(cond: () => boolean, what: string, ms = 5000): Promise<vo
   }
 }
 
-// Short delays so the run is quick. The room holds 3 players so "room full" can be checked.
+// Short delays so the run is quick. The room holds 3 players so "room full" can be checked. The points are 25 m apart.
 const rules: MatchRules = {
   ...DEFAULT_RULE_NUMBERS,
   maxPlayers: 3,
   respawnDelayMs: 400,
   spawnProtectionMs: 200,
+  lobbyDurationMs: 60_000,
+  minSpawnDistanceCm: 2000,
   spawnPoints: [
     { x: 0, z: 0 },
-    { x: 1000, z: 0 },
-    { x: 2000, z: 0 },
-    { x: 3000, z: 0 },
+    { x: 2500, z: 0 },
+    { x: 5000, z: 0 },
+    { x: 7500, z: 0 },
   ],
 };
+
+// The server clock is the wall clock plus a skew the script moves forward to end the lobby without waiting a minute.
+const skew = { ms: 0 };
+const serverClock = (): number => Date.now() + skew.ms;
 
 const logLines: string[] = [];
 const hash = createDefaultHash();
 const server = createMatchServer({
   rules,
-  server: { port: 0, maxRooms: 8 },
-  clock: { now: () => Date.now() },
+  server: { host: '127.0.0.1', port: 0, maxRooms: 16 },
+  clock: { now: serverClock },
   hash,
   store: createMemoryLogStore(),
   host: '127.0.0.1',
@@ -49,14 +55,23 @@ const server = createMatchServer({
 const port = await server.start();
 const url = `ws://127.0.0.1:${port}`;
 
+interface PlayerOptions {
+  readonly intent?: JoinMode;
+  readonly overrides?: Partial<MatchRules>;
+  readonly session?: string;
+  readonly name?: string;
+}
+
 const sessions: MatchSession[] = [];
-function player(id: string, room: string, overrides: Partial<MatchRules> = {}, session = `s-${randomUUID().slice(0, 8)}`): MatchSession {
+function player(id: string, room: string, options: PlayerOptions = {}): MatchSession {
   const session$ = createNetClient({
     roomId: room,
     playerId: id,
-    sessionId: session,
+    sessionId: options.session ?? `s-${randomUUID().slice(0, 8)}`,
     serverUrl: url,
-    rules: { ...rules, ...overrides },
+    intent: options.intent ?? 'join',
+    name: options.name ?? id,
+    rules: { ...rules, ...options.overrides },
     net: DEFAULT_NET_OPTIONS,
     hash,
     scheduler: createTimerScheduler(),
@@ -68,6 +83,10 @@ function player(id: string, room: string, overrides: Partial<MatchRules> = {}, s
   return session$;
 }
 const inRoom = (s: MatchSession, count: number): boolean => s.view().players.length === count && s.view().self !== undefined;
+const refusedWith = async (s: MatchSession, what: string): Promise<string> => {
+  await waitFor(() => s.status() === 'refused', what);
+  return s.refusal() ?? '';
+};
 const pose = (x: number, respawns = 0): PoseSample => ({
   seq: 0,
   sentAtMs: performance.now(),
@@ -81,25 +100,53 @@ const pose = (x: number, respawns = 0): PoseSample => ({
   respawns,
 });
 
+const CODE = 'K7QM4P';
+
 try {
-  // 1. Joining.
-  const alice = player('alice', 'arena');
-  const bob = player('bob', 'arena');
+  // 1. Creating and joining a room.
+  const alice = player('alice', CODE, { intent: 'create', name: 'Alice' });
+  await waitFor(() => inRoom(alice, 1), 'alice to create the room');
+  const room = alice.view().room;
+  check(
+    'creating a room records the host and a start time one lobby after the creation',
+    room?.host === 'alice' && room.code === CODE && room.startsAt - room.createdAt === rules.lobbyDurationMs,
+    JSON.stringify(room),
+  );
+  const estimate = alice.serverNow();
+  check('the client estimates the server clock from its own join', estimate !== undefined && Math.abs(estimate - serverClock()) < 200, `off by ${estimate === undefined ? '?' : Math.round(estimate - serverClock())} ms`);
+
+  const bob = player('bob', CODE, { name: 'Bob' });
   await waitFor(() => inRoom(alice, 2) && inRoom(bob, 2), 'alice and bob to see each other');
-  check('two players join the same room and both see two players', true, `status ${alice.status()}/${bob.status()}`);
-  check('a new player starts with full health, alive, at a spawn index in the list', alice.view().self?.health === 100 && alice.view().self?.alive === true && (alice.view().self?.spawnIndex ?? -1) < 4);
+  const names = [...bob.view().players].sort((a, b) => a.order - b.order).map((p) => `${p.order}:${p.name}`);
+  check('a second player joins with the code; both see two players in join order with names', names.join(',') === '0:Alice,1:Bob', names.join(','));
+  check('a new player starts with full health and alive', bob.view().self?.health === 100 && bob.view().self?.alive === true);
 
-  // 2. Rules mismatch and a full room.
-  const odd = player('oddball', 'arena', { bodyDamage: 21 });
-  await waitFor(() => odd.status() === 'refused', 'the rules mismatch to be refused');
-  check('a client with different rules is refused', odd.refusal()?.includes('rules differ') === true, `"${odd.refusal()}"`);
-  const carol = player('carol', 'arena');
+  // 2. Refusals in the lobby.
+  const zed = player('zed', CODE, { intent: 'create' });
+  check('creating a room with a code in use is refused', (await refusedWith(zed, 'the second create to be refused')) === REFUSALS.codeInUse, `"${zed.refusal()}"`);
+  const lost = player('lost', 'NOPE22');
+  check('joining a code nobody created is refused', (await refusedWith(lost, 'the unknown code to be refused')) === REFUSALS.noRoom, `"${lost.refusal()}"`);
+  const odd = player('oddball', CODE, { overrides: { bodyDamage: 21 } });
+  check('a client with different rules is refused', (await refusedWith(odd, 'the rules mismatch to be refused')) === REFUSALS.rules, `"${odd.refusal()}"`);
+  const carol = player('carol', CODE);
   await waitFor(() => inRoom(carol, 3), 'carol to join');
-  const dave = player('dave', 'arena');
-  await waitFor(() => dave.status() === 'refused', 'the full room to refuse dave');
-  check('a fourth player is refused when the room holds 3', dave.refusal()?.includes('full') === true, `"${dave.refusal()}"`);
+  const dave = player('dave', CODE);
+  check('a fourth player is refused when the room holds 3', (await refusedWith(dave, 'the full room to refuse dave')) === REFUSALS.full, `"${dave.refusal()}"`);
+  const distinct = (s: MatchSession): boolean => new Set(s.view().players.map((p) => p.spawnIndex)).size === s.view().players.length;
+  check('every player holds a different spawn point', distinct(alice), alice.view().players.map((p) => p.spawnIndex).join(','));
 
-  // 3. Unlogged traffic: poses, shots, identity.
+  const earlyHit = await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'body', damage: 0 });
+  check('a hit in the lobby is refused', !earlyHit.ok && earlyHit.reason === REFUSALS.notStarted, earlyHit.reason ?? '');
+  const earlyRespawn = await bob.requestRespawn();
+  check('a respawn in the lobby is refused', !earlyRespawn.ok && earlyRespawn.reason === REFUSALS.notStarted, earlyRespawn.reason ?? '');
+
+  carol.close();
+  await waitFor(() => inRoom(alice, 2), 'carol to leave the lobby');
+  const frank = player('frank', CODE, { session: 'frank-first-page' });
+  await waitFor(() => inRoom(frank, 3), 'frank to take the free place');
+  check('leaving the lobby frees a place and its spawn point for a later joiner', distinct(frank), frank.view().players.map((p) => p.spawnIndex).join(','));
+
+  // 3. Unlogged traffic: poses, shots, identity. Not gated by the lobby.
   const received: Array<{ from: string; x: number }> = [];
   bob.onPose((from, p) => received.push({ from, x: p.position.x }));
   const shots: string[] = [];
@@ -124,21 +171,28 @@ try {
   // A raw connection pretending to be alice in an ephemeral message.
   const raw = new WebSocket(url);
   await new Promise<void>((resolve) => raw.addEventListener('open', () => resolve(), { once: true }));
-  raw.send(JSON.stringify({ type: 'join', roomId: 'arena', lastSeq: 0, credentials: JSON.stringify({ player: 'mallory', session: 'sm1' }) }));
+  raw.send(JSON.stringify({ type: 'join', roomId: CODE, lastSeq: 0, credentials: JSON.stringify({ player: 'mallory', session: 'sm1' }) }));
   await sleep(200);
   received.length = 0;
-  raw.send(JSON.stringify({ type: 'ephemeral-send', roomId: 'arena', payload: { ...{ k: 'pose', v: 1, n: 1, t: 1, x: 1, y: 1, z: 1, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, g: 1, f: 0, r: 0, c: 0 }, p: 'alice' } }));
+  raw.send(JSON.stringify({ type: 'ephemeral-send', roomId: CODE, payload: { ...{ k: 'pose', v: 1, n: 1, t: 1, x: 1, y: 1, z: 1, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, g: 1, f: 0, r: 0, c: 0 }, p: 'alice' } }));
   await waitFor(() => received.length === 1, 'the forged pose to arrive');
   check('a forged player id in an ephemeral message is replaced by the real one', received[0]?.from === 'mallory', `from ${received[0]?.from}`);
   raw.close();
 
-  // 4. Combat.
-  await sleep(300); // spawn protection (200 ms) is over
+  // 4. The lobby ends: move the server clock past startsAt and past the spawn protection (200 ms).
+  skew.ms += rules.lobbyDurationMs + 300;
+  // The room is full (3), so make room first to see the "started" refusal rather than "full".
+  frank.close();
+  await waitFor(() => inRoom(alice, 2), 'frank to leave');
+  const gina = player('gina', CODE);
+  check('a new player is refused once the match has started', (await refusedWith(gina, 'the late joiner to be refused')) === REFUSALS.started, `"${gina.refusal()}"`);
+
+  // 5. Combat.
   const self = await alice.reportHit({ shooter: 'alice', target: 'alice', part: 'body', damage: 0 });
   check('a player cannot hit itself', !self.ok, self.reason ?? '');
   const first = await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'body', damage: 0 });
   await waitFor(() => bob.view().self?.health === 80 && alice.view().players.find((p) => p.id === 'bob')?.health === 80, 'bob at 80');
-  check('a body hit takes 20 health on both screens', first.ok);
+  check('after the start a body hit takes 20 health on both screens', first.ok, first.reason ?? '');
   for (let i = 0; i < 4; i += 1) await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'body', damage: 0 });
   await waitFor(() => bob.view().self?.alive === false, 'bob to die');
   const dead = bob.view().self;
@@ -147,7 +201,7 @@ try {
   const again = await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'body', damage: 0 });
   check('a dead player cannot be hit again', !again.ok, again.reason ?? '');
 
-  // 5. Respawn.
+  // 6. Respawn.
   const early = await bob.requestRespawn();
   check('respawn before the delay is refused', !early.ok, early.reason ?? '');
   const before = bob.view().self?.spawnIndex;
@@ -162,20 +216,23 @@ try {
   await waitFor(() => bob.view().self?.health === 60, 'bob at 60 after a head hit');
   check('a head hit takes 40 health', head.ok);
 
-  // 6. Leaving and refreshing.
+  // 7. Refreshing and leaving during the match.
+  const bobNew = player('bob', CODE, { session: 'bob-second-page' });
+  await waitFor(() => bobNew.view().self !== undefined && bobNew.serverNow() !== undefined, 'the refreshed page to be in the match');
   bob.close();
+  await sleep(500);
+  check(
+    'a refresh during the match is accepted, keeps the health, and the old page closing does not remove the player',
+    alice.view().players.some((p) => p.id === 'bob') && bobNew.view().self?.health === 60,
+    `health ${bobNew.view().self?.health}`,
+  );
+  bobNew.close();
   await waitFor(() => !alice.view().players.some((p) => p.id === 'bob'), 'bob to be removed');
   check('closing a tab removes the player for everyone', true);
-  const carolOld = carol;
-  const carolNew = player('carol', 'arena', {}, 'carol-second-page');
-  await waitFor(() => carolNew.view().self !== undefined, 'the refreshed page to be in the match');
-  carolOld.close();
-  await sleep(500);
-  check('the old page closing after a refresh does not remove the player', alice.view().players.some((p) => p.id === 'carol') && carolNew.view().self !== undefined);
 
-  // 7. Rooms are isolated.
-  const loner = player('erin', 'other-room');
-  await waitFor(() => inRoom(loner, 1), 'erin to join the other room');
+  // 8. Rooms are isolated.
+  const loner = player('erin', 'W2X9RT', { intent: 'create' });
+  await waitFor(() => inRoom(loner, 1), 'erin to create another room');
   check('another room does not see the first room', loner.view().players.length === 1 && !alice.view().players.some((p) => p.id === 'erin'));
 } catch (error) {
   check('smoke run completed', false, String(error));

@@ -1,6 +1,8 @@
-// Starts the match server on localhost: pnpm dev:server (or `pnpm dev`, which also starts the client).
+// Starts the match server: pnpm dev:server (or `pnpm dev`, which also starts the client).
 // Reads config/match.json and config/spawn-points.json, validates them, and stops cleanly on Ctrl+C.
+// It listens on `server.host`: 0.0.0.0 (the default) lets friends on the same network join, 127.0.0.1 keeps it local.
 import { readFile } from 'node:fs/promises';
+import { networkInterfaces } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { buildRules, parseMatchConfig, parseSpawnPoints } from '@game2/match-app';
 import type { ConfigError } from '@game2/match-app';
@@ -13,6 +15,14 @@ const log = (line: string): void => console.log(`[match-server] ${line}`);
 function fail(file: string, errors: readonly ConfigError[]): never {
   for (const error of errors) console.error(`[match-server] ${file}: ${error.key}: ${error.message}`);
   process.exit(1);
+}
+
+/** The IPv4 addresses of this PC on its networks, without the loopback address. */
+function lanAddresses(): readonly string[] {
+  return Object.values(networkInterfaces())
+    .flatMap((entries) => entries ?? [])
+    .filter((entry) => entry.family === 'IPv4' && !entry.internal)
+    .map((entry) => entry.address);
 }
 
 async function readJson(name: string): Promise<unknown> {
@@ -38,11 +48,15 @@ const server = createMatchServer({
   clock: { now: () => Date.now() },
   hash: createSha256(),
   store: createMemoryLogStore(),
-  host: '127.0.0.1',
+  host: config.value.server.host,
   log,
 });
 
-await server.start();
+const port = await server.start();
+if (config.value.server.host === '0.0.0.0') {
+  // Other PCs on the same network connect to one of these. The client finds it from the address it was opened with.
+  for (const address of lanAddresses()) log(`on your network: ws://${address}:${port}`);
+}
 log(`${rules.value.spawnPoints.length} spawn points, up to ${rules.value.maxPlayers} players per room, ${config.value.server.maxRooms} rooms`);
 
 process.once('SIGINT', () => {
