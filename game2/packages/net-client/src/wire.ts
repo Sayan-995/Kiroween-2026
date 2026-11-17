@@ -1,8 +1,9 @@
 import type { PoseSample, ShotNotice, Vec3 } from '@game2/contracts';
-import { MATCH_ID_PATTERN } from '@game2/match-app';
+import { MOTION_NAMES } from '@game2/contracts';
+import { FORM_NAME_PATTERN, MATCH_ID_PATTERN } from '@game2/match-app';
 
 /** Version of the pose and shot messages. Bump it when a field changes; receivers ignore other versions. */
-export const WIRE_VERSION = 1;
+export const WIRE_VERSION = 2;
 
 /** Generous limits of what a believable message may say. Anything outside is ignored. */
 const MAX_HORIZONTAL = 1000;
@@ -15,7 +16,7 @@ const MAX_COUNTER = 2_000_000_000;
 /** Three decimals are millimetres, which is far finer than anyone can see. */
 const round = (value: number): number => Math.round(value * 1000) / 1000;
 
-export function encodePose(pose: PoseSample): Record<string, number> {
+export function encodePose(pose: PoseSample): Record<string, number | string> {
   return {
     v: WIRE_VERSION,
     n: pose.seq,
@@ -32,6 +33,8 @@ export function encodePose(pose: PoseSample): Record<string, number> {
     f: pose.firing ? 1 : 0,
     r: pose.reloading ? 1 : 0,
     c: pose.respawns,
+    fm: pose.form,
+    mo: pose.motion,
   };
 }
 
@@ -88,7 +91,7 @@ function velocity(fields: Fields): Vec3 | undefined {
 
 /**
  * Reads one ephemeral payload from another player. The payload is untrusted: every field is checked, and anything
- * that is not a pose or a shot of version 1 with believable numbers gives `undefined`.
+ * that is not a pose or a shot of the current version with believable numbers and known names gives `undefined`.
  */
 export function decodeEphemeral(payload: unknown): DecodedMessage | undefined {
   if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return undefined;
@@ -100,13 +103,14 @@ export function decodeEphemeral(payload: unknown): DecodedMessage | undefined {
   if (fields['k'] === 'pose') {
     const position = point(fields, 'x', 'y', 'z');
     const speed = velocity(fields);
-    const { n, t, yaw, pitch, g, f, r, c } = fields;
+    const { n, t, yaw, pitch, g, f, r, c, fm, mo } = fields;
     if (position === undefined || speed === undefined) return undefined;
     if (!counter(n) || !within(t, 0, 1e12) || !within(yaw, -MAX_ANGLE, MAX_ANGLE) || !within(pitch, -2, 2) || !flag(g) || !flag(f) || !flag(r) || !counter(c)) return undefined;
+    if (typeof fm !== 'string' || !FORM_NAME_PATTERN.test(fm) || typeof mo !== 'string' || !MOTION_NAMES.includes(mo)) return undefined;
     return {
       kind: 'pose',
       from,
-      pose: { seq: n, sentAtMs: t, position, velocity: speed, yaw, pitch, grounded: g === 1, firing: f === 1, reloading: r === 1, respawns: c },
+      pose: { seq: n, sentAtMs: t, position, velocity: speed, yaw, pitch, grounded: g === 1, firing: f === 1, reloading: r === 1, respawns: c, form: fm, motion: mo },
     };
   }
 

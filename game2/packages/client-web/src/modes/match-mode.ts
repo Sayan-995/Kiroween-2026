@@ -217,6 +217,8 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
         firing: now - lastShotAt < FIRING_HOLD_MS,
         reloading: context.weapon.state.phase === 'reloading',
         respawns: self.respawns,
+        form: context.sim.form,
+        motion: context.sim.motion,
       });
       return { controls: 'enabled' };
     },

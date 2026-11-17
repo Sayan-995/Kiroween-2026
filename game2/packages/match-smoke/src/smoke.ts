@@ -2,7 +2,7 @@
 // Not a test suite: it prints one PASS or FAIL line per check. Run: pnpm match-smoke
 import { randomUUID } from 'node:crypto';
 import type { MatchSession, PoseSample } from '@game2/contracts';
-import { DEFAULT_NET_OPTIONS, DEFAULT_RULE_NUMBERS, REFUSALS } from '@game2/match-app';
+import { DEFAULT_NET_OPTIONS, DEFAULT_RULE_NUMBERS, REFUSALS, formNotReady } from '@game2/match-app';
 import type { JoinMode, MatchRules } from '@game2/match-app';
 import { createMatchServer } from '@game2/match-server';
 import { createDefaultHash, createNetClient, createTimerScheduler } from '@game2/net-client';
@@ -98,6 +98,8 @@ const pose = (x: number, respawns = 0): PoseSample => ({
   firing: false,
   reloading: false,
   respawns,
+  form: 'soldier',
+  motion: '',
 });
 
 const CODE = 'K7QM4P';
@@ -139,6 +141,8 @@ try {
   check('a hit in the lobby is refused', !earlyHit.ok && earlyHit.reason === REFUSALS.notStarted, earlyHit.reason ?? '');
   const earlyRespawn = await bob.requestRespawn();
   check('a respawn in the lobby is refused', !earlyRespawn.ok && earlyRespawn.reason === REFUSALS.notStarted, earlyRespawn.reason ?? '');
+  const earlyTransform = await alice.requestTransform('eagle');
+  check('a transformation in the lobby is refused', !earlyTransform.ok && earlyTransform.reason === REFUSALS.notStarted, earlyTransform.reason ?? '');
 
   carol.close();
   await waitFor(() => inRoom(alice, 2), 'carol to leave the lobby');
@@ -190,7 +194,7 @@ try {
   raw.send(JSON.stringify({ type: 'join', roomId: CODE, lastSeq: 0, credentials: JSON.stringify({ player: 'mallory', session: 'sm1' }) }));
   await sleep(200);
   received.length = 0;
-  raw.send(JSON.stringify({ type: 'ephemeral-send', roomId: CODE, payload: { ...{ k: 'pose', v: 1, n: 1, t: 1, x: 1, y: 1, z: 1, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, g: 1, f: 0, r: 0, c: 0 }, p: 'alice' } }));
+  raw.send(JSON.stringify({ type: 'ephemeral-send', roomId: CODE, payload: { ...{ k: 'pose', v: 2, n: 1, t: 1, x: 1, y: 1, z: 1, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, g: 1, f: 0, r: 0, c: 0, fm: 'eagle', mo: 'glide' }, p: 'alice' } }));
   await waitFor(() => received.length === 1, 'the forged pose to arrive');
   check('a forged player id in an ephemeral message is replaced by the real one', received[0]?.from === 'mallory', `from ${received[0]?.from}`);
   raw.close();
@@ -231,6 +235,53 @@ try {
   const head = await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'head', damage: 0 });
   await waitFor(() => bob.view().self?.health === 60, 'bob at 60 after a head hit');
   check('a head hit takes 40 health', head.ok);
+
+  // 6b. Transformation.
+  const formOf = (s: MatchSession, id: string) => s.view().players.find((p) => p.id === id);
+  const unknown = await alice.requestTransform('dragon');
+  check('a transformation into an unknown form is refused', !unknown.ok && unknown.reason === REFUSALS.unknownForm, unknown.reason ?? '');
+  const toEagle = await alice.requestTransform('eagle');
+  await waitFor(() => formOf(bob, 'alice')?.form === 'eagle', 'bob to see alice as the eagle');
+  const eagleView = formOf(bob, 'alice');
+  check(
+    'after the start a player can turn into the eagle; others see the form and when it ends',
+    toEagle.ok && eagleView?.formEndsAt !== null && eagleView !== undefined && eagleView.formEndsAt - serverClock() > rules.maxFormMs - 1000,
+    `ends in ${eagleView?.formEndsAt === null || eagleView === undefined ? '?' : eagleView.formEndsAt - serverClock()} ms`,
+  );
+  const eagleShot = await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'body', damage: 0 });
+  check('a transformed player cannot attack', !eagleShot.ok && eagleShot.reason === REFUSALS.transformedAttack, eagleShot.reason ?? '');
+  const shotAtEagle = await bob.reportHit({ shooter: 'bob', target: 'alice', part: 'body', damage: 0 });
+  await waitFor(() => alice.view().self?.health === 80, 'alice at 80');
+  check('the eagle can be hit and loses the same health', shotAtEagle.ok, shotAtEagle.reason ?? '');
+  const twice = await alice.requestTransform('eagle');
+  check('turning into the form one already has is refused', !twice.ok && twice.reason === REFUSALS.sameForm, twice.reason ?? '');
+  const back = await alice.requestTransform('soldier');
+  await waitFor(() => formOf(alice, 'alice')?.form === 'soldier', 'alice to be the soldier');
+  const cooling = await alice.requestTransform('eagle');
+  check('changing back early is allowed, then the cooldown refuses the next transformation', back.ok && !cooling.ok && cooling.reason === formNotReady(rules.formCooldownMs), cooling.reason ?? '');
+  skew.ms += rules.formCooldownMs + 100;
+  const again2 = await alice.requestTransform('eagle');
+  skew.ms += rules.maxFormMs + 100;
+  const afterLimit = await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'body', damage: 0 });
+  await waitFor(() => bob.view().self?.health === 40, 'bob at 40');
+  const stillSoldier = await alice.requestTransform('soldier');
+  check(
+    'after the cooldown a player can transform again, and after the limit counts as the soldier with no action',
+    again2.ok && afterLimit.ok && !stillSoldier.ok && stillSoldier.reason === REFUSALS.sameForm,
+    `transform ${again2.ok}, hit after limit ${afterLimit.ok}, soldier ${stillSoldier.reason ?? 'accepted'}`,
+  );
+  const bobEagle = await bob.requestTransform('eagle');
+  await waitFor(() => formOf(alice, 'bob')?.form === 'eagle', 'alice to see bob as the eagle');
+  for (let i = 0; i < 2; i += 1) await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'body', damage: 0 });
+  await waitFor(() => bob.view().self?.alive === false, 'the eagle bob to die');
+  check('a dead eagle is the soldier again', bobEagle.ok && bob.view().self?.form === 'soldier' && bob.view().self?.formEndsAt === null, `form ${bob.view().self?.form}`);
+  skew.ms += rules.respawnDelayMs + 100;
+  const revived = await bob.requestRespawn();
+  await waitFor(() => bob.view().self?.alive === true, 'bob to respawn');
+  check('the respawned player is the soldier with full health', revived.ok && bob.view().self?.form === 'soldier' && bob.view().self?.health === 100);
+  skew.ms += rules.spawnProtectionMs + 100;
+  await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'head', damage: 0 });
+  await waitFor(() => bob.view().self?.health === 60, 'bob at 60 again');
 
   // 7. Refreshing and leaving during the match.
   const bobNew = player('bob', CODE, { session: 'bob-second-page' });

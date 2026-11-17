@@ -1,4 +1,5 @@
 import type { ActorId, HitReport } from './actor.js';
+import type { FormId } from './form.js';
 import type { Vec3 } from './geometry.js';
 
 /** Where the connection to the match stands. `refused` means the server will not let this player in. */
@@ -42,6 +43,12 @@ export interface MatchPlayerView {
   /** Logical time of death, or null while alive. */
   readonly diedAt: number | null;
   readonly killer: ActorId | null;
+  /** The logged form. Use `formEndsAt` with the server clock for the form that counts now. */
+  readonly form: FormId;
+  /** Server time an animal form runs out, or null while the logged form is the soldier. */
+  readonly formEndsAt: number | null;
+  /** Server time from which the next transformation into an animal is allowed. */
+  readonly formReadyAt: number;
 }
 
 export interface MatchView {
@@ -59,6 +66,10 @@ export interface MatchRulesView {
   readonly maxHealth: number;
   readonly maxPlayers: number;
   readonly lobbyDurationMs: number;
+  readonly maxFormMs: number;
+  readonly formCooldownMs: number;
+  /** The forms other than the soldier a player may take in this match. */
+  readonly animalForms: readonly FormId[];
   readonly respawnDelayMs: number;
   readonly spawnProtectionMs: number;
   readonly spawnPoints: readonly { readonly x: number; readonly z: number }[];
@@ -79,6 +90,10 @@ export interface PoseSample {
   readonly firing: boolean;
   readonly reloading: boolean;
   readonly respawns: number;
+  /** The body the sender has now (soldier, eagle, ...). */
+  readonly form: FormId;
+  /** What the body is doing in its form (one of `MOTION_NAMES`). */
+  readonly motion: string;
 }
 
 /** "This player fired from here to there", for bullet streaks and marks on other screens. */
@@ -114,4 +129,6 @@ export interface MatchSession {
   onShot(listener: (from: ActorId, shot: ShotNotice) => void): () => void;
   reportHit(hit: HitReport): Promise<ActionOutcome>;
   requestRespawn(): Promise<ActionOutcome>;
+  /** Asks the room to change the local player's form. */
+  requestTransform(to: FormId): Promise<ActionOutcome>;
 }
