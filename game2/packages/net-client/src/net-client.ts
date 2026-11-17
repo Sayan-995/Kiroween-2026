@@ -1,7 +1,7 @@
 import type { ActionOutcome, ConnectionStatus, MatchPlayerView, MatchRulesView, MatchSession, MatchView, PoseSample, ShotNotice } from '@game2/contracts';
 import type { ActorId, HitReport } from '@game2/contracts';
 import { createMatchApp, getPlayer, rulesFingerprint } from '@game2/match-app';
-import type { MatchAction, MatchRules, MatchState, NetOptions } from '@game2/match-app';
+import type { JoinMode, MatchAction, MatchRules, MatchState, NetOptions } from '@game2/match-app';
 import { rngForEntry } from '@syncengine/canonical';
 import { createSyncClient } from '@syncengine/client';
 import type { ConnectionState, Scheduler, SyncClient } from '@syncengine/client';
@@ -17,18 +17,22 @@ export interface NetClientDeps {
   /** Random per page load. It tells this page from an older one with the same player id. */
   readonly sessionId: string;
   readonly serverUrl: string;
+  /** Whether the first join creates the room or joins one that exists. Later joins (reconnects) always join. */
+  readonly intent: JoinMode;
+  /** Display name sent with the join. */
+  readonly name: string;
   readonly rules: MatchRules;
   readonly net: NetOptions;
   readonly hash: HashAlgorithm;
   readonly scheduler: Scheduler;
-  /** Milliseconds on the local clock. Used only to space outgoing poses. */
+  /** Milliseconds on a local clock that never jumps. Spaces outgoing poses and carries the server clock estimate. */
   readonly now: () => number;
   readonly newActionId: () => string;
   /** Test seam. Defaults to the platform `WebSocket`. */
   readonly createSocket?: (url: string) => ClientSocket;
 }
 
-const EMPTY_VIEW: MatchView = Object.freeze({ seq: 0, players: Object.freeze([]), self: undefined });
+const EMPTY_VIEW: MatchView = Object.freeze({ seq: 0, players: Object.freeze([]), self: undefined, room: undefined });
 /** An outgoing pose may come this much earlier than the interval, so that 60 steps per second give exactly 20 poses. */
 const POSE_JITTER_MS = 5;
 /** Wait before submitting `join` again after a refusal that may pass (for example a rate limit). */
@@ -62,11 +66,13 @@ function watchJoinRefusals(inner: Transport, onRefused: (message: string) => voi
   };
 }
 
-function viewOf(state: MatchState, seq: number, selfId: ActorId, maxHealth: number): MatchView {
+function viewOf(state: MatchState, seq: number, selfId: ActorId, maxHealth: number, code: string): MatchView {
   const players: MatchPlayerView[] = Object.entries(state.players)
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([id, p]) => ({
       id,
+      name: p.name,
+      order: p.order,
       health: p.health,
       maxHealth,
       alive: p.alive,
@@ -78,7 +84,8 @@ function viewOf(state: MatchState, seq: number, selfId: ActorId, maxHealth: numb
       diedAt: p.diedAt,
       killer: p.killer,
     }));
-  return { seq, players, self: players.find((p) => p.id === selfId) };
+  const room = state.room === null ? undefined : { code, createdAt: state.room.createdAt, startsAt: state.room.startsAt, host: state.room.host };
+  return { seq, players, self: players.find((p) => p.id === selfId), room };
 }
 
 /** The MatchSession adapter on SyncEngine's client. All state is per instance. */
@@ -88,6 +95,8 @@ export function createNetClient(deps: NetClientDeps): MatchSession {
   const fingerprint = rulesFingerprint(rules, deps.hash);
   const rulesView: MatchRulesView = {
     maxHealth: rules.maxHealth,
+    maxPlayers: rules.maxPlayers,
+    lobbyDurationMs: rules.lobbyDurationMs,
     respawnDelayMs: rules.respawnDelayMs,
     spawnProtectionMs: rules.spawnProtectionMs,
     spawnPoints: rules.spawnPoints.map((p) => ({ x: p.x / 100, z: p.z / 100 })),
@@ -100,6 +109,12 @@ export function createNetClient(deps: NetClientDeps): MatchSession {
   let retryTimer: (() => void) | undefined;
   let poseCounter = 0;
   let lastPoseAt = -Infinity;
+  let started = false;
+  /** Becomes `join` after the first accepted join, so a reconnect never asks to create the room again. */
+  let intent: JoinMode = deps.intent;
+  /** Server clock minus `deps.now()`, measured when this page's join was applied. */
+  let clockOffset: number | undefined;
+  let offsetFromJoinAt: number | undefined;
 
   const statusListeners = new Set<(status: ConnectionStatus) => void>();
   const viewListeners = new Set<(view: MatchView, previous: MatchView) => void>();
@@ -148,9 +163,12 @@ export function createNetClient(deps: NetClientDeps): MatchSession {
   const ensureJoined = (): void => {
     if (status !== 'connected' || joining || isJoined()) return;
     joining = true;
-    void sync.submit({ type: 'join', payload: { session: sessionId, fingerprint } }).then((result) => {
+    void sync.submit({ type: 'join', payload: { session: sessionId, fingerprint, mode: intent, name: deps.name } }).then((result) => {
       joining = false;
-      if (result.ok) return;
+      if (result.ok) {
+        intent = 'join';
+        return;
+      }
       if (refusesPlayer(result.rejection.code)) {
         refuse(result.rejection.message);
         return;
@@ -162,9 +180,21 @@ export function createNetClient(deps: NetClientDeps): MatchSession {
     });
   };
 
+  /**
+   * The join entry of this page carries the server time it was applied at. Seeing it now gives the offset between the
+   * two clocks, late by the one-way delay of that entry. Entries of an older page (another session) are skipped.
+   */
+  const estimateClock = (state: MatchState): void => {
+    const me = getPlayer(state, playerId);
+    if (me === undefined || me.session !== sessionId || me.lastJoinAt === offsetFromJoinAt) return;
+    offsetFromJoinAt = me.lastJoinAt;
+    clockOffset = me.lastJoinAt - deps.now();
+  };
+
   sync.onChange((state, seq) => {
     const previous = view;
-    view = viewOf(state, seq, playerId, rules.maxHealth);
+    estimateClock(state);
+    view = viewOf(state, seq, playerId, rules.maxHealth, roomId);
     for (const listener of [...viewListeners]) listener(view, previous);
     ensureJoined();
   });
@@ -203,7 +233,11 @@ export function createNetClient(deps: NetClientDeps): MatchSession {
     roomId,
     selfId: playerId,
     rules: rulesView,
-    start: () => sync.start(),
+    start() {
+      if (started) return;
+      started = true;
+      sync.start();
+    },
     close() {
       retryTimer?.();
       retryTimer = undefined;
@@ -217,6 +251,7 @@ export function createNetClient(deps: NetClientDeps): MatchSession {
       return () => void statusListeners.delete(listener);
     },
     view: () => view,
+    serverNow: () => (clockOffset === undefined ? undefined : deps.now() + clockOffset),
     onView(listener) {
       viewListeners.add(listener);
       return () => void viewListeners.delete(listener);

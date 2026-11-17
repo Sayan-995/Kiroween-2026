@@ -10,9 +10,24 @@ export interface ActionOutcome {
   readonly reason?: string;
 }
 
+/** The room as the shared match state describes it. Times are on the server clock (see `MatchSession.serverNow`). */
+export interface MatchRoomView {
+  /** The room code, which is also the room id. */
+  readonly code: string;
+  readonly createdAt: number;
+  /** End of the lobby and start of the match. */
+  readonly startsAt: number;
+  /** The player who created the room. */
+  readonly host: ActorId;
+}
+
 /** One player as the shared match state describes it. */
 export interface MatchPlayerView {
   readonly id: ActorId;
+  /** Display name. Untrusted text: show it as text only. */
+  readonly name: string;
+  /** 0 for the host, then 1, 2, ... in join order. */
+  readonly order: number;
   readonly health: number;
   readonly maxHealth: number;
   readonly alive: boolean;
@@ -35,11 +50,15 @@ export interface MatchView {
   readonly players: readonly MatchPlayerView[];
   /** The local player, or undefined while it is not in the match. */
   readonly self: MatchPlayerView | undefined;
+  /** The room, or undefined until it has been created. */
+  readonly room: MatchRoomView | undefined;
 }
 
 /** The rules the client needs, in metres. */
 export interface MatchRulesView {
   readonly maxHealth: number;
+  readonly maxPlayers: number;
+  readonly lobbyDurationMs: number;
   readonly respawnDelayMs: number;
   readonly spawnProtectionMs: number;
   readonly spawnPoints: readonly { readonly x: number; readonly z: number }[];
@@ -82,6 +101,11 @@ export interface MatchSession {
   refusal(): string | undefined;
   onStatus(listener: (status: ConnectionStatus) => void): () => void;
   view(): MatchView;
+  /**
+   * Estimated server clock in milliseconds, or undefined until this page's join was applied. Only for showing the
+   * countdown and leaving the lobby screen; the rules never use it.
+   */
+  serverNow(): number | undefined;
   onView(listener: (view: MatchView, previous: MatchView) => void): () => void;
   /** Throttled to the configured rate; dropped while not connected. */
   sendPose(pose: PoseSample): void;
