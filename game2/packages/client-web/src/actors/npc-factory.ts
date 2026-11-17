@@ -1,7 +1,7 @@
 import { err, ok } from '@game2/contracts';
-import type { Bounds3, PhysicsWorld, Result, Vec3 } from '@game2/contracts';
+import type { Bounds3, PhysicsWorld, Result } from '@game2/contracts';
 import { DEFAULT_ACTOR_HITBOX, createNpcActor, deriveNpcSetup, resolveMovementConfig, resolveNpcConfig, resolveSpawn } from '@game2/sim';
-import type { NpcActor, NpcConfig } from '@game2/sim';
+import type { NpcActor, NpcConfig, NpcTarget } from '@game2/sim';
 // Edit config/npc.json and reload the page: Vite reads it directly, no asset step.
 import npcConfigFile from '../../../../config/npc.json';
 
@@ -28,8 +28,8 @@ export interface NpcFactoryDeps {
   readonly bounds: Bounds3;
   /** Where the player spawns. The NPC spawns near it. */
   readonly playerSpawn: { readonly x: number; readonly z: number };
-  /** Feet position of the player, read every step. */
-  readonly target: () => Vec3 | null;
+  /** The player's body (feet position, aim point, size and hit volumes), read every step. */
+  readonly target: () => NpcTarget | null;
   readonly config: NpcConfig;
 }
 

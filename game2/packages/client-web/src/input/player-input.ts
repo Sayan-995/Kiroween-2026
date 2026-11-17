@@ -5,7 +5,7 @@ export interface PlayerInput extends InputSource {
   dispose(): void;
 }
 
-const WATCHED_CODES: readonly string[] = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyR'];
+const WATCHED_CODES: readonly string[] = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyR', 'KeyT'];
 const LEFT_BUTTON = 0;
 const RIGHT_BUTTON = 2;
 
@@ -24,6 +24,7 @@ export function createPlayerInput(win: Window, doc: Document, canvas: HTMLCanvas
   const held = new Set<string>();
   let jumpPending = false;
   let reloadPending = false;
+  let transformPending = false;
   let firePending = false;
   let fireHeld = false;
   let aimHeld = false;
@@ -33,6 +34,7 @@ export function createPlayerInput(win: Window, doc: Document, canvas: HTMLCanvas
     held.clear();
     jumpPending = false;
     reloadPending = false;
+    transformPending = false;
     firePending = false;
     fireHeld = false;
     aimHeld = false;
@@ -45,6 +47,7 @@ export function createPlayerInput(win: Window, doc: Document, canvas: HTMLCanvas
     held.add(event.code);
     if (event.code === 'Space') jumpPending = true;
     if (event.code === 'KeyR') reloadPending = true;
+    if (event.code === 'KeyT') transformPending = true;
   };
   const onKeyUp = (event: KeyboardEvent): void => {
     if (!WATCHED_CODES.includes(event.code)) return;
@@ -102,7 +105,7 @@ export function createPlayerInput(win: Window, doc: Document, canvas: HTMLCanvas
       doc.removeEventListener('visibilitychange', onVisibility);
       clear();
     },
-    sample(yaw: number): InputFrame {
+    sample(yaw: number, pitch = 0): InputFrame {
       const moveX = (held.has('KeyD') ? 1 : 0) - (held.has('KeyA') ? 1 : 0);
       const moveZ = (held.has('KeyW') ? 1 : 0) - (held.has('KeyS') ? 1 : 0);
       const frame: InputFrame = {
@@ -114,9 +117,12 @@ export function createPlayerInput(win: Window, doc: Document, canvas: HTMLCanvas
         aim: aimHeld,
         fire: fireHeld || firePending,
         reload: reloadPending,
+        pitch,
+        transform: transformPending,
       };
       jumpPending = false;
       reloadPending = false;
+      transformPending = false;
       firePending = false;
       return frame;
     },

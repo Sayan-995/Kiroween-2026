@@ -30,6 +30,11 @@ const rifleSource = join(assetsRoot, 'M16');
 const rifleModel = join(rifleSource, 'source', 'm16a3.fbx');
 const rifleMaps = ['BaseColor', 'Metallic', 'Normal', 'Roughness'].map((name) => `m16_M16A3_${name}.png`);
 const rifleTarget = join(publicAssets, 'm16');
+// Animals that the player can change into: the model folders named in config/forms.json.
+const formsManifest = join(game2, 'config', 'forms.json');
+// The panorama that fills the view while the player changes form (an equirectangular picture).
+const transformTexture = join(assetsRoot, 'Transformation', 'textures', 'texture_0.jpeg');
+const transformTarget = join(publicAssets, 'transform');
 const audioSource = join(assetsRoot, 'audio');
 const audioTarget = join(publicAssets, 'audio');
 const audioFile = /\.(mp3|wav|ogg|m4a)$/i;
@@ -47,6 +52,7 @@ for (const required of [join(terrainSource, 'scene.gltf'), join(terrainSource, '
   if (!existsSync(required)) fail(`missing source file ${required}`);
 }
 
+if (!existsSync(transformTexture)) fail(`missing transformation panorama ${transformTexture}`);
 if (!existsSync(tppManifest) || !existsSync(tppLicense)) fail('missing config/tpp-assets.json or config/tpp-license.txt');
 const tppParsed = z
   .strictObject({
@@ -73,6 +79,34 @@ for (const name of tppFiles) {
 
 for (const required of [rifleModel, ...rifleMaps.map((name) => join(rifleSource, 'textures', name))]) {
   if (!existsSync(required)) fail(`missing rifle file ${required}`);
+}
+
+// Animal models: every file the glTF refers to must exist before anything is written.
+interface AnimalCopy {
+  readonly from: string;
+  readonly to: string;
+  readonly files: readonly string[];
+}
+const animalCopies: AnimalCopy[] = [];
+if (existsSync(formsManifest)) {
+  const formsParsed = z
+    .object({ forms: z.record(z.string(), z.object({ asset: z.object({ folder: z.string().min(1), model: z.string().min(1) }).optional() }).passthrough()) })
+    .passthrough()
+    .safeParse(JSON.parse(readFileSync(formsManifest, 'utf8')));
+  if (!formsParsed.success) fail(`invalid ${formsManifest}: ${formsParsed.error.message}`);
+  for (const [formId, form] of Object.entries(formsParsed.data.forms)) {
+    if (form.asset === undefined) continue;
+    const from = join(assetsRoot, form.asset.folder);
+    const modelPath = join(from, form.asset.model);
+    if (!existsSync(modelPath)) fail(`missing model file ${modelPath} (form ${formId})`);
+    const gltf = JSON.parse(readFileSync(modelPath, 'utf8')) as { buffers?: { uri?: string }[]; images?: { uri?: string }[] };
+    const referenced = [...(gltf.buffers ?? []), ...(gltf.images ?? [])].flatMap((entry) => (entry.uri === undefined || entry.uri.startsWith('data:') ? [] : [decodeURIComponent(entry.uri)]));
+    const files = [form.asset.model, 'license.txt', ...referenced];
+    for (const file of files) {
+      if (!existsSync(join(from, file))) fail(`missing file ${join(from, file)} (form ${formId})`);
+    }
+    animalCopies.push({ from, to: join(publicAssets, form.asset.folder), files });
+  }
 }
 
 // Derive the collision data first, so that nothing is written when it fails.
@@ -108,6 +142,18 @@ rmSync(rifleTarget, { recursive: true, force: true });
 mkdirSync(join(rifleTarget, 'textures'), { recursive: true });
 cpSync(rifleModel, join(rifleTarget, 'rifle.fbx'));
 for (const name of rifleMaps) cpSync(join(rifleSource, 'textures', name), join(rifleTarget, 'textures', name));
+// Animal folders are generated too, so each is replaced as a whole.
+for (const animal of animalCopies) {
+  rmSync(animal.to, { recursive: true, force: true });
+  for (const file of animal.files) {
+    mkdirSync(dirname(join(animal.to, file)), { recursive: true });
+    cpSync(join(animal.from, file), join(animal.to, file));
+  }
+}
+// The panorama of the change of form.
+rmSync(transformTarget, { recursive: true, force: true });
+mkdirSync(transformTarget, { recursive: true });
+cpSync(transformTexture, join(transformTarget, 'panorama.jpeg'));
 // Sounds are generated like the weapon folder. Only files directly in assets/audio are copied, so a subfolder keeps unused files out of the game.
 rmSync(audioTarget, { recursive: true, force: true });
 mkdirSync(audioTarget, { recursive: true });
@@ -127,6 +173,7 @@ console.log(`Terrain copied to ${terrainTarget}`);
 console.log(`First-person weapon copied to ${fppTarget}`);
 console.log(`Third-person character (${tppFiles.length} files) copied to ${tppTarget}`);
 console.log(`Rifle copied to ${rifleTarget}`);
+console.log(`${animalCopies.length} animal model folder(s) copied to ${join(publicAssets, 'animals')}`);
 console.log(`${audioNames.length} sound files copied to ${audioTarget}`);
 console.log(`Collision: ${m.triangleCount} triangles, ${m.vertexCount} vertices, ${m.binary.byteLength} bytes`);
 console.log(`Bounds: x ${r(m.bounds.min.x)}..${r(m.bounds.max.x)}, y ${r(m.bounds.min.y)}..${r(m.bounds.max.y)}, z ${r(m.bounds.min.z)}..${r(m.bounds.max.z)}`);

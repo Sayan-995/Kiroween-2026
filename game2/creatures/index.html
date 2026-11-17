@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>creatures: eagle viewer</title>
+    <link rel="icon" href="data:," />
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #2b3a4a; font-family: system-ui, sans-serif; color: #fff; }
+      #view { display: block; width: 100vw; height: 100vh; }
+      #panel { position: fixed; top: 8px; left: 8px; display: flex; flex-direction: column; gap: 6px; width: 190px; font-size: 13px; }
+      #panel button { padding: 6px 8px; cursor: pointer; text-align: left; }
+      #panel button.on { background: #ffd24a; font-weight: 600; }
+      #panel label { display: flex; gap: 6px; align-items: center; }
+      #status { position: fixed; left: 8px; bottom: 8px; font: 12px monospace; text-shadow: 0 1px 2px #000; white-space: pre; }
+    </style>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="panel"></div>
+    <div id="status"></div>
+    <script type="module" src="/src/viewer/main.ts"></script>
+  </body>
+</html>

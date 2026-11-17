@@ -105,6 +105,7 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
     name: 'match',
     selfId: session.selfId,
     showHealthBars: deps.ui.enemyHealthBars,
+    formsEnabled: false,
 
     attach(context) {
       ctx = context;
@@ -192,6 +193,12 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
         respawns: self.respawns,
       });
       return { controls: 'enabled' };
+    },
+
+    onTransformResult() {},
+
+    keyHint(spec) {
+      return spec.keyHint;
     },
 
     onActorEvents() {

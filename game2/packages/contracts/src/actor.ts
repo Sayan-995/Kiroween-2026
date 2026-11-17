@@ -1,3 +1,4 @@
+import type { FormId } from './form.js';
 import type { RayHit, Vec3 } from './geometry.js';
 
 /** Identifies one character in the match. The local player, an NPC and (later) a remote player all have one. */
@@ -33,6 +34,10 @@ export interface ActorSnapshot {
   readonly reloading: boolean;
   /** Counts teleports back to a spawn point. A change tells the view not to interpolate across the jump. */
   readonly respawns: number;
+  /** What the character is (soldier, eagle, ...). The view draws the body of this form and tests hits with its volumes. */
+  readonly form: FormId;
+  /** What the character is doing in its form (for the eagle: stand, walk, takeoff, flap, glide, dive, land). Empty when the form has no phases. */
+  readonly motion: string;
 }
 
 /** A claim that `shooter` hit `target`. Today the hit is applied at once; later it becomes an action that the room validates. */
@@ -58,7 +63,8 @@ export type ActorEvent =
     }
   | { readonly kind: 'damaged'; readonly actor: ActorId; readonly amount: number; readonly health: number }
   | { readonly kind: 'died'; readonly actor: ActorId }
-  | { readonly kind: 'respawned'; readonly actor: ActorId };
+  | { readonly kind: 'respawned'; readonly actor: ActorId }
+  | { readonly kind: 'transformed'; readonly actor: ActorId; readonly from: FormId; readonly to: FormId };
 
 export interface ActorUpdate {
   readonly snapshot: ActorSnapshot;

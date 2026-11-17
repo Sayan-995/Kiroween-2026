@@ -54,6 +54,8 @@ export interface Perception {
   readonly yaw: number;
   /** Feet position of the target. */
   readonly target: Vec3;
+  /** Height above the target's feet that is aimed at. Without it the config's `aimHeight` is used. */
+  readonly aimHeight?: number;
   readonly hasLineOfSight: boolean;
 }
 
@@ -113,7 +115,7 @@ export function createNpcBrain(config: NpcBrainConfig): NpcBrain {
       const yaw = wrapAngle(p.yaw + turn);
       const remaining = Math.abs(error - turn);
 
-      const dy = p.target.y + config.aimHeight - (p.position.y + config.eyeHeight);
+      const dy = p.target.y + (p.aimHeight ?? config.aimHeight) - (p.position.y + config.eyeHeight);
       const pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, Math.atan2(dy, Math.max(distance, 1e-6))));
 
       // Where to move.
@@ -162,7 +164,7 @@ export function createNpcBrain(config: NpcBrainConfig): NpcBrain {
         moveZ = 0;
       }
 
-      return { frame: { moveX, moveZ, jump, yaw, sprint: false, aim: false, fire, reload: false }, pitch };
+      return { frame: { moveX, moveZ, jump, yaw, sprint: false, aim: false, fire, reload: false, pitch, transform: false }, pitch };
     },
   };
 }

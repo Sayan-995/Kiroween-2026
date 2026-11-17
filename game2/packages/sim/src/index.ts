@@ -29,3 +29,23 @@ export type {
   WeaponState,
   WeaponStep,
 } from './weapon-sim.js';
+export type { NpcTarget } from './npc-actor.js';
+export { createFormRegistry } from './forms/form-registry.js';
+export type { FormRegistry } from './forms/form-registry.js';
+export { DEFAULT_TRANSFORM_SETTINGS, createSoldierSpec, resolveFormsConfig } from './forms/form-spec.js';
+export type {
+  ChaseConfig,
+  DiveConfig,
+  FlightConfig,
+  FormAsset,
+  FormSpec,
+  FormsConfig,
+  FormsConfigError,
+  LocomotionKind,
+  PostureConfig,
+  TransformSettings,
+  ViewKind,
+} from './forms/form-spec.js';
+export { createFormedPlayerSim } from './forms/formed-player-sim.js';
+export type { FormedPlayerSim, FormedPlayerSimDeps, TransformRefusal, TransformResult } from './forms/formed-player-sim.js';
+export type { Facing } from './forms/locomotion.js';

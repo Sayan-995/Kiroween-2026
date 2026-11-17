@@ -1,6 +1,7 @@
 import type { ActorEvent, Vec3 } from '@game2/contracts';
-import type { NpcActor } from '@game2/sim';
+import type { FormSpec, NpcActor, NpcTarget, TransformResult } from '@game2/sim';
 import { createNpc, loadNpcConfig } from '../actors/npc-factory.js';
+import { createLocalPlayerFeed } from '../forms/local-player-feed.js';
 import { createNpcPanel } from '../hud/npc-panel.js';
 import type { NpcPanel } from '../hud/npc-panel.js';
 import type { GameMode, ModeContext } from './game-mode.js';
@@ -17,6 +18,7 @@ export function createOfflineMode(): GameMode {
     name: 'offline',
     selfId: 'player',
     showHealthBars: true,
+    formsEnabled: true,
 
     attach(context) {
       ctx = context;
@@ -24,9 +26,11 @@ export function createOfflineMode(): GameMode {
       if (registry === undefined) {
         context.hud.addWarning('The NPC needs the character models, which did not load.');
       } else {
+        // The local player is drawn like every other character: in a first-person form it asks not to be drawn.
+        registry.add(createLocalPlayerFeed({ id: 'player', sim: context.sim, registry: context.forms }));
         const config = loadNpcConfig();
         const created = config.ok
-          ? createNpc({ world: context.world, bounds: context.bounds, playerSpawn: context.spawnPoint, target: () => context.player().position, config: config.value })
+          ? createNpc({ world: context.world, bounds: context.bounds, playerSpawn: context.spawnPoint, target: (): NpcTarget => playerTarget(context), config: config.value })
           : config;
         if (created.ok) {
           npc = created.value;
@@ -53,6 +57,15 @@ export function createOfflineMode(): GameMode {
 
     onLocalShot() {},
 
+    onTransformResult(result: TransformResult) {
+      if (!result.ok && result.reason === 'no-room') ctx?.hud.showNotice('No room to change back here', 2);
+    },
+
+    keyHint(spec: FormSpec) {
+      const next = ctx === undefined ? '' : `  T ${ctx.forms.next(spec.id)}`;
+      return `${spec.keyHint}${next}  N respawn NPC`;
+    },
+
     onFrame(feet: Vec3) {
       if (ctx === undefined || panel === undefined) return;
       const snapshot = npc === undefined ? undefined : ctx.registry?.snapshots().find((s) => s.id === npc?.id);
@@ -64,4 +77,10 @@ export function createOfflineMode(): GameMode {
       if (ctx !== undefined && onKey !== undefined) ctx.win.removeEventListener('keydown', onKey);
     },
   };
+}
+
+/** The body that the NPC aims at: the local player in whatever form it has now. */
+function playerTarget(context: ModeContext): NpcTarget {
+  const spec = context.forms.spec(context.sim.form);
+  return { position: context.player().position, aimHeight: spec.aimHeightRatio * spec.heightMeters, height: spec.heightMeters, hitbox: spec.hitbox };
 }

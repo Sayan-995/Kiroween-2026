@@ -13,6 +13,9 @@ whiteboard
 !/assets/greenary/
 !/assets/M16/
 !/assets/Npc2/
+!/assets/Transformation/
+# Only the panorama picture is used; the sky model next to it is not.
+/assets/Transformation/source/
 # The rifle's 40 MB ambient occlusion map is not used.
 /assets/M16/textures/Ambient_Occlusion*
 # Only the tree source needs the greenary scene, bark colour and leaf pictures (pnpm assets:trees). The grass, ground and extra maps are not used.
@@ -42,3 +45,4 @@ Thumbs.db
 /assets/audio/unused/
 
 
+!/assets/animals/

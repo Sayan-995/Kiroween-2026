@@ -35,6 +35,12 @@ export interface Hud {
   setKeyHint(text: string): void;
   /** Flashes an X at the crosshair for a shot that hit a character (red for a head shot). */
   flashHit(head: boolean): void;
+  /** Shows or hides the crosshair (the rifle's aiming mark). */
+  setCrosshairVisible(visible: boolean): void;
+  /** Shows or hides the ammunition counter, which only the forms that can fire use. */
+  setAmmoVisible(visible: boolean): void;
+  /** Shows a message in the middle of the screen for a few seconds. */
+  showNotice(text: string, seconds: number): void;
 }
 
 function styled<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, css: string): HTMLElementTagNameMap[K] {
@@ -77,7 +83,10 @@ export function createHud(doc: Document, root: HTMLElement): Hud {
     styled(doc, 'div', `position:absolute;left:-9px;top:-1px;width:18px;height:2px;background:currentColor;box-shadow:0 0 2px #000;transform:rotate(${rotation}deg);`);
   hitMarker.append(hitBar(45), hitBar(-45));
   let hitTimer: number | undefined;
-  root.append(stats, crosshair, hitMarker, ammo, hint, warnings, fatalBox);
+  const notice = styled(doc, 'div', 'position:absolute;left:0;right:0;top:62%;text-align:center;font:600 18px system-ui,sans-serif;text-shadow:0 1px 3px #000;opacity:0;transition:opacity 0.2s;');
+  notice.id = 'hud-notice';
+  let noticeTimer: number | undefined;
+  root.append(stats, crosshair, hitMarker, ammo, hint, notice, warnings, fatalBox);
   let statsVisible = true;
   let debugLines: readonly string[] = [];
 
@@ -135,6 +144,25 @@ export function createHud(doc: Document, root: HTMLElement): Hud {
     },
     setKeyHint(text: string): void {
       keys.textContent = text;
+    },
+    setCrosshairVisible(visible: boolean): void {
+      crosshair.style.display = visible ? '' : 'none';
+    },
+    setAmmoVisible(visible: boolean): void {
+      // The key hints below the counter stay: they belong to every form.
+      ammoCount.style.display = visible ? '' : 'none';
+      ammoStatus.style.display = visible ? '' : 'none';
+      if (!visible) reloadBar.style.display = 'none';
+    },
+    showNotice(text: string, seconds: number): void {
+      const view = doc.defaultView;
+      notice.textContent = text;
+      notice.style.opacity = '1';
+      if (view === null) return;
+      if (noticeTimer !== undefined) view.clearTimeout(noticeTimer);
+      noticeTimer = view.setTimeout(() => {
+        notice.style.opacity = '0';
+      }, seconds * 1000);
     },
     setStatsOffset(topPx: number): void {
       stats.style.top = String(topPx) + "px";

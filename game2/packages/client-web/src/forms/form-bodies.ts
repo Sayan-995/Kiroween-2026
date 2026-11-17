@@ -1,0 +1,51 @@
+import { SOLDIER_FORM } from '@game2/contracts';
+import type { FormId } from '@game2/contracts';
+import type { FormRegistry, FormSpec } from '@game2/sim';
+import type { BodyFactory } from '../view/character/actor-body.js';
+import { createEagleBodyFactory, loadEagleModel } from '../view/character/eagle-body.js';
+
+interface BodyLoaderContext {
+  readonly spec: FormSpec;
+  /** Base URL of the prepared assets, for example `/assets`. */
+  readonly assetBase: string;
+}
+
+/** Loads whatever a form's body needs and returns its factory. Rejects when the files cannot be loaded. */
+type BodyLoader = (context: BodyLoaderContext) => Promise<BodyFactory>;
+
+/** The bodies of the animals, by form id. A new animal adds one entry here and one entry in `config/forms.json`. */
+const BODY_LOADERS: Readonly<Record<FormId, BodyLoader>> = {
+  eagle: async ({ spec, assetBase }) => {
+    const asset = spec.asset;
+    if (asset === undefined) throw new Error('the form has no asset');
+    return createEagleBodyFactory(await loadEagleModel(`${assetBase}/${asset.folder}/${asset.model}`), spec.posture);
+  },
+};
+
+export interface FormBodies {
+  /** One factory per form that can be drawn. */
+  readonly bodies: ReadonlyMap<FormId, BodyFactory>;
+  /** Forms whose bodies failed to load, with the reason. */
+  readonly failures: ReadonlyMap<FormId, string>;
+}
+
+/** Makes the body factories of every form in the registry. The soldier's factory comes from the character assets. */
+export async function loadFormBodies(registry: FormRegistry, soldier: BodyFactory | undefined, assetBase: string): Promise<FormBodies> {
+  const bodies = new Map<FormId, BodyFactory>();
+  const failures = new Map<FormId, string>();
+  if (soldier !== undefined) bodies.set(SOLDIER_FORM, soldier);
+  for (const id of registry.ids()) {
+    if (id === SOLDIER_FORM) continue;
+    const loader = BODY_LOADERS[id];
+    if (loader === undefined) {
+      failures.set(id, 'no body is defined for this form');
+      continue;
+    }
+    try {
+      bodies.set(id, await loader({ spec: registry.spec(id), assetBase }));
+    } catch (cause) {
+      failures.set(id, String(cause));
+    }
+  }
+  return { bodies, failures };
+}

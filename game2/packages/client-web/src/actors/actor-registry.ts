@@ -1,10 +1,9 @@
-import type { ActorEvent, ActorFeed, ActorId, ActorSnapshot } from '@game2/contracts';
+import type { ActorEvent, ActorFeed, ActorId, ActorSnapshot, FormId } from '@game2/contracts';
 import { Group } from 'three';
 import type { Object3D, Vector3 } from 'three';
-import type { CharacterAssets } from '../view/character/character-assets.js';
+import type { BodyFactory } from '../view/character/actor-body.js';
 import { createActorView } from '../view/character/actor-view.js';
 import type { ActorView } from '../view/character/actor-view.js';
-import type { RifleAsset } from '../view/character/rifle-asset.js';
 
 export interface ActorRegistry {
   /** Add this to the scene. */
@@ -19,7 +18,7 @@ export interface ActorRegistry {
   snapshots(): readonly ActorSnapshot[];
   /** Poses every view between its last two snapshots. */
   update(alpha: number, deltaSeconds: number): void;
-  /** World position of an actor's barrel tip, when the actor is known. */
+  /** World position of an actor's barrel tip, when the actor is known and its body in view has a weapon. */
   muzzleWorld(id: ActorId, out: Vector3): Vector3 | undefined;
   dispose(): void;
 }
@@ -45,9 +44,13 @@ interface Entry {
 export interface ActorRegistryOptions {
   /** Whether the health bar floats over characters. Default true. */
   readonly showHealthBar?: boolean;
+  /** Length of the burst that hides a change of form. */
+  readonly effectSeconds?: number;
+  /** Id of the local player. Its body has no health bar. */
+  readonly localId?: ActorId;
 }
 
-export function createActorRegistry(assets: CharacterAssets, rifle?: RifleAsset, options: ActorRegistryOptions = {}): ActorRegistry {
+export function createActorRegistry(bodies: ReadonlyMap<FormId, BodyFactory>, options: ActorRegistryOptions = {}): ActorRegistry {
   const showHealthBar = options.showHealthBar ?? true;
   const root = new Group();
   root.name = 'actors';
@@ -63,7 +66,7 @@ export function createActorRegistry(assets: CharacterAssets, rifle?: RifleAsset,
     add(feed): void {
       if (entries.has(feed.id)) throw new Error(`Actor ${feed.id} is already registered`);
       const first = feed.step();
-      const view = createActorView(feed.id, assets, rifle, { showHealthBar });
+      const view = createActorView(feed.id, bodies, { showHealthBar: feed.id === options.localId ? false : showHealthBar, ...(options.effectSeconds === undefined ? {} : { effectSeconds: options.effectSeconds }) });
       view.root.visible = first.hidden !== true;
       root.add(view.root);
       entries.set(feed.id, { feed, view, previous: first.snapshot, current: first.snapshot, queued: first.events });
