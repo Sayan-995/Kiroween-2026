@@ -38,15 +38,16 @@ This builds the SyncEngine and game libraries, then starts two things:
 
 | Part | Address |
 |---|---|
-| Game (Vite) | http://localhost:5173 |
-| Match server | ws://127.0.0.1:8787 |
+| Game (Vite) | http://localhost:5173 (and a "Network" address for other PCs) |
+| Match server | ws://<this PC>:8787 |
 
-Open http://localhost:5173 and **click the game once** to lock the mouse. The first load takes about 10 to 30 seconds while the terrain, trees and characters load. Esc releases the mouse.
+Open http://localhost:5173. The start screen asks for your name and offers three buttons:
 
-- **Single player** (a soldier NPC to shoot at): open http://localhost:5173
-- **Multiplayer** (the same room id means the same match; use one tab per player):
-  - http://localhost:5173/?room=arena1&player=alice
-  - http://localhost:5173/?room=arena1&player=bob
+- **Create room**: you get a 6 character room code and a 60 second lobby. Tell your friends the code.
+- **Join** (type the code first): you join a friend's lobby. When the countdown ends, everyone appears on the island at once.
+- **Practice offline**: the single-player mode with the NPC soldier (also `http://localhost:5173/?mode=offline`).
+
+**Click the game once** to lock the mouse. The first load takes about 10 to 30 seconds while the terrain, trees and characters load; in a room this happens behind the lobby screen. Esc releases the mouse.
 
 To stop everything, press Ctrl+C in the terminal that runs `pnpm dev`.
 
@@ -94,18 +95,31 @@ Other scripts: `pnpm lint`, `pnpm test` (no tests yet), `pnpm spike` (headless p
 
 Several players in one room, on SyncEngine. Spec: `.kiro/specs/multiplayer-match/`. Results of the SyncEngine spike: `SPIKE-SYNCENGINE.md`.
 
-**Start:** `pnpm dev` (builds the SyncEngine packages the game uses, then the game2 libraries, then starts the match server on `ws://127.0.0.1:8787` and the client on `http://localhost:5173`).
+**Start:** `pnpm dev` (builds the SyncEngine packages the game uses, then the game2 libraries, then starts the match server on port 8787 and the client on `http://localhost:5173`).
 
-**Play with two tabs:**
+### Rooms and the lobby
 
-```
-http://localhost:5173/?room=arena1&player=alice
-http://localhost:5173/?room=arena1&player=bob
-```
+Spec: `.kiro/specs/lobby-countdown/`.
 
-- `room` is the match. Anyone with the same room id is in the same match. Without `room` you get the single-player NPC mode below.
-- `player` is optional. Without it each tab gets its own random id (kept when you refresh the tab). Use it when you want fixed names.
-- `server` is optional: `&server=ws://127.0.0.1:8787` (the default).
+1. One player presses **Create room** and gets a code such as `K7QM4P` (no `0`, `O`, `1`, `I` or `L`, so it is easy to read out). The 60 second countdown starts at that moment. The host has no extra buttons: every match starts when the countdown ends.
+2. Friends type the code and press **Join**. The lobby shows the code, a copy button, who is in (the host is marked), the count out of 16, and the seconds left.
+3. When the countdown ends, every player appears at the same moment on a different spawn point, at least 20 m from everyone else. From then on shooting, damage and respawn work as below.
+
+A join is refused with a message when the code does not exist ("No room with this code."), when the match has started ("The match has already started."), or when 16 players are in. Refreshing the page puts you back in the same room (the address keeps `?room=CODE`), in the lobby or in the match.
+
+Address parameters, all optional: `room` (a room code, joins directly when a name is remembered), `player` (a fixed player id for tests; otherwise each tab gets its own), `server` (for example `ws://192.168.1.20:8787`; default: the PC the page came from, port 8787), `mode=offline`.
+
+Play with two tabs on one PC: create a room in one tab, then open a second tab (a private window works too) and join with the code.
+
+### Play on your network
+
+1. Start `pnpm dev` on one PC. Vite prints a **Network** address such as `http://192.168.1.20:5173/`, and the match server prints `on your network: ws://192.168.1.20:8787`.
+2. Friends on the same Wi-Fi open the Network address in their browser. Their page connects to the match server on the same PC by itself.
+3. The first time, Windows asks whether Node.js may use the network: allow it on **private networks**. If friends cannot connect, open "Windows Defender Firewall > Allow an app through the firewall" and tick Node.js for private networks (ports 5173 and 8787).
+
+A page opened over plain http from another PC cannot use the clipboard, so "Copy code" selects the code instead (press Ctrl+C). Stopping the server ends every room. To keep the server to this PC only, set `server.host` to `127.0.0.1` in `config/match.json`.
+
+### The match
 
 **What it does:** every player has 100 health. A body hit takes 20, a head hit 40. At 0 the player is eliminated, sees who did it, and respawns 3 seconds later at a random spawn point with 1.5 seconds of protection. Other players look like the NPC soldier. Their health bar is not shown. The top left shows your gun and your own health.
 
@@ -115,7 +129,7 @@ http://localhost:5173/?room=arena1&player=bob
 
 | File | Content |
 |---|---|
-| `match.json` | `rules` (health, damage, respawn delay, spawn protection, max players, player height), `net` (pose rate, interpolation delay, pose timeout), `server` (port, max rooms), `ui` (`enemyHealthBars`) |
+| `match.json` | `rules` (health, damage, respawn delay, spawn protection, max players, player height, `lobbyDurationMs`, `minSpawnDistanceCm`), `net` (pose rate, interpolation delay, pose timeout), `server` (`host`, port, max rooms), `ui` (`enemyHealthBars`) |
 | `spawn-points.json` | The spawn points in centimetres. Regenerate with `pnpm spawn-points` (needs `pnpm assets:prepare`) |
 | `weapons.json` | The weapon list for the top-left picture. One entry today (`m16`); the picture is rendered from the rifle model |
 
@@ -125,8 +139,9 @@ A page whose `rules` or spawn points differ from the server's is refused at join
 
 **Checks:**
 
-- `pnpm match-smoke` starts a server in-process and drives it with real clients: joins, a rules mismatch, a full room, pose rate, forged ids, hits, death, respawn rules, leave on close, refresh, room isolation (19 checks).
-- Manual list with two tabs: 1. both players see each other as soldiers and the chip says 2 players. 2. Moving in one tab moves the soldier smoothly in the other. 3. Firing shows the flash and streak on the other screen. 4. A hit shows the hit marker for the shooter and lowers the victim's health and flashes red. 5. No health bar floats over either player. 6. Five body hits (or three with headshots) eliminate the player. The other tab sees the death, the victim sees the overlay and the countdown, then it reappears at another place with 100 health. 7. Refresh a tab: it rejoins and the other tab sees one player, not two. 8. Close a tab: the other tab drops to 1 player. 9. A third tab with another room id sees nobody. 10. Stop the server: the tabs show "reconnecting"; after restarting it they say "the server was restarted, reload". 11. Open `/` without a room: the NPC mode works as before.
+- `pnpm match-smoke` starts a server in-process and drives it with real clients: create and join, code in use, unknown code, a rules mismatch, a full room, distinct spawn points, hits and respawns refused in the lobby, a late join refused after the start, pose rate, forged ids, hits, death, respawn rules, refresh during the match, leave on close, room isolation (28 checks).
+- Lobby list with two tabs: A. Tab 1 creates a room; tab 2 joins with the code; both lists show both names and the host mark. B. Both countdowns show the same number. C. At 0 both tabs leave the lobby at the same moment and the players stand at different places, each with the other's name over the head. D. A third tab with the code is refused with "The match has already started.". E. Refreshing a tab during the match brings it back without the lobby.
+- Manual list with two tabs: 1. both players see each other as soldiers and the chip says 2 players. 2. Moving in one tab moves the soldier smoothly in the other. 3. Firing shows the flash and streak on the other screen. 4. A hit shows the hit marker for the shooter and lowers the victim's health and flashes red. 5. No health bar floats over either player. 6. Five body hits (or three with headshots) eliminate the player. The other tab sees the death, the victim sees the overlay and the countdown, then it reappears at another place with 100 health. 7. Refresh a tab: it rejoins and the other tab sees one player, not two. 8. Close a tab: the other tab drops to 1 player. 9. A third tab in another room sees nobody. 10. Stop the server: the tabs show "reconnecting"; after restarting it they say "the server was restarted, reload". 11. Press Practice offline: the NPC mode and the transformation (T) work as before.
 
 ## NPC enemy
 

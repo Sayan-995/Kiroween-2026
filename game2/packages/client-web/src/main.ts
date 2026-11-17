@@ -4,6 +4,9 @@ import type { ConfigError, JoinMode, MatchConfig, MatchRules } from '@game2/matc
 import { createDefaultHash, createNetClient, createTimerScheduler } from '@game2/net-client';
 import { createRapierWorldFactory } from '@game2/physics-rapier';
 import { resolveMovementConfig } from '@game2/sim';
+// Ids come from nanoid, not crypto.randomUUID: a page opened from another PC over plain http (http://192.168.x.x)
+// is not a secure context, and browsers leave randomUUID out there. nanoid uses crypto.getRandomValues, which works.
+import { nanoid } from 'nanoid';
 import matchConfigFile from '../../../config/match.json';
 import spawnPointsFile from '../../../config/spawn-points.json';
 import weaponsFile from '../../../config/weapons.json';
@@ -103,7 +106,7 @@ async function chooseMode(): Promise<GameMode | undefined> {
   const url = readUrlParams({
     search: location.search,
     storage: sessionStorage,
-    newId: () => crypto.randomUUID(),
+    newId: () => nanoid(),
     defaultServer: `ws://${location.hostname}:${config.value.server.port}`,
   });
   if (url.kind === 'invalid') {
@@ -130,7 +133,7 @@ async function chooseMode(): Promise<GameMode | undefined> {
       hash: createDefaultHash(),
       scheduler,
       now: () => performance.now(),
-      newActionId: () => crypto.randomUUID(),
+      newActionId: () => nanoid(),
     });
   const attempt = (request: JoinRequest, name: string) =>
     joinRoom(request, { connect: connect(name), newCode: newRoomCode, schedule: (ms, cb) => scheduler.schedule(ms, cb), serverLabel: params.server });
@@ -173,7 +176,11 @@ function enterRoom(session: MatchSession, online: OnlineConfig): GameMode {
         const handle = window.setInterval(callback, ms);
         return () => window.clearInterval(handle);
       },
-      copy: (text) => navigator.clipboard.writeText(text),
+      // Over plain http from another PC there is no clipboard API; the rejection makes the lobby select the code instead.
+      copy: async (text) => {
+        if (!window.isSecureContext || navigator.clipboard === undefined) throw new Error('no clipboard');
+        await navigator.clipboard.writeText(text);
+      },
       onLeave: () => {
         session.close();
         leaveRoom();
