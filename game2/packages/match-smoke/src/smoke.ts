@@ -164,6 +164,22 @@ try {
   await sleep(150);
   const rate = received.length / burstSeconds;
   check('poses are limited to about 20 per second', rate >= 14 && rate <= 21, `${received.length} of 60 calls in ${burstSeconds.toFixed(2)} s = ${rate.toFixed(1)} per second`);
+  // Delay of a pose through the real server (both clients run in this process, so their clocks are the same clock).
+  const delays: number[] = [];
+  const offDelay = bob.onPose((from, p) => {
+    if (from === 'alice') delays.push(performance.now() - p.sentAtMs);
+  });
+  for (let i = 0; i < 40; i += 1) {
+    alice.sendPose(pose(i));
+    await sleep(55);
+  }
+  await sleep(100);
+  offDelay();
+  const sorted = [...delays].sort((x, y) => x - y);
+  const median = sorted[Math.floor(sorted.length / 2)] ?? NaN;
+  const worst = sorted[sorted.length - 1] ?? NaN;
+  check('a pose crosses the server in under 20 ms (median, localhost)', median < 20, `${delays.length} poses, median ${median.toFixed(1)} ms, worst ${worst.toFixed(1)} ms`);
+
   alice.sendShot({ origin: { x: 0, y: 1.6, z: 0 }, end: { x: 5, y: 1, z: 5 }, surfaceNormal: null });
   await waitFor(() => shots.length === 1, 'bob to receive a shot');
   check('a shot notice reaches the other player', shots[0] === 'alice');
