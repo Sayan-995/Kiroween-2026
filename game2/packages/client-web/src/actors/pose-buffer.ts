@@ -1,4 +1,4 @@
-import type { PoseSample, Vec3 } from '@game2/contracts';
+import type { FormId, PoseSample, Vec3 } from '@game2/contracts';
 
 /** What a remote player's body looks like at one moment, as drawn. */
 export interface PoseView {
@@ -10,6 +10,8 @@ export interface PoseView {
   readonly firing: boolean;
   readonly reloading: boolean;
   readonly respawns: number;
+  readonly form: FormId;
+  readonly motion: string;
 }
 
 export interface PoseBuffer {
@@ -41,7 +43,18 @@ function lerpAngle(a: number, b: number, t: number): number {
 }
 
 function viewOf(pose: PoseSample, position: Vec3 = pose.position): PoseView {
-  return { position, velocity: pose.velocity, yaw: pose.yaw, pitch: pose.pitch, grounded: pose.grounded, firing: pose.firing, reloading: pose.reloading, respawns: pose.respawns };
+  return {
+    position,
+    velocity: pose.velocity,
+    yaw: pose.yaw,
+    pitch: pose.pitch,
+    grounded: pose.grounded,
+    firing: pose.firing,
+    reloading: pose.reloading,
+    respawns: pose.respawns,
+    form: pose.form,
+    motion: pose.motion,
+  };
 }
 
 /**
@@ -111,6 +124,9 @@ export function createPoseBuffer(): PoseBuffer {
         firing: a.firing,
         reloading: a.reloading,
         respawns: a.respawns,
+        // Form and motion are not blended: the later pose takes over once the drawn time passes the middle.
+        form: t < 0.5 ? a.form : b.form,
+        motion: t < 0.5 ? a.motion : b.motion,
       };
     },
 

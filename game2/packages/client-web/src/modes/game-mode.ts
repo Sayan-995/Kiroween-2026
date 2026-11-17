@@ -43,6 +43,8 @@ export interface LocalShot {
 export interface ModeStep {
   /** `locked` makes the loop feed neutral input to the player and the weapon (for example while dead). */
   readonly controls: 'enabled' | 'locked';
+  /** Change into the next form on the next step, even while the controls are locked. Only used when `transformsBy` is `mode`. */
+  readonly transform?: boolean;
 }
 
 /**
@@ -55,8 +57,15 @@ export interface GameMode {
   readonly selfId: string;
   /** Whether the health bar floats over other characters. */
   readonly showHealthBars: boolean;
-  /** Whether the player may change form. Off in a match until the room knows about forms. */
+  /** Whether the player may change form at all. */
   readonly formsEnabled: boolean;
+  /**
+   * Who decides a change of form. `local`: the T key changes the form at once (offline). `mode`: a T press goes to
+   * `onTransformKey`, and the form changes only when a `ModeStep` asks for it (in a match, the room decides).
+   */
+  readonly transformsBy: 'local' | 'mode';
+  /** Whether a form without a rifle may use its attack (the eagle's dive). */
+  readonly formAttacks: boolean;
   /** Adds the other characters and the mode's HUD pieces. Called once, before the loop starts. */
   attach(ctx: ModeContext): void;
   /** Called after every fixed step (player, weapon and actors have stepped). */
@@ -64,7 +73,9 @@ export interface GameMode {
   /** Events of the other characters from the last fixed step. */
   onActorEvents(events: readonly ActorEvent[]): void;
   onLocalShot(shot: LocalShot): void;
-  /** The answer to a transform key press. */
+  /** The T key was pressed. Only called when `transformsBy` is `mode`. */
+  onTransformKey(): void;
+  /** The answer of the simulation to a change of form. */
   onTransformResult(result: TransformResult): void;
   /** The key hints for the HUD while the player is in this form. */
   keyHint(spec: FormSpec): string;

@@ -1,8 +1,12 @@
-import type { ConnectionStatus, MatchPlayerView, MatchSession, MatchView, PlayerState, Vec3 } from '@game2/contracts';
+import type { ConnectionStatus, FormId, MatchPlayerView, MatchSession, MatchView, PlayerState, Vec3 } from '@game2/contracts';
+import { SOLDIER_FORM } from '@game2/contracts';
 import type { NetOptions, UiOptions } from '@game2/match-app';
 import { resolveSpawn } from '@game2/sim';
 import { createRemoteActor } from '../actors/remote-actor.js';
 import type { RemoteActor } from '../actors/remote-actor.js';
+import { createLocalPlayerFeed } from '../forms/local-player-feed.js';
+import { createFormTimer } from '../hud/form-timer.js';
+import type { FormTimer, FormTimerState } from '../hud/form-timer.js';
 import { createDamageFlash } from '../hud/damage-flash.js';
 import type { DamageFlash } from '../hud/damage-flash.js';
 import { createDeathOverlay } from '../hud/death-overlay.js';
@@ -50,6 +54,10 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
   let chip: RoomChip | undefined;
   let overlay: DeathOverlay | undefined;
   let damage: DamageFlash | undefined;
+  let formTimer: FormTimer | undefined;
+  /** A transform request is on its way to the room; further T presses wait for its answer. */
+  let transformRequested = false;
+  let noRoomShown = false;
 
   let appliedSpawn: string | undefined;
   /** Set on the first fixed step after the lobby has ended. */
@@ -71,9 +79,12 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
       if (player.id === session.selfId) continue;
       present.add(player.id);
       if (remotes.has(player.id)) continue;
+      const forms = ctx?.forms;
       const actor = createRemoteActor({
         id: player.id,
         session,
+        knownForm: (form) => form === SOLDIER_FORM || (session.rules.animalForms.includes(form) && forms?.ids().includes(form) === true),
+        formHeight: (form) => forms?.spec(form).heightMeters ?? 1,
         now: () => performance.now(),
         net: { interpolationDelayMs: deps.net.interpolationDelayMs, poseTimeoutMs: deps.net.poseTimeoutMs },
       });
@@ -85,6 +96,29 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
       registry.remove(id);
       remotes.delete(id);
     }
+  };
+
+  /** The first animal form of the rules that this game can simulate and draw. */
+  const firstAnimal = (context: ModeContext): FormId | undefined => session.rules.animalForms.find((form) => context.forms.ids().includes(form));
+
+  /** True when the local body must change form to match the room. Never while a change is still running. */
+  const followForm = (context: ModeContext, self: MatchPlayerView): boolean => {
+    if (context.sim.transforming) return false;
+    return effectiveForm(self, session.serverNow()) !== context.sim.form;
+  };
+
+  const formTimerState = (context: ModeContext): FormTimerState => {
+    const view = session.view();
+    const self = view.self;
+    const now = session.serverNow();
+    const animal = firstAnimal(context);
+    if (self === undefined || now === undefined || animal === undefined || !self.alive || phaseOf(view, now) === 'lobby') return { kind: 'hidden' };
+    const form = effectiveForm(self, now);
+    if (form !== SOLDIER_FORM && self.formEndsAt !== null) {
+      return { kind: 'active', form, secondsLeft: (self.formEndsAt - now) / 1000, totalSeconds: session.rules.maxFormMs / 1000 };
+    }
+    if (now < self.formReadyAt) return { kind: 'cooldown', secondsLeft: (self.formReadyAt - now) / 1000 };
+    return { kind: 'ready', form: animal };
   };
 
   const showHealth = (self: MatchPlayerView | undefined): void => {
@@ -111,15 +145,20 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
     name: 'match',
     selfId: session.selfId,
     showHealthBars: deps.ui.enemyHealthBars,
-    formsEnabled: false,
+    formsEnabled: true,
+    transformsBy: 'mode',
+    formAttacks: false,
 
     attach(context) {
       ctx = context;
       const { doc, win, hudRoot, hud } = context;
       if (context.registry === undefined) hud.addWarning('Other players cannot be drawn: the character models did not load.');
+      // The local player is drawn like the others, so the eagle is seen from behind. As the soldier it is not drawn.
+      context.registry?.add(createLocalPlayerFeed({ id: session.selfId, sim: context.sim, registry: context.forms }));
 
       panel = createPlayerPanel(doc, hudRoot);
       chip = createRoomChip(doc, hudRoot);
+      formTimer = createFormTimer(doc, hudRoot);
       overlay = createDeathOverlay(doc, hudRoot);
       damage = createDamageFlash(doc, hudRoot);
       hud.setStatsOffset(panel.bottomPx + 8);
@@ -166,6 +205,9 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
       // Not in the match yet (connecting, or rejoining after a drop): no moving around as a ghost.
       if (self === undefined) return { controls: 'locked' };
 
+      // The room decides the form; the local body follows it. A change refused for lack of room is tried again next step.
+      const transform = followForm(context, self);
+
       const spawnKey = `${self.respawns}:${self.spawnIndex}`;
       if (phaseOf(session.view(), session.serverNow()) === 'lobby') {
         // Waiting behind the lobby screen: already on the start point, but no moving, shooting or poses.
@@ -173,7 +215,7 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
           appliedSpawn = spawnKey;
           applySpawn(context, self);
         }
-        return { controls: 'locked' };
+        return { controls: 'locked', transform };
       }
       if (!started) {
         // Every player appears now. Put this one back on its start point in case it drifted while locked.
@@ -199,20 +241,22 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
           nextRespawnAt = now + RESPAWN_RETRY_MS;
           void session.requestRespawn();
         }
-        return { controls: 'locked' };
+        return { controls: 'locked', transform };
       }
       if (deathObservedAt !== undefined) {
         deathObservedAt = undefined;
         overlay?.hide();
       }
 
+      // The soldier faces where the camera looks; an animal faces where its body heads.
+      const animal = context.sim.form !== SOLDIER_FORM;
       session.sendPose({
         seq: 0,
         sentAtMs: now,
         position: player.position,
         velocity: player.velocity,
-        yaw: context.rig.yaw,
-        pitch: context.rig.pitch,
+        yaw: animal ? context.sim.facing.yaw : context.rig.yaw,
+        pitch: animal ? context.sim.facing.pitch : context.rig.pitch,
         grounded: player.grounded,
         firing: now - lastShotAt < FIRING_HOLD_MS,
         reloading: context.weapon.state.phase === 'reloading',
@@ -220,13 +264,49 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
         form: context.sim.form,
         motion: context.sim.motion,
       });
-      return { controls: 'enabled' };
+      return { controls: 'enabled', transform };
     },
 
-    onTransformResult() {},
+    onTransformKey() {
+      const context = ctx;
+      if (context === undefined) return;
+      const view = session.view();
+      const self = view.self;
+      const now = session.serverNow();
+      if (self === undefined || phaseOf(view, now) === 'lobby') {
+        context.hud.showNotice('You can transform once the match starts', 2);
+        return;
+      }
+      if (!self.alive || transformRequested) return;
+      const animal = firstAnimal(context);
+      const to = effectiveForm(self, now) === SOLDIER_FORM ? animal : SOLDIER_FORM;
+      if (to === undefined) {
+        context.hud.showNotice('No animal form in this match', 2);
+        return;
+      }
+      transformRequested = true;
+      void session.requestTransform(to).then((outcome) => {
+        transformRequested = false;
+        if (!outcome.ok) ctx?.hud.showNotice(outcome.reason ?? 'You cannot transform now', 2);
+      });
+    },
+
+    onTransformResult(result) {
+      if (result.ok) {
+        noRoomShown = false;
+        return;
+      }
+      // The change is asked for again on every step until there is room; say so once.
+      if (result.reason === 'no-room' && !noRoomShown) {
+        noRoomShown = true;
+        ctx?.hud.showNotice('No room to change back here: move into the open', 3);
+      }
+    },
 
     keyHint(spec) {
-      return spec.keyHint;
+      if (spec.id !== SOLDIER_FORM) return `${spec.keyHint.replace(/\s*LMB dive/, '')}  T soldier`;
+      const animal = ctx === undefined ? undefined : firstAnimal(ctx);
+      return animal === undefined ? spec.keyHint : `${spec.keyHint}  T ${animal}`;
     },
 
     onActorEvents() {
@@ -241,9 +321,10 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
 
     onFrame() {
       refreshChip();
+      if (ctx !== undefined) formTimer?.set(formTimerState(ctx));
       // Shown in the debug panel (F3): where the other players are drawn.
-      const lines = (ctx?.registry?.snapshots() ?? []).map(
-        (s) => `other ${s.id}: ${s.position.x.toFixed(2)}, ${s.position.y.toFixed(2)}, ${s.position.z.toFixed(2)}  yaw ${s.yaw.toFixed(2)}  ${s.alive ? 'alive' : 'dead'}`,
+      const lines = (ctx?.registry?.snapshots() ?? []).filter((s) => s.id !== session.selfId).map(
+        (s) => `other ${s.id}: ${s.position.x.toFixed(2)}, ${s.position.y.toFixed(2)}, ${s.position.z.toFixed(2)}  yaw ${s.yaw.toFixed(2)}  ${s.alive ? 'alive' : 'dead'}  ${s.form}`,
       );
       ctx?.hud.setDebugLines(lines);
     },
@@ -260,6 +341,13 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
       chip?.dispose();
       overlay?.dispose();
       damage?.dispose();
+      formTimer?.dispose();
     },
   };
+}
+
+/** The form that counts now: the logged animal form until it runs out on the server clock, otherwise the soldier. */
+function effectiveForm(self: MatchPlayerView, serverNow: number | undefined): FormId {
+  if (self.formEndsAt === null || serverNow === undefined || serverNow >= self.formEndsAt) return SOLDIER_FORM;
+  return self.form;
 }

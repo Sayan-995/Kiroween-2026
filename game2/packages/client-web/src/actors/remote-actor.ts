@@ -1,4 +1,4 @@
-import type { ActorEvent, ActorFeed, ActorId, ActorSnapshot, ActorUpdate, HitReport, HitResult, MatchPlayerView, MatchSession, RayHit, ShotNotice } from '@game2/contracts';
+import type { ActorEvent, ActorFeed, ActorId, ActorSnapshot, ActorUpdate, FormId, HitReport, HitResult, MatchPlayerView, MatchSession, RayHit, ShotNotice } from '@game2/contracts';
 import { SOLDIER_FORM } from '@game2/contracts';
 import { createPoseBuffer } from './pose-buffer.js';
 
@@ -8,6 +8,10 @@ export interface RemoteActorDeps {
   /** Milliseconds on the local clock. */
   readonly now: () => number;
   readonly net: { readonly interpolationDelayMs: number; readonly poseTimeoutMs: number };
+  /** Whether this game can draw a form named in a pose. Unknown forms are drawn as the soldier. */
+  readonly knownForm: (form: FormId) => boolean;
+  /** Standing height of an animal form in metres (the soldier's comes from the match state). */
+  readonly formHeight: (form: FormId) => number;
 }
 
 export interface RemoteActor extends ActorFeed {
@@ -77,12 +81,16 @@ export function createRemoteActor(deps: RemoteActorDeps): RemoteActor {
     const silent = at - buffer.lastArrivalMs > net.poseTimeoutMs;
     const hidden = body === undefined || (alive && silent);
 
+    // The body is drawn as the pose says, so its place, its form and its hit volumes change together. A dead player
+    // falls as the soldier (the rules have made it the soldier, and only the soldier has a death clip).
+    const posed = body?.form ?? SOLDIER_FORM;
+    const form = alive && deps.knownForm(posed) ? posed : SOLDIER_FORM;
     const snapshot: ActorSnapshot = {
       id,
       tick: (tick += 1),
       position: body?.position ?? last?.position ?? { x: 0, y: 0, z: 0 },
       velocity: alive ? (body?.velocity ?? { x: 0, y: 0, z: 0 }) : { x: 0, y: 0, z: 0 },
-      height: player.heightMm / 1000,
+      height: form === SOLDIER_FORM ? player.heightMm / 1000 : deps.formHeight(form),
       yaw: body?.yaw ?? last?.yaw ?? 0,
       pitch: body?.pitch ?? last?.pitch ?? 0,
       grounded: body?.grounded ?? true,
@@ -92,8 +100,8 @@ export function createRemoteActor(deps: RemoteActorDeps): RemoteActor {
       firing: alive && (body?.firing ?? false),
       reloading: alive && (body?.reloading ?? false),
       respawns: body?.respawns ?? player.respawns,
-      form: SOLDIER_FORM,
-      motion: '',
+      form,
+      motion: form === SOLDIER_FORM ? '' : (body?.motion ?? ''),
     };
     last = snapshot;
     return { snapshot, events, hidden };

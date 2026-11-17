@@ -19,6 +19,8 @@ export function createOfflineMode(): GameMode {
     selfId: 'player',
     showHealthBars: true,
     formsEnabled: true,
+    transformsBy: 'local',
+    formAttacks: true,
 
     attach(context) {
       ctx = context;
@@ -56,6 +58,8 @@ export function createOfflineMode(): GameMode {
     },
 
     onLocalShot() {},
+
+    onTransformKey() {},
 
     onTransformResult(result: TransformResult) {
       if (!result.ok && result.reason === 'no-room') ctx?.hud.showNotice('No room to change back here', 2);

@@ -408,6 +408,8 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   let weaponState: WeaponState = weapon.state;
   let lastFrame: InputFrame | undefined;
   let controlsLocked = false;
+  /** A change of form the mode asked for, fed to the simulation on the next step. */
+  let pendingTransform = false;
   let moveFov = options.fovDeg;
   let last = clock.nowMs();
   let fps = 60;
@@ -459,13 +461,20 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       const stepSpec = forms.spec(sim.form);
       // A form seen from behind aims at the point under the screen centre, a first-person form along its view.
       const sampled = input.sample(rig.yaw, stepSpec.view === 'chase' ? chaseAimPitch(current.position) : rig.pitch);
+      // In a match the T key is a request to the room; the form changes when the mode says so.
+      const modeDecides = mode.transformsBy === 'mode';
+      if (modeDecides && sampled.transform) mode.onTransformKey();
       // While the mode locks the controls (for example when dead), presses are read and dropped.
-      const stepInput: InputFrame = controlsLocked
+      const lockedOrSampled: InputFrame = controlsLocked
         ? { moveX: 0, moveZ: 0, jump: false, yaw: sampled.yaw, sprint: false, aim: false, fire: false, reload: false, pitch: sampled.pitch, transform: false }
         : sampled;
+      const stepInput: InputFrame = modeDecides ? { ...lockedOrSampled, transform: pendingTransform } : lockedOrSampled;
+      pendingTransform = false;
       lastFrame = stepInput;
       previous = current;
-      current = sim.step(stepInput);
+      // A form without a rifle uses the fire button for its attack, unless the mode forbids attacks in that form.
+      const simInput = !mode.formAttacks && !stepSpec.canFire ? { ...stepInput, fire: false } : stepInput;
+      current = sim.step(simInput);
       const transformResult = sim.takeTransformResult();
       if (transformResult !== undefined) onTransform(transformResult);
       const spec = forms.spec(sim.form);
@@ -475,7 +484,9 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       for (const event of weaponStep.events) handleWeaponEvent(event, current);
       if (actors !== undefined) handleActorEvents(actors.step());
       diveAttack.step(previous, current);
-      controlsLocked = mode.onFixedStep(current).controls === 'locked';
+      const modeStep = mode.onFixedStep(current);
+      controlsLocked = modeStep.controls === 'locked';
+      pendingTransform = modeStep.transform === true;
       if (spec.view === 'first-person') director.step({ previous, current, frame: stepInput, weaponEvents: weaponStep.events });
     }
     const view = forms.spec(sim.form);
@@ -543,7 +554,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       renderStats,
     });
 
-    diveIndicator.update(sim.diveCooldown.ticksLeft, sim.diveCooldown.ticksTotal, movementConfig.fixedStepHz, view.dive !== undefined);
+    diveIndicator.update(sim.diveCooldown.ticksLeft, sim.diveCooldown.ticksTotal, movementConfig.fixedStepHz, view.dive !== undefined && mode.formAttacks);
 
     renderer.info.reset();
     post.render();
