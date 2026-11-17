@@ -63,7 +63,7 @@ Files that change or are added:
 interface MatchRules {
   // existing keys ...
   readonly maxPlayers: number;          // default 16, 1..32
-  readonly lobbyDurationMs: number;     // default 60000, 1000..600000
+  readonly lobbyDurationMs: number;     // default 180000 (3 min), 1000..600000
   readonly minSpawnDistanceCm: number;  // default 2000, 0..100000
   readonly spawnPoints: readonly SpawnPoint[];
 }
@@ -260,7 +260,7 @@ In `onFixedStep`:
 
 - `match-smoke` (Node, real server in-process) adds: create then join; join of an unknown code refused with `noRoom`; second create refused with `codeInUse`; join after `startsAt` refused with `started` (the smoke script injects a server clock it can move forward); 16 joins then a 17th refused with `full`; all start spawn indices distinct; `hit` and `respawn` before `startsAt` refused with `notStarted`, accepted after; leave in the lobby frees a point; a rejoin after `startsAt` is accepted.
 - Optional property tests (`fast-check`): for random join and leave sequences the held spawn indices are always distinct; replaying a log gives the same state.
-- Browser check with Playwright and two tabs, as in requirement 8.8. For speed the check may set `lobbyDurationMs` to 15000 in a temporary copy of the config; the default stays 60000.
+- Browser check with Playwright and two tabs, as in requirement 8.8. For speed the check may set `lobbyDurationMs` to 15000 in a temporary copy of the config; the default stays 180000.
 
 ## Known limits and risks
 

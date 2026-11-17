@@ -43,7 +43,7 @@ This builds the SyncEngine and game libraries, then starts two things:
 
 Open http://localhost:5173. The start screen asks for your name and offers three buttons:
 
-- **Create room**: you get a 6 character room code and a 60 second lobby. Tell your friends the code.
+- **Create room**: you get a 6 character room code and a 3 minute lobby. Tell your friends the code.
 - **Join** (type the code first): you join a friend's lobby. When the countdown ends, everyone appears on the island at once.
 - **Practice offline**: the single-player mode with the NPC soldier (also `http://localhost:5173/?mode=offline`).
 
@@ -101,7 +101,7 @@ Several players in one room, on SyncEngine. Spec: `.kiro/specs/multiplayer-match
 
 Spec: `.kiro/specs/lobby-countdown/`.
 
-1. One player presses **Create room** and gets a code such as `K7QM4P` (no `0`, `O`, `1`, `I` or `L`, so it is easy to read out). The 60 second countdown starts at that moment. The host has no extra buttons: every match starts when the countdown ends.
+1. One player presses **Create room** and gets a code such as `K7QM4P` (no `0`, `O`, `1`, `I` or `L`, so it is easy to read out). The 3 minute countdown starts at that moment. The host has no extra buttons: every match starts when the countdown ends.
 2. Friends type the code and press **Join**. The lobby shows the code, a copy button, who is in (the host is marked), the count out of 16, and the seconds left.
 3. When the countdown ends, every player appears at the same moment on a different spawn point, at least 20 m from everyone else. From then on shooting, damage and respawn work as below.
 

@@ -2,7 +2,7 @@
 
 ## Introduction
 
-This feature adds a lobby in front of the existing multiplayer match (spec `multiplayer-match`). A player creates a room and gets a short room code. Friends type the code and join the lobby. A 60 second countdown starts when the room is created. When it ends, every player in the lobby spawns at a random place on the island at the same moment, at least 20 m from every other player, and the match begins. Nobody can join after that.
+This feature adds a lobby in front of the existing multiplayer match (spec `multiplayer-match`). A player creates a room and gets a short room code. Friends type the code and join the lobby. A 3 minute countdown starts when the room is created. When it ends, every player in the lobby spawns at a random place on the island at the same moment, at least 20 m from every other player, and the match begins. Nobody can join after that.
 
 This is the first piece of the battle royale. It builds on what exists: the `Match_App` rules, the `Match_Server`, the `Net_Client`, `Match_Mode`, the pose channel, the spawn point list and the HUD. Shooting, damage and respawn keep working as they do today.
 
@@ -34,7 +34,7 @@ PR #20 (`fe2e191`, soldier-eagle transformation, spec `transformation`) landed a
 - **Room_Code**: A 6 character code that names a room, made of capital letters and digits that are easy to read aloud (no `0`, `O`, `1`, `I`, `L`). It is the SyncEngine room id.
 - **Host**: The player who created the room. The Host has no extra powers in this feature; the word is used only to describe who created it.
 - **Lobby**: The phase of a room from its creation until `startsAt`. Players can join and leave.
-- **Lobby_Duration**: The length of the Lobby, `lobbyDurationMs` in the rules. Default 60000.
+- **Lobby_Duration**: The length of the Lobby, `lobbyDurationMs` in the rules. Default 180000 (3 minutes; was 60000).
 - **Match_Phase**: The phase from `startsAt` on. No new player can join.
 - **startsAt**: The logical time (server epoch milliseconds, `ctx.time`) when the Lobby ends: creation time plus Lobby_Duration.
 - **Server_Clock_Offset**: The client's estimate of the difference between the server clock and its own clock, used only to show the countdown and to start the match on screen.
@@ -48,7 +48,7 @@ PR #20 (`fe2e191`, soldier-eagle transformation, spec `transformation`) landed a
 
 | Key | Default | Meaning |
 |---|---|---|
-| `lobbyDurationMs` | 60000 | Length of the Lobby |
+| `lobbyDurationMs` | 180000 | Length of the Lobby |
 | `maxPlayers` | 16 | Most players in one room (was 8) |
 | `minSpawnDistanceCm` | 2000 | Least distance between two start spawn points |
 

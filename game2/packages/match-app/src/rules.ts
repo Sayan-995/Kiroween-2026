@@ -39,7 +39,7 @@ export const DEFAULT_RULE_NUMBERS: MatchRuleNumbers = Object.freeze({
   spawnProtectionMs: 1500,
   maxPlayers: 16,
   playerHeightMm: 1800,
-  lobbyDurationMs: 60_000,
+  lobbyDurationMs: 180_000,
   minSpawnDistanceCm: 2000,
 });
 

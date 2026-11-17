@@ -7,7 +7,7 @@
     "spawnProtectionMs": 1500,
     "maxPlayers": 16,
     "playerHeightMm": 1800,
-    "lobbyDurationMs": 60000,
+    "lobbyDurationMs": 180000,
     "minSpawnDistanceCm": 2000
   },
   "net": {
