@@ -264,7 +264,8 @@ In `onFixedStep`:
 
 ## Known limits and risks
 
-- **Drop during the match**: the server removes a player when its connection closes. If that happens after `startsAt`, the reconnect is a new join and is refused. A grace period belongs to the next piece.
+- **Drop during the match** (changed during the browser check): a `leave` after `startsAt` no longer removes the player. It sets `present: false`, keeps the seat, spawn point, health and score, and hides the player from the view; absent players cannot hit or be hit. The same player may join again at any time, so a refresh or a dropped connection comes back. New players stay refused after the start.
+- **Lobby close on a slow PC**: the lobby screen hides itself from its own 250 ms timer at `startsAt` (not from a game frame). In the headless check with two software-rendered browsers on one PC, the two screens closed 43 ms and 57 ms apart in two runs, but 7 to 33 s apart in runs where a page's main thread was blocked for seconds (shader compiling and loading under SwiftShader). A page with a real GPU is not expected to block that long; if it does, that page leaves the lobby late but the rules still start the match on time for everyone.
 - **Late loaders**: a slow PC that is still loading at `startsAt` spawns when loading ends. Spawn protection counts from `startsAt`, so it may get less of it.
 - **Empty rooms**: typing a wrong code opens an empty SyncEngine room on the server that counts toward `maxRooms` (64) until the server restarts.
 - **Clock estimate**: the countdown can be off by the one-way delay (milliseconds on a LAN). It is never used by the rules.
