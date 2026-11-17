@@ -1,6 +1,6 @@
 import type { ActionSpec, Schema } from '@syncengine/contracts';
 import { z } from 'zod';
-import { DISPLAY_NAME_PATTERN, MATCH_ID_PATTERN } from './rules.js';
+import { DISPLAY_NAME_PATTERN, FORM_NAME_PATTERN, MATCH_ID_PATTERN } from './rules.js';
 
 const id = z.string().regex(MATCH_ID_PATTERN);
 
@@ -13,6 +13,7 @@ const joinSchema = z.strictObject({
 const leaveSchema = z.strictObject({ session: id });
 const hitSchema = z.strictObject({ target: id, part: z.enum(['head', 'body']) });
 const respawnSchema = z.strictObject({});
+const transformSchema = z.strictObject({ to: z.string().regex(FORM_NAME_PATTERN) });
 
 /** Adapts a zod schema to SyncEngine's schema port. */
 function port(schema: z.ZodType): Schema {
@@ -34,4 +35,5 @@ export const MATCH_ACTIONS: Readonly<Record<string, ActionSpec>> = Object.freeze
   leave: { schema: port(leaveSchema) },
   hit: { schema: port(hitSchema) },
   respawn: { schema: port(respawnSchema) },
+  transform: { schema: port(transformSchema) },
 });

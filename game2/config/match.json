@@ -8,7 +8,10 @@
     "maxPlayers": 16,
     "playerHeightMm": 1800,
     "lobbyDurationMs": 180000,
-    "minSpawnDistanceCm": 2000
+    "minSpawnDistanceCm": 2000,
+    "maxFormMs": 30000,
+    "formCooldownMs": 15000,
+    "animalForms": ["eagle"]
   },
   "net": {
     "poseHz": 20,

@@ -1,17 +1,18 @@
 import type { AppDefinition, Context, HashAlgorithm, Result } from '@syncengine/contracts';
 import { MATCH_ACTIONS } from './actions.js';
-import { REFUSALS } from './refusals.js';
-import { MATCH_ID_PATTERN, rulesFingerprint } from './rules.js';
+import { REFUSALS, formNotReady } from './refusals.js';
+import { MATCH_ID_PATTERN, SOLDIER, rulesFingerprint } from './rules.js';
 import type { MatchRules } from './rules.js';
-import { getPlayer, getPresentPlayer, hasStarted, playerCount } from './state.js';
+import { formAt, getPlayer, getPresentPlayer, hasStarted, playerCount } from './state.js';
 import type { MatchAction, MatchPlayer, MatchRoom, MatchState } from './state.js';
 
 /**
  * Bump when `validate` or `apply` change their meaning, so an old log is never read with new rules unnoticed.
  * 2: rooms are created once, have a lobby that ends at `startsAt`, and players start on distinct spawn points.
  *    A player who leaves during the match goes absent and may rejoin.
+ * 3: the `transform` action; animal forms last `maxFormMs`, need `formCooldownMs` between them, and cannot attack.
  */
-export const MATCH_APP_VERSION = 2;
+export const MATCH_APP_VERSION = 3;
 export const MATCH_APP_ID = 'game2-match';
 
 const OK: Result = { ok: true };
@@ -60,6 +61,8 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
         const target = getPresentPlayer(state, action.payload.target);
         if (target === undefined) return refuse('The target is not in the room.');
         if (!target.alive) return refuse('The target is already dead.');
+        // Checked after the target, so a shot at nobody keeps its old answer; an eagle never fires, so this is rare.
+        if (formAt(shooter, ctx.time, rules.maxFormMs) !== SOLDIER) return refuse(REFUSALS.transformedAttack);
         if (ctx.time < target.spawnedAt + rules.spawnProtectionMs) return refuse('The target is protected after its spawn.');
         return OK;
       }
@@ -69,6 +72,16 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
         if (me.alive) return refuse('Still alive.');
         if (me.diedAt !== null && ctx.time < me.diedAt + rules.respawnDelayMs) return refuse('Too early to respawn.');
         return OK;
+      case 'transform': {
+        if (!hasStarted(state, ctx.time)) return refuse(REFUSALS.notStarted);
+        if (me === undefined || !me.present) return refuse('Not in the room.');
+        if (!me.alive) return refuse(REFUSALS.deadTransform);
+        const to = action.payload.to;
+        if (to !== SOLDIER && !rules.animalForms.includes(to)) return refuse(REFUSALS.unknownForm);
+        if (to === formAt(me, ctx.time, rules.maxFormMs)) return refuse(REFUSALS.sameForm);
+        if (to !== SOLDIER && ctx.time < me.formReadyAt) return refuse(formNotReady(me.formReadyAt - ctx.time));
+        return OK;
+      }
     }
   }
 
@@ -98,6 +111,9 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
           diedAt: null,
           killer: null,
           respawns: 0,
+          form: SOLDIER,
+          formSince: 0,
+          formReadyAt: 0,
         };
         return withPlayer({ ...state, room }, ctx.actor, fresh);
       }
@@ -111,7 +127,8 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
         if (me === undefined || target === undefined) return state;
         const health = Math.max(0, target.health - (action.payload.part === 'head' ? headDamage : rules.bodyDamage));
         if (health > 0) return withPlayer(state, action.payload.target, { ...target, health });
-        const dead: MatchPlayer = { ...target, health: 0, alive: false, diedAt: ctx.time, killer: ctx.actor, deaths: target.deaths + 1 };
+        // A dead player is the soldier again. The cooldown keeps running, so dying does not reset it.
+        const dead: MatchPlayer = { ...target, health: 0, alive: false, diedAt: ctx.time, killer: ctx.actor, deaths: target.deaths + 1, form: SOLDIER };
         return withPlayer(withPlayer(state, action.payload.target, dead), ctx.actor, { ...me, kills: me.kills + 1 });
       }
       case 'respawn': {
@@ -125,6 +142,18 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
           spawnedAt: ctx.time,
           spawnIndex: nextSpawnIndex(me.spawnIndex, spawnCount, ctx),
           respawns: me.respawns + 1,
+          form: SOLDIER,
+        });
+      }
+      case 'transform': {
+        if (me === undefined) return state;
+        if (action.payload.to === SOLDIER) return withPlayer(state, ctx.actor, { ...me, form: SOLDIER, formReadyAt: ctx.time + rules.formCooldownMs });
+        return withPlayer(state, ctx.actor, {
+          ...me,
+          form: action.payload.to,
+          formSince: ctx.time,
+          // When the form runs to its limit, the cooldown starts at the limit.
+          formReadyAt: ctx.time + rules.maxFormMs + rules.formCooldownMs,
         });
       }
     }
@@ -147,6 +176,8 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
           return `hit ${action.payload.target} (${action.payload.part})`;
         case 'respawn':
           return 'respawned';
+        case 'transform':
+          return `turned into the ${action.payload.to}`;
       }
     },
   };

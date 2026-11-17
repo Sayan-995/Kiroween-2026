@@ -26,10 +26,21 @@ export interface MatchRules {
   readonly lobbyDurationMs: number;
   /** Least distance between two points of the spawn list, in centimetres. Players start on distinct points. */
   readonly minSpawnDistanceCm: number;
+  /** Longest time a player stays in an animal form. Then it counts as the soldier again. */
+  readonly maxFormMs: number;
+  /** Wait after an animal form ended (early or at the limit) before the next transformation. */
+  readonly formCooldownMs: number;
+  /** The forms other than the soldier that a player may take, for example `eagle`. */
+  readonly animalForms: readonly string[];
   readonly spawnPoints: readonly SpawnPoint[];
 }
 
 export type MatchRuleNumbers = Omit<MatchRules, 'spawnPoints'>;
+
+/** The form every player starts in and returns to. */
+export const SOLDIER = 'soldier';
+/** Form names: short lower-case words, as the keys of `config/forms.json`. */
+export const FORM_NAME_PATTERN = /^[a-z][a-z0-9-]{0,15}$/;
 
 export const DEFAULT_RULE_NUMBERS: MatchRuleNumbers = Object.freeze({
   maxHealth: 100,
@@ -41,6 +52,9 @@ export const DEFAULT_RULE_NUMBERS: MatchRuleNumbers = Object.freeze({
   playerHeightMm: 1800,
   lobbyDurationMs: 180_000,
   minSpawnDistanceCm: 2000,
+  maxFormMs: 30_000,
+  formCooldownMs: 15_000,
+  animalForms: Object.freeze(['eagle']),
 });
 
 export interface ConfigError {
@@ -71,6 +85,12 @@ const ruleNumbersShape = {
   playerHeightMm: z.number().int().min(500).max(5000),
   lobbyDurationMs: z.number().int().min(1000).max(600_000),
   minSpawnDistanceCm: z.number().int().min(0).max(100_000),
+  maxFormMs: z.number().int().min(1000).max(600_000),
+  formCooldownMs: z.number().int().min(0).max(600_000),
+  animalForms: z
+    .array(z.string().regex(FORM_NAME_PATTERN).refine((name) => name !== SOLDIER, 'the soldier is not an animal form'))
+    .max(8)
+    .refine((names) => new Set(names).size === names.length, 'names must not repeat'),
 };
 
 export const ruleNumbersSchema = z.strictObject(ruleNumbersShape);
@@ -118,7 +138,7 @@ function spawnListErrors(rules: MatchRules): readonly ConfigError[] {
 export function validateMatchRules(raw: unknown): Result<MatchRules, readonly ConfigError[]> {
   const parsed = matchRulesSchema.safeParse(raw);
   if (!parsed.success) return err(issuesOf(parsed.error));
-  const rules: MatchRules = Object.freeze({ ...parsed.data, spawnPoints: Object.freeze(parsed.data.spawnPoints.map((p) => Object.freeze({ x: p.x, z: p.z }))) });
+  const rules: MatchRules = Object.freeze({ ...parsed.data, animalForms: Object.freeze([...parsed.data.animalForms]), spawnPoints: Object.freeze(parsed.data.spawnPoints.map((p) => Object.freeze({ x: p.x, z: p.z }))) });
   const errors = spawnListErrors(rules);
   if (errors.length > 0) return err(errors);
   return ok(rules);
@@ -139,6 +159,9 @@ export function rulesFingerprint(rules: MatchRules, hash: HashAlgorithm): string
     playerHeightMm: rules.playerHeightMm,
     lobbyDurationMs: rules.lobbyDurationMs,
     minSpawnDistanceCm: rules.minSpawnDistanceCm,
+    maxFormMs: rules.maxFormMs,
+    formCooldownMs: rules.formCooldownMs,
+    animalForms: [...rules.animalForms],
     spawnPoints: rules.spawnPoints.map((p) => ({ x: p.x, z: p.z })),
   });
 }

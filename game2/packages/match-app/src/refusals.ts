@@ -10,4 +10,13 @@ export const REFUSALS = Object.freeze({
   started: 'The match has already started.',
   full: 'The room is full.',
   notStarted: 'The match has not started yet.',
+  transformedAttack: 'A transformed player cannot attack.',
+  deadTransform: 'A dead player cannot transform.',
+  unknownForm: 'Unknown form.',
+  sameForm: 'Already in this form.',
 });
+
+/** The refusal of a transformation during the cooldown. */
+export function formNotReady(msLeft: number): string {
+  return `Transform ready in ${Math.floor((msLeft + 999) / 1000)} s.`;
+}

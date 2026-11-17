@@ -26,6 +26,12 @@ export interface MatchPlayer {
   readonly diedAt: number | null;
   readonly killer: string | null;
   readonly respawns: number;
+  /** The form logged last: `soldier` or an animal form. See `formAt` for the form the rules use at a time. */
+  readonly form: string;
+  /** Logical time the animal form was taken. */
+  readonly formSince: number;
+  /** Logical time from which the next transformation into an animal is allowed. */
+  readonly formReadyAt: number;
 }
 
 /** The room itself: when it was created, when the lobby ends, and who created it. */
@@ -53,7 +59,16 @@ export type MatchAction =
     }
   | { readonly type: 'leave'; readonly payload: { readonly session: string } }
   | { readonly type: 'hit'; readonly payload: { readonly target: string; readonly part: 'head' | 'body' } }
-  | { readonly type: 'respawn'; readonly payload: Record<string, never> };
+  | { readonly type: 'respawn'; readonly payload: Record<string, never> }
+  | { readonly type: 'transform'; readonly payload: { readonly to: string } };
+
+/**
+ * The form the rules use at logical time `time`: the logged animal form until it reaches `maxFormMs`, then the
+ * soldier. No action is needed when the time runs out, so the server needs no timer.
+ */
+export function formAt(player: Pick<MatchPlayer, 'form' | 'formSince'>, time: number, maxFormMs: number): string {
+  return player.form !== 'soldier' && time < player.formSince + maxFormMs ? player.form : 'soldier';
+}
 
 /** Own properties only, so ids such as `constructor` never find an inherited member. */
 export function getPlayer(state: MatchState, id: string): MatchPlayer | undefined {
