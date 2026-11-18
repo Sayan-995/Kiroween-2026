@@ -74,7 +74,7 @@ Other scripts: `pnpm lint`, `pnpm test` (no tests yet), `pnpm spike` (headless p
 | Left mouse button | Fire (hold for automatic fire, 10 rounds per second) |
 | R | Reload (30-round magazine, 90 in reserve, 3.75 s) |
 | Space | Jump (one jump per press, no double jump). As the eagle on the ground: take off |
-| T | Change into the next form (soldier to eagle and back, offline mode only), see Transformation |
+| T | Change into the next form (soldier to eagle and back), see Transformation. In a match the eagle lasts 30 s |
 | Mouse | Look around (click the game first to lock the pointer, Esc releases it) |
 | M | Mute or unmute all sound |
 | F3 | Show or hide the debug panel |
@@ -139,7 +139,7 @@ A page whose `rules` or spawn points differ from the server's is refused at join
 
 **Checks:**
 
-- `pnpm match-smoke` starts a server in-process and drives it with real clients: create and join, code in use, unknown code, a rules mismatch, a full room, distinct spawn points, hits and respawns refused in the lobby, a late join refused after the start, pose rate, forged ids, hits, death, respawn rules, refresh during the match, leave on close, room isolation (28 checks).
+- `pnpm match-smoke` starts a server in-process and drives it with real clients: create and join, code in use, unknown code, a rules mismatch, a full room, distinct spawn points, hits and respawns refused in the lobby, a late join refused after the start, pose rate, forged ids, hits, death, respawn rules, refresh during the match, leave on close, room isolation, pose delay, and the transformation rules (40 checks).
 - Lobby list with two tabs: A. Tab 1 creates a room; tab 2 joins with the code; both lists show both names and the host mark. B. Both countdowns show the same number. C. At 0 both tabs leave the lobby at the same moment and the players stand at different places, each with the other's name over the head. D. A third tab with the code is refused with "The match has already started.". E. Refreshing a tab during the match brings it back without the lobby.
 - Manual list with two tabs: 1. both players see each other as soldiers and the chip says 2 players. 2. Moving in one tab moves the soldier smoothly in the other. 3. Firing shows the flash and streak on the other screen. 4. A hit shows the hit marker for the shooter and lowers the victim's health and flashes red. 5. No health bar floats over either player. 6. Five body hits (or three with headshots) eliminate the player. The other tab sees the death, the victim sees the overlay and the countdown, then it reappears at another place with 100 health. 7. Refresh a tab: it rejoins and the other tab sees one player, not two. 8. Close a tab: the other tab drops to 1 player. 9. A third tab in another room sees nobody. 10. Stop the server: the tabs show "reconnecting"; after restarting it they say "the server was restarted, reload". 11. Press Practice offline: the NPC mode and the transformation (T) work as before.
 
@@ -168,7 +168,17 @@ Register it with `actors.add(feed)` in `game.ts`; nothing in the views changes. 
 
 ## Transformation
 
-Press **T** and the soldier becomes an eagle; press **T** again to change back. Offline mode only for now (spec: `.kiro/specs/transformation/`). Health is one value for both forms. The eagle is drawn from behind (third person) and uses the animations of `creatures/`.
+Press **T** and the soldier becomes an eagle; press **T** again to change back (spec: `.kiro/specs/transformation/`). Health is one value for both forms. The eagle is drawn from behind (third person) and uses the animations of `creatures/`.
+
+**In a match** (spec: `.kiro/specs/match-transformation/`) the room decides, so the rules hold for everyone:
+
+- The eagle **cannot attack**: no rifle, no dive. A hit claimed by a transformed player is refused.
+- It lasts at most **30 seconds**, then you are the soldier again by yourself (also in the air). T changes back early.
+- After the eagle ends there is a **15 second** wait before the next change. The timer under the room chip shows the seconds left in the form, or until T works again.
+- Not in the lobby and not while dead. Dying makes you the soldier again.
+- Other players see your eagle fly and can shoot it with the eagle's hit volumes and the same damage.
+
+The numbers are `maxFormMs`, `formCooldownMs` and `animalForms` in `config/match.json` (restart the server and reload the pages after a change).
 
 | Eagle control | Action |
 |---|---|
