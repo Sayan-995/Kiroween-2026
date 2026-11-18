@@ -1,4 +1,4 @@
-﻿import { SERVER_URL_PATTERN } from './url-params.js';
+import { SERVER_URL_PATTERN } from './url-params.js';
 export interface DefaultServerInput {
   /** The `VITE_MATCH_SERVER` build setting. Empty or undefined means it was not set. */
   readonly configured: string | undefined;

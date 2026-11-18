@@ -1,4 +1,4 @@
-﻿import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { chooseDefaultServer } from './default-server.js';
 describe('chooseDefaultServer', () => {
   const page = { hostname: '192.168.1.5', port: 8787 };
