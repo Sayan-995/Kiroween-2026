@@ -30,7 +30,8 @@ export function createShotTracers(): ShotTracers {
     line.visible = false;
     line.frustumCulled = false;
     root.add(line);
-    return { line, positions, material, bornAt: -Infinity, from: { x: 0, y: 0, z: 0 }, dir: { x: 0, y: 0, z: -1 }, length: 0 };
+    // Plain numbers, so a shot copies the start and direction in and keeps no reference to the caller's objects.
+    return { line, positions, material, bornAt: -Infinity, fromX: 0, fromY: 0, fromZ: 0, dirX: 0, dirY: 0, dirZ: -1, length: 0 };
   });
   let next = 0;
 
@@ -45,8 +46,12 @@ export function createShotTracers(): ShotTracers {
       const dz = to.z - from.z;
       const length = Math.hypot(dx, dy, dz);
       if (length < 1e-6) return;
-      tracer.from = from;
-      tracer.dir = { x: dx / length, y: dy / length, z: dz / length };
+      tracer.fromX = from.x;
+      tracer.fromY = from.y;
+      tracer.fromZ = from.z;
+      tracer.dirX = dx / length;
+      tracer.dirY = dy / length;
+      tracer.dirZ = dz / length;
       tracer.length = length;
       tracer.bornAt = nowSeconds;
       tracer.material.opacity = 1;
@@ -64,9 +69,8 @@ export function createShotTracers(): ShotTracers {
           continue;
         }
         tracer.material.opacity = age > arrivedAt ? 1 - (age - arrivedAt) / LINGER_SECONDS : 1;
-        const { from, dir } = tracer;
-        tracer.positions.setXYZ(0, from.x + dir.x * tail, from.y + dir.y * tail, from.z + dir.z * tail);
-        tracer.positions.setXYZ(1, from.x + dir.x * head, from.y + dir.y * head, from.z + dir.z * head);
+        tracer.positions.setXYZ(0, tracer.fromX + tracer.dirX * tail, tracer.fromY + tracer.dirY * tail, tracer.fromZ + tracer.dirZ * tail);
+        tracer.positions.setXYZ(1, tracer.fromX + tracer.dirX * head, tracer.fromY + tracer.dirY * head, tracer.fromZ + tracer.dirZ * head);
         tracer.positions.needsUpdate = true;
       }
     },

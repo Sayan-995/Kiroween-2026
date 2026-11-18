@@ -46,3 +46,6 @@ Thumbs.db
 
 
 !/assets/animals/
+
+# Local test screenshots
+game2/.kiro/specs/*/shots/

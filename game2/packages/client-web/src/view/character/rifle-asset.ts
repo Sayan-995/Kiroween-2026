@@ -1,6 +1,7 @@
-import { Box3, CanvasTexture, Group, MeshStandardMaterial, SRGBColorSpace, Vector3 } from 'three';
+import { Box3, CanvasTexture, Group, MeshStandardMaterial, NoColorSpace, SRGBColorSpace, Vector3 } from 'three';
 import type { Material, Mesh, Object3D, Texture } from 'three';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+import type { TextureSource } from '../texture-source.js';
 import { createMuzzleFlash } from './rifle-prop.js';
 import type { RiflePropInstance } from './rifle-prop.js';
 
@@ -15,6 +16,8 @@ export interface LoadRifleOptions {
   readonly baseUrl: string;
   /** The pack's maps are 4096 pixels square. Characters are seen from a distance, so they are shrunk to this size. */
   readonly textureSize?: number;
+  /** Source of the compressed maps. Without it the plain pictures are loaded. */
+  readonly textures?: TextureSource;
 }
 
 /** Length of the drawn rifle in metres (the model has no unit; a real M16A3 is about 1 m). */
@@ -49,13 +52,21 @@ async function loadShrunk(url: string, size: number, srgb: boolean): Promise<Tex
  * Loads the M16 (assets/M16). The file is plain meshes in a rifle-sized frame with the barrel along -Z,
  * so nothing needs rebinding: each prop turns it around, scales it to metres and puts the pistol grip at the origin.
  */
-export async function loadRifleAsset({ baseUrl, textureSize = 1024 }: LoadRifleOptions): Promise<RifleAsset> {
+/** The compressed map (made at the shrunk size by `pnpm assets:prepare`) when the GPU can use it, else the picture drawn small through a canvas. */
+async function loadMap(textures: TextureSource | undefined, url: string, size: number, srgb: boolean): Promise<Texture> {
+  if (textures?.compressed !== true) return loadShrunk(url, size, srgb);
+  const texture = await textures.load(url, srgb ? SRGBColorSpace : NoColorSpace);
+  texture.anisotropy = 4;
+  return texture;
+}
+
+export async function loadRifleAsset({ baseUrl, textureSize = 1024, textures }: LoadRifleOptions): Promise<RifleAsset> {
   const model = await new FBXLoader().loadAsync(`${baseUrl}/rifle.fbx`);
   const [color, metalness, normal, roughness] = await Promise.all([
-    loadShrunk(`${baseUrl}/textures/${MAP_NAMES.color}`, textureSize, true),
-    loadShrunk(`${baseUrl}/textures/${MAP_NAMES.metalness}`, textureSize, false),
-    loadShrunk(`${baseUrl}/textures/${MAP_NAMES.normal}`, textureSize, false),
-    loadShrunk(`${baseUrl}/textures/${MAP_NAMES.roughness}`, textureSize, false),
+    loadMap(textures, `${baseUrl}/textures/${MAP_NAMES.color}`, textureSize, true),
+    loadMap(textures, `${baseUrl}/textures/${MAP_NAMES.metalness}`, textureSize, false),
+    loadMap(textures, `${baseUrl}/textures/${MAP_NAMES.normal}`, textureSize, false),
+    loadMap(textures, `${baseUrl}/textures/${MAP_NAMES.roughness}`, textureSize, false),
   ]);
   const material = new MeshStandardMaterial({ name: 'M16A3', map: color, normalMap: normal, metalnessMap: metalness, roughnessMap: roughness, metalness: 1, roughness: 1 });
   const replaced: Material[] = [];

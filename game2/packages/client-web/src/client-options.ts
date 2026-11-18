@@ -21,6 +21,8 @@ export interface ClientOptions {
   readonly shotRange: number;
   /** Loudness of all sounds, from 0 (silent) to 1. The M key mutes. */
   readonly masterVolume: number;
+  /** Load the GPU-compressed (KTX2) textures when the GPU supports them. False always loads the plain pictures (for comparing). */
+  readonly compressedTextures: boolean;
 }
 
 export const DEFAULT_CLIENT_OPTIONS: ClientOptions = Object.freeze({
@@ -36,6 +38,7 @@ export const DEFAULT_CLIENT_OPTIONS: ClientOptions = Object.freeze({
   recoilPitchRad: 0.012,
   shotRange: 300,
   masterVolume: 0.8,
+  compressedTextures: true,
 });
 
 /** Returns a list of problems, empty when the options are usable. */

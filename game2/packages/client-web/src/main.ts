@@ -9,12 +9,18 @@ import { resolveMovementConfig } from '@game2/sim';
 import { nanoid } from 'nanoid';
 import matchConfigFile from '../../../config/match.json';
 import spawnPointsFile from '../../../config/spawn-points.json';
+import qualityFile from '../../../config/quality.json';
+import testRouteFile from '../../../config/test-route.json';
 import weaponsFile from '../../../config/weapons.json';
 import { createWebSoundPlayer } from './audio/web-sound-player.js';
+import { DEFAULT_CLIENT_OPTIONS } from './client-options.js';
 import { startGame } from './game.js';
 import { createLobbyScreen } from './hud/lobby-screen.js';
 import type { LobbyScreen } from './hud/lobby-screen.js';
 import type { GameMode } from './modes/game-mode.js';
+import { parseQualityConfig } from './quality/quality-config.js';
+import { createQualityController } from './quality/quality-controller.js';
+import { createStorageStore, loadQualityPreferences, persistQualityChoice } from './quality/quality-preferences.js';
 import { createMatchMode } from './modes/match-mode.js';
 import { phaseOf } from './modes/match-phase.js';
 import { createOfflineMode } from './modes/offline-mode.js';
@@ -24,9 +30,11 @@ import { newRoomCode } from './start/room-code.js';
 import { createStartScreen, displayNameProblem } from './start/start-screen.js';
 import { readUrlParams } from './url-params.js';
 import type { PageParams } from './url-params.js';
+import { parseTestRoute } from './view/test-route.js';
 import { parseWeaponRegistry } from './weapons/weapon-registry.js';
 import type { WeaponRegistry } from './weapons/weapon-registry.js';
 
+const QUALITY_STORAGE_KEY = 'game2.quality';
 /** Reads files over HTTP from a base URL. */
 function createHttpByteSource(baseUrl: string): ByteSource {
   return {
@@ -205,7 +213,26 @@ async function main(): Promise<void> {
   if (!spawnResponse.ok) throw new Error(`Could not load /assets/spawn.json (HTTP ${spawnResponse.status}). Run "pnpm assets:prepare".`);
   const spawn = (await spawnResponse.json()) as { x: number; z: number };
 
+  // The test route is a debug tool: a bad file shows a problem on the page but does not stop the game.
+  const testRoute = parseTestRoute(testRouteFile);
+  if (!testRoute.ok) showProblem('config/test-route.json is not valid:', testRoute.error);
+
+  const qualityConfig = parseQualityConfig(qualityFile);
+  if (!qualityConfig.ok) {
+    showProblem('config/quality.json is not valid:', qualityConfig.error);
+    return;
+  }
+  // The player's saved choice, or the plain first-run rule (Medium). The game never changes it by itself.
+  const store = createStorageStore(() => localStorage, QUALITY_STORAGE_KEY);
+  const saved = loadQualityPreferences(store);
+  const quality = createQualityController(qualityConfig.value, saved.preset, saved.renderScale);
+  persistQualityChoice(quality, store);
+
   await startGame({
+    quality,
+    // `?ktx2=0` loads the plain pictures instead of the compressed ones, for comparing the two.
+    options: { ...DEFAULT_CLIENT_OPTIONS, compressedTextures: new URLSearchParams(location.search).get('ktx2') !== '0' },
+    ...(testRoute.ok ? { testRoute: testRoute.value } : {}),
     win: window,
     doc: document,
     canvas,

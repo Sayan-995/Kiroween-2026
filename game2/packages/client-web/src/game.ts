@@ -16,7 +16,7 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
-import type { Object3D } from 'three';
+import type { Mesh, Object3D } from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createActorRegistry } from './actors/actor-registry.js';
 import type { ActorRegistry } from './actors/actor-registry.js';
@@ -33,6 +33,9 @@ import { loadForms } from './forms/forms-config.js';
 import { createCreditsPanel } from './hud/credits-panel.js';
 import { createDiveIndicator } from './hud/dive-indicator.js';
 import { createHud } from './hud/hud.js';
+import { createSettingsPanel } from './hud/settings-panel.js';
+import { FIRST_RUN_RULE } from './quality/quality-preferences.js';
+import type { QualityController } from './quality/quality-controller.js';
 import { createPlayerInput } from './input/player-input.js';
 import type { GameMode, ModeContext } from './modes/game-mode.js';
 import { createCollisionOverlay } from './view/collision-overlay.js';
@@ -45,11 +48,20 @@ import { createEnvironment } from './view/environment/environment.js';
 import type { Environment } from './view/environment/environment.js';
 import { createImpactEffects } from './view/impact-effects.js';
 import { createPostProcessing } from './view/post-processing.js';
+import type { PostProcessing } from './view/post-processing.js';
+import { createRenderStats, formatRenderStats } from './view/render-stats.js';
+import { createFrameTimer, formatFrameTiming } from './view/frame-timing.js';
+import type { TimerGl } from './view/frame-timing.js';
 import { createCompass } from './hud/compass.js';
 import { createShotTracers } from './view/shot-tracers.js';
+import { createTestRoute, resolveTestSpots } from './view/test-route.js';
+import type { TestRoute, TestRouteConfig, TestSpot } from './view/test-route.js';
+import type { GroundSample } from './view/environment/ground-map.js';
 import { createTransformSky } from './view/transform-sky.js';
+import { warmUpFirstUse } from './view/warm-up.js';
 import type { TransformSky } from './view/transform-sky.js';
 import { loadTerrainView } from './view/terrain-view.js';
+import { createTextureSource } from './view/texture-source.js';
 import { loadViewmodel } from './view/viewmodel.js';
 import type { Viewmodel } from './view/viewmodel.js';
 
@@ -69,6 +81,10 @@ export interface GameDeps {
   /** Makes the sound player. `warn` shows a non-fatal problem, such as a sound file that failed to load. */
   readonly createSoundPlayer: (settings: { readonly masterVolume: number; readonly warn: (message: string) => void }) => SoundPlayer;
   readonly options?: ClientOptions;
+  /** The chosen quality preset. The game reads its settings (for now the render scale) and follows later changes. */
+  readonly quality: QualityController;
+  /** The fixed views F9 jumps to, for comparing frame cost on the same view. Only used in offline mode. */
+  readonly testRoute?: TestRouteConfig;
 }
 
 export interface GameHandle {
@@ -131,7 +147,14 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
 
   const camera = new PerspectiveCamera(options.fovDeg, 1, 0.05, 2500);
   const viewCamera = new PerspectiveCamera(options.viewmodelFovDeg, 1, 0.005, 10);
-  const post = createPostProcessing(renderer, scene, camera, win.innerWidth, win.innerHeight);
+  const quality = deps.quality;
+  // The world is drawn at a fraction of the canvas size and scaled up; the HUD is DOM on top of the canvas and the weapon is drawn after the world, both at full size.
+  const post = createPostProcessing(renderer, scene, camera, win.innerWidth, win.innerHeight, quality.renderScale, quality.settings.bloom);
+  const stopQuality = quality.subscribe(() => {
+    post.setRenderScale(quality.renderScale);
+    post.setBloomAllowed(quality.settings.bloom);
+  });
+  const settingsPanel = createSettingsPanel(doc, deps.hudRoot, quality, FIRST_RUN_RULE);
   const resize = (): void => {
     renderer.setSize(win.innerWidth, win.innerHeight, false);
     post.resize(win.innerWidth, win.innerHeight);
@@ -144,14 +167,23 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   resize();
   win.addEventListener('resize', resize);
 
+  // GPU-compressed textures made by `pnpm assets:prepare`, with the plain files as the fallback. The transcoder is served by the game.
+  const textures = createTextureSource({
+    renderer,
+    transcoderPath: `${options.assetBase}/basis/`,
+    enabled: options.compressedTextures,
+    warn: (message) => console.warn(message),
+  });
+
   // Terrain (visual). Without it nothing starts.
   const terrainUrl = `${options.assetBase}/terrain/scene.gltf`;
   let terrainView: Object3D;
   try {
-    terrainView = await loadTerrainView(terrainUrl);
+    terrainView = await loadTerrainView(terrainUrl, textures);
     scene.add(terrainView);
   } catch (cause) {
     hud.fatal(`Could not load ${terrainUrl}: ${String(cause)}`);
+    textures.dispose();
     renderer.dispose();
     return undefined;
   }
@@ -160,6 +192,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   const file = await readCollisionFile(deps.bytes, 'terrain.collision.json');
   if (!file.ok) {
     hud.fatal(`Collision data error (${file.error.field}): ${file.error.message}`);
+    textures.dispose();
     renderer.dispose();
     return undefined;
   }
@@ -167,6 +200,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   const created = await deps.worldFactory.create(mesh);
   if (!created.ok) {
     hud.fatal(`Physics error: ${created.error.message}`);
+    textures.dispose();
     renderer.dispose();
     return undefined;
   }
@@ -175,6 +209,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   if (!spawn.ok) {
     hud.fatal(`Spawn error: ${spawn.error.message}`);
     world.dispose();
+    textures.dispose();
     renderer.dispose();
     return undefined;
   }
@@ -191,6 +226,8 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       doc,
       assetBase: options.assetBase,
       focus: { x: spawn.value.x, z: spawn.value.z },
+      quality,
+      textures,
     });
   } catch (cause) {
     hud.addWarning(`Scenery failed to load: ${String(cause)}`);
@@ -211,7 +248,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   // First-person weapon. The game stays playable (without the weapon picture) if it cannot be loaded.
   let viewmodel: Viewmodel | undefined;
   try {
-    viewmodel = await loadViewmodel(`${options.assetBase}/fpp/weapon.fbx`, { warn: (message) => hud.addWarning(message) });
+    viewmodel = await loadViewmodel(`${options.assetBase}/fpp/weapon.fbx`, { warn: (message) => hud.addWarning(message), textures });
     viewScene.add(viewmodel.root);
   } catch (cause) {
     hud.addWarning(`Weapon model failed to load: ${String(cause)}`);
@@ -225,7 +262,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     const characterAssets = await loadCharacterAssets({ baseUrl: `${options.assetBase}/tpp` });
     // Their rifle. Without it they carry a plain box rifle.
     try {
-      rifleAsset = await loadRifleAsset({ baseUrl: `${options.assetBase}/m16` });
+      rifleAsset = await loadRifleAsset({ baseUrl: `${options.assetBase}/m16`, textures });
     } catch (cause) {
       hud.addWarning(`Rifle model failed to load: ${String(cause)}`);
     }
@@ -234,7 +271,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     hud.addWarning(`Character failed to load: ${String(cause)}`);
   }
   // A body for every form that can be drawn. A form whose body fails to load is left out of the game, with a warning.
-  const formBodies = await loadFormBodies(forms, soldierBody, options.assetBase);
+  const formBodies = await loadFormBodies(forms, soldierBody, options.assetBase, textures);
   for (const [id, reason] of formBodies.failures) hud.addWarning(`The form "${id}" is not available: ${reason}`);
   if (formBodies.bodies.size > 0) {
     actors = createActorRegistry(formBodies.bodies, { showHealthBar: mode.showHealthBars, effectSeconds: forms.transform.effectSeconds, localId: mode.selfId });
@@ -262,6 +299,38 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   win.addEventListener('pointerdown', unlockSound);
   win.addEventListener('keydown', unlockSound);
 
+  // Cost per group (debug panel). The terrain model is split by material; the other groups are found by their names.
+  const stats = createRenderStats();
+  const materialNameOf = (object: Object3D): string => {
+    const material = (object as Mesh).material;
+    return (Array.isArray(material) ? material[0]?.name : material.name) ?? '';
+  };
+  const MODEL_TREE_MATERIALS: readonly string[] = ['Leaves2', 'Bark2', 'Leaves.001', 'Bark'];
+  const KNOWN_TERRAIN_MATERIALS: readonly string[] = ['TerrainShader', 'Rock', ...MODEL_TREE_MATERIALS];
+  stats.track('terrain ground and water', terrainView, (m) => materialNameOf(m) === 'TerrainShader');
+  stats.track('terrain rocks', terrainView, (m) => materialNameOf(m) === 'Rock');
+  stats.track('terrain model trees (unused)', terrainView, (m) => MODEL_TREE_MATERIALS.includes(materialNameOf(m)));
+  stats.track('terrain other props', terrainView, (m) => !KNOWN_TERRAIN_MATERIALS.includes(materialNameOf(m)));
+  const trackNamed = (label: string, name: string): void => {
+    const root = scene.getObjectByName(name);
+    if (root !== undefined) stats.track(label, root);
+  };
+  trackNamed('sky', 'sky-dome');
+  trackNamed('trees', 'forest');
+  trackNamed('grass, plants, stones', 'vegetation');
+  trackNamed('light shafts and pollen', 'atmosphere');
+  trackNamed('water effects', 'water-effects');
+  trackNamed('impact marks', 'impact-marks');
+  trackNamed('shot tracers', 'shot-tracers');
+  trackNamed('transformation sky', 'transform-sky');
+  stats.track('collision overlay', overlay);
+  if (actors !== undefined) stats.track('characters', actors.root);
+  if (viewmodel !== undefined) stats.track('first-person weapon', viewmodel.root);
+  let breakdown = '';
+  // GPU time (timer query when the browser has it), CPU time and the 1% low frame rate.
+  const frameTimer = createFrameTimer({ clock, gl: renderer.getContext() as unknown as TimerGl });
+  let timingText = '';
+
   // Input and camera.
   const input = createPlayerInput(win, doc, canvas);
   const rig = createFppCamera(canvas, doc, options, {
@@ -272,6 +341,36 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   rig.attach();
   hud.setHint('Click the game to look around');
 
+  // Test route: fixed views (spawn, dense forest, open water, the whole map) that F9 jumps to. It moves the player, so it is for offline play only.
+  let route: TestRoute | undefined;
+  if (deps.testRoute !== undefined && mode.name === 'offline') {
+    const probe: GroundSample = { height: 0, normalY: 1, r: 0, g: 0, b: 0, blocked: false, nearRock: false, water: 0 };
+    const ground = scenery?.ground;
+    const resolved = resolveTestSpots(
+      deps.testRoute,
+      {
+        bounds: { minX: mesh.bounds.min.x, maxX: mesh.bounds.max.x, minZ: mesh.bounds.min.z, maxZ: mesh.bounds.max.z },
+        feetAt: (x, z) => {
+          const found = resolveSpawn(world, mesh.bounds, { x, z }, movementConfig);
+          return found.ok ? found.value : undefined;
+        },
+        isClear: (x, z) => ground === undefined || (ground.sample(x, z, probe) && !probe.blocked),
+        inLargeWater: (x, z) => ground !== undefined && ground.inLargeWater(x, z),
+        treeSites: scenery?.treeSites ?? [],
+      },
+      deps.spawnPoint,
+    );
+    for (const problem of resolved.problems) hud.addWarning(problem);
+    route = createTestRoute(resolved.spots, (spot: TestSpot) => {
+      const placed = sim.placeAt(spot.feet);
+      // Both ends of the interpolation are the new place, so the view does not sweep across the map.
+      previous = placed;
+      current = placed;
+      rig.setYaw(spot.yaw);
+      rig.setPitch(spot.pitch);
+    });
+  }
+
   const onFunctionKey = (event: KeyboardEvent): void => {
     if (event.code === 'F3') {
       event.preventDefault();
@@ -279,9 +378,15 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     } else if (event.code === 'F4') {
       event.preventDefault();
       overlay.visible = !overlay.visible;
+    } else if (event.code === 'F2') {
+      event.preventDefault();
+      quality.cycle();
     } else if (event.code === 'F8') {
       event.preventDefault();
       post.cycleQuality();
+    } else if (event.code === 'F9') {
+      event.preventDefault();
+      route?.next();
     } else if (event.code === 'F6') {
       event.preventDefault();
       scenery?.toggleTrees();
@@ -296,10 +401,16 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   win.addEventListener('keydown', onFunctionKey);
 
   // Puts a bullet mark on the surface a shot reached.
+  // Reused every frame or shot, so the effects cause no garbage.
+  const skyCenter = { x: 0, y: 0, z: 0 };
+  const impactNormal = { x: 0, y: 0, z: 0 };
   const markImpact = (hit: RayHit, direction: Vec3): void => {
     const facing = hit.normal.x * direction.x + hit.normal.y * direction.y + hit.normal.z * direction.z > 0 ? -1 : 1;
     scenery?.impactAt(hit.point.x, hit.point.y, hit.point.z);
-    impacts.spawn(hit.point, { x: hit.normal.x * facing, y: hit.normal.y * facing, z: hit.normal.z * facing }, clock.nowMs() / 1000);
+    impactNormal.x = hit.normal.x * facing;
+    impactNormal.y = hit.normal.y * facing;
+    impactNormal.z = hit.normal.z * facing;
+    impacts.spawn(hit.point, impactNormal, clock.nowMs() / 1000);
   };
 
   // A shot is a ray from the eyes along the view direction. It hits a character or the terrain, whichever is nearer.
@@ -343,7 +454,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     for (const event of events) {
       if (event.kind !== 'shot') continue;
       const from = actors?.muzzleWorld(event.actor, muzzle);
-      tracers.spawn(from === undefined ? event.origin : { x: from.x, y: from.y, z: from.z }, event.end, clock.nowMs() / 1000);
+      tracers.spawn(from ?? event.origin, event.end, clock.nowMs() / 1000);
       if (!event.hitTarget && event.worldHit !== null) markImpact(event.worldHit, event.direction);
     }
     mode.onActorEvents(events);
@@ -374,7 +485,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   // The panorama that fills the view during a change of form. The game works without it if it cannot be loaded.
   let transformSky: TransformSky | undefined;
   try {
-    transformSky = await createTransformSky(scene, `${options.assetBase}/transform/panorama.jpeg`, forms.transform.effectSeconds);
+    transformSky = await createTransformSky(scene, `${options.assetBase}/transform/panorama.jpeg`, forms.transform.effectSeconds, textures);
   } catch (cause) {
     hud.addWarning(`The transformation picture failed to load: ${String(cause)}`);
   }
@@ -455,6 +566,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     const deltaSeconds = Math.max(0, (now - last) / 1000);
     last = now;
     if (doc.hidden) return;
+    frameTimer.beginFrame();
 
     const plan = accumulator.advance(deltaSeconds);
     for (let i = 0; i < plan.steps; i += 1) {
@@ -471,6 +583,8 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       const stepInput: InputFrame = modeDecides ? { ...lockedOrSampled, transform: pendingTransform } : lockedOrSampled;
       pendingTransform = false;
       lastFrame = stepInput;
+      // Any move or jump gives the view back to the player.
+      if (route?.current !== undefined && (stepInput.moveX !== 0 || stepInput.moveZ !== 0 || stepInput.jump)) route.release();
       previous = current;
       // A form without a rifle uses the fire button for its attack, unless the mode forbids attacks in that form.
       const simInput = !mode.formAttacks && !stepSpec.canFire ? { ...stepInput, fire: false } : stepInput;
@@ -510,6 +624,9 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       chaseCamera.update(camera, feet, rig.yaw, rig.pitch, deltaSeconds, chase, !current.grounded);
     }
     viewBlend.apply(camera, deltaSeconds);
+    // A test spot over the whole map puts the camera away from the eyes; the look angles still come from the rig.
+    const routeEye = route?.eye;
+    if (routeEye !== undefined) camera.position.set(routeEye.x, routeEye.y, routeEye.z);
 
     // The aim zoom follows the viewmodel's blend, so the sights and the zoom arrive together.
     const aimAmount = chase === undefined ? (viewmodel?.aimAmount ?? (aiming ? 1 : 0)) : 0;
@@ -530,7 +647,10 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     impacts.update(now / 1000);
     tracers.update(now / 1000);
     actors?.update(plan.alpha, deltaSeconds);
-    transformSky?.update({ x: feet.x, y: feet.y + 0.5 * forms.spec(sim.form).heightMeters, z: feet.z }, deltaSeconds);
+    skyCenter.x = feet.x;
+    skyCenter.y = feet.y + 0.5 * forms.spec(sim.form).heightMeters;
+    skyCenter.z = feet.z;
+    transformSky?.update(skyCenter, deltaSeconds);
     compass.update(rig.yaw);
     mode.onFrame(feet, deltaSeconds);
     if (scenery !== undefined) {
@@ -538,6 +658,8 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       // Characters appear and leave while playing, so look for new ones now and then.
       if (actors !== undefined && frameCount % 30 === 0) scenery.castShadowsFrom(actors.root);
     }
+    // Plant chunks and characters appear while playing: count their meshes too.
+    if (frameCount % 10 === 0) stats.refresh();
     frameCount += 1;
 
     if (deltaSeconds > 0) fps = lerp(fps, 1 / deltaSeconds, 0.1);
@@ -557,14 +679,37 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     diveIndicator.update(sim.diveCooldown.ticksLeft, sim.diveCooldown.ticksTotal, movementConfig.fixedStepHz, view.dive !== undefined && mode.formAttacks);
 
     renderer.info.reset();
+    stats.beginFrame();
+    frameTimer.beginRender();
     post.render();
     // The weapon is drawn on top of the world, and only from the eyes of a first-person form.
     if (chase === undefined) {
       renderer.clearDepth();
       renderer.render(viewScene, viewCamera);
     }
-    renderStats = `glow ${post.quality} (F8)   draw calls ${renderer.info.render.calls}   triangles ${(renderer.info.render.triangles / 1000).toFixed(0)}k`;
+    frameTimer.endRender();
+    stats.endFrame(renderer.info.render);
+    // The per-group list and the timing lines are rebuilt a few times a second: they make new strings, and the numbers need no more than that to be read.
+    if (frameCount % 15 === 0) {
+      breakdown = formatRenderStats(stats).join('\n');
+      timingText = formatFrameTiming(frameTimer.refresh()).join('\n');
+    }
+    renderStats = `${route === undefined ? '' : `${route.label}\n`}${timingText}\nquality ${quality.preset} (F2)   render scale ${formatRenderScale(post)}\nglow ${post.quality}${post.bloomAllowed ? "" : " (off by preset)"} (F8)   draw calls ${renderer.info.render.calls}   triangles ${(renderer.info.render.triangles / 1000).toFixed(0)}k\n${breakdown}`;
   };
+  // The first change of form would otherwise compile the animal's and the orb's shaders and upload the panorama mid-game.
+  // Do it now, while loading. A failure here only means the first change of form may stutter.
+  try {
+    const sky = transformSky;
+    await warmUpFirstUse({
+      renderer,
+      scene,
+      camera,
+      bodies: actors === undefined ? [] : formBodies.bodies.values(),
+      extras: sky === undefined ? [] : [{ show: () => sky.showForWarmUp(), hide: () => sky.hideAfterWarmUp() }],
+    });
+  } catch (cause) {
+    console.warn(`Warm-up before the first change of form failed: ${String(cause)}`);
+  }
   frameHandle = win.requestAnimationFrame(frame);
 
   return {
@@ -573,12 +718,16 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       win.cancelAnimationFrame(frameHandle);
       win.removeEventListener('resize', resize);
       win.removeEventListener('keydown', onFunctionKey);
+      stopQuality();
+      settingsPanel.dispose();
       mode.dispose();
       diveIndicator.dispose();
       transformSky?.dispose();
       actors?.dispose();
       doc.removeEventListener('visibilitychange', onVisibility);
       scenery?.dispose();
+      stats.dispose();
+      frameTimer.dispose();
       post.dispose();
       compass.dispose();
       win.removeEventListener('pointerdown', unlockSound);
@@ -587,9 +736,16 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       input.dispose();
       rig.dispose();
       world.dispose();
+      textures.dispose();
       renderer.dispose();
     },
   };
+}
+
+/** For the debug panel: the scale as a percentage, with a note when the plain picture ignores it. */
+function formatRenderScale(post: PostProcessing): string {
+  const percent = `${Math.round(post.renderScale * 100)}%`;
+  return post.quality === 'off' && post.renderScale < 1 ? `${percent} (not used while glow is off)` : percent;
 }
 
 /** The surface normal turned to face the shooter, as the bullet mark uses it. */

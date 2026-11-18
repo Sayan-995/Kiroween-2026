@@ -2,7 +2,9 @@ import { Box3, ShaderChunk } from 'three';
 import type { BufferGeometry, IUniform, Mesh, MeshStandardMaterial } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createBarkNormalMap } from './bark-normal.js';
+import { addFade } from './tree-fade.js';
 import { shrinkTexture } from './texture-size.js';
+import type { TextureSource } from '../texture-source.js';
 
 /** One shape of tree at one level of detail. */
 export interface TreeDetail {
@@ -33,7 +35,7 @@ const LEVEL_COUNT = 3;
  * Every tree leans and bends a little in its own way. The bend is worked out from where the tree stands, so it needs no extra data
  * per tree, and it grows with height so the root stays put.
  */
-const TREE_BEND = /* glsl */ `
+export const TREE_BEND = /* glsl */ `
 #ifdef USE_INSTANCING
 {
   vec2 bendSeed = vec2(instanceMatrix[3].x * 12.9898 + instanceMatrix[3].z * 78.233, instanceMatrix[3].x * 39.346 + instanceMatrix[3].z * 11.135);
@@ -78,8 +80,9 @@ function patchLeaves(material: MeshStandardMaterial, time: IUniform<number>): vo
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>\n${LEAF_PALE}`)
       .replace('#include <normal_fragment_begin>', FRONT_FACING_NORMAL);
+    addFade(shader);
   };
-  material.customProgramCacheKey = (): string => 'tree-leaves-3';
+  material.customProgramCacheKey = (): string => 'tree-leaves-4';
   material.needsUpdate = true;
 }
 
@@ -88,8 +91,9 @@ function patchBark(material: MeshStandardMaterial): void {
   material.metalness = 0;
   material.onBeforeCompile = (shader): void => {
     shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n${TREE_BEND}`);
+    addFade(shader);
   };
-  material.customProgramCacheKey = (): string => 'tree-bark-2';
+  material.customProgramCacheKey = (): string => 'tree-bark-3';
   material.needsUpdate = true;
 }
 function standardMaterialOf(mesh: Mesh): MeshStandardMaterial | undefined {
@@ -98,8 +102,9 @@ function standardMaterialOf(mesh: Mesh): MeshStandardMaterial | undefined {
 }
 
 /** Loads the cut-out trees made by `pnpm assets:trees`. Throws when the file is missing or does not have the expected parts. */
-export async function loadTreeModels(url: string, doc: Document, anisotropy: number, time: IUniform<number>): Promise<TreeModels> {
-  const gltf = await new GLTFLoader().loadAsync(url);
+export async function loadTreeModels(url: string, doc: Document, anisotropy: number, time: IUniform<number>, textures?: TextureSource): Promise<TreeModels> {
+  // The compressed copy keeps the bark as a plain picture, because the bark relief below is made from its pixels.
+  const gltf = textures === undefined ? await new GLTFLoader().loadAsync(url) : await textures.loadGltf(url);
   const parts = new Map<string, Mesh>();
   gltf.scene.traverse((child) => {
     if ((child as Mesh).isMesh === true) parts.set(child.name, child as Mesh);

@@ -119,7 +119,7 @@ export function createHud(doc: Document, root: HTMLElement): Hud {
         `fps      ${fps.toFixed(0)}`,
         `collision triangles ${triangles}`,
         renderStats,
-        'F3 debug panel   F4 collision overlay   F6 trees   F7 tree shadows',
+        'F3 debug panel   F4 collision overlay   F6 trees   F7 tree shadows   F9 test spots',
         ...debugLines,
       ].join('\n');
     },

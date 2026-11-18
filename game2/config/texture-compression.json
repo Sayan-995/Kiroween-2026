@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "uastcQuality": 1,
+  "terrain": {
+    "maxSize": 2048,
+    "keepAsImage": { "Bark_baseColor.png": 2048, "Bark2_baseColor.png": 2048 }
+  },
+  "trees": {
+    "maxSize": 1024,
+    "keepAsImage": { "bark": 1024 }
+  },
+  "animals": { "maxSize": 1024 },
+  "firstPerson": { "maxSize": 2048 },
+  "rifle": { "maxSize": 1024 },
+  "panorama": { "maxSize": 2048 }
+}
