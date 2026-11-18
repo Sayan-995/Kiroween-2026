@@ -14,6 +14,7 @@ import testRouteFile from '../../../config/test-route.json';
 import weaponsFile from '../../../config/weapons.json';
 import { createWebSoundPlayer } from './audio/web-sound-player.js';
 import { DEFAULT_CLIENT_OPTIONS } from './client-options.js';
+import { chooseDefaultServer } from './default-server.js';
 import { startGame } from './game.js';
 import { createLobbyScreen } from './hud/lobby-screen.js';
 import type { LobbyScreen } from './hud/lobby-screen.js';
@@ -115,7 +116,7 @@ async function chooseMode(): Promise<GameMode | undefined> {
     search: location.search,
     storage: sessionStorage,
     newId: () => nanoid(),
-    defaultServer: `ws://${location.hostname}:${config.value.server.port}`,
+    defaultServer: chooseDefaultServer({ configured: import.meta.env.VITE_MATCH_SERVER, hostname: location.hostname, port: config.value.server.port }),
   });
   if (url.kind === 'invalid') {
     showProblem('The page address has a problem:', url.errors);
