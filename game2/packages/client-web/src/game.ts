@@ -28,7 +28,7 @@ import { createViewBlend } from './camera/view-blend.js';
 import { DEFAULT_CLIENT_OPTIONS, validateClientOptions } from './client-options.js';
 import type { ClientOptions } from './client-options.js';
 import { createDiveAttack } from './forms/dive-attack.js';
-import { loadFormBodies } from './forms/form-bodies.js';
+import { startFormBodies } from './forms/form-bodies.js';
 import { loadForms } from './forms/forms-config.js';
 import { createCreditsPanel } from './hud/credits-panel.js';
 import { createDiveIndicator } from './hud/dive-indicator.js';
@@ -44,7 +44,7 @@ import { loadCharacterAssets } from './view/character/character-assets.js';
 import { createSoldierBodyFactory } from './view/character/soldier-body.js';
 import { loadRifleAsset } from './view/character/rifle-asset.js';
 import type { RifleAsset } from './view/character/rifle-asset.js';
-import { createEnvironment } from './view/environment/environment.js';
+import { createEnvironment, startEnvironmentDownloads } from './view/environment/environment.js';
 import type { Environment } from './view/environment/environment.js';
 import { createImpactEffects } from './view/impact-effects.js';
 import { createPostProcessing } from './view/post-processing.js';
@@ -57,12 +57,13 @@ import { createShotTracers } from './view/shot-tracers.js';
 import { createTestRoute, resolveTestSpots } from './view/test-route.js';
 import type { TestRoute, TestRouteConfig, TestSpot } from './view/test-route.js';
 import type { GroundSample } from './view/environment/ground-map.js';
-import { createTransformSky } from './view/transform-sky.js';
+import { createTransformSky, downloadTransformSky } from './view/transform-sky.js';
 import { warmUpFirstUse } from './view/warm-up.js';
 import type { TransformSky } from './view/transform-sky.js';
 import { loadTerrainView } from './view/terrain-view.js';
 import { createTextureSource } from './view/texture-source.js';
 import { loadViewmodel } from './view/viewmodel.js';
+import { holdMessages, startEarly } from './start-early.js';
 import type { Viewmodel } from './view/viewmodel.js';
 
 export interface GameDeps {
@@ -175,11 +176,23 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     warn: (message) => console.warn(message),
   });
 
-  // Terrain (visual). Without it nothing starts.
+  // Every part starts downloading now, at the same time. Below, each one is built and added in the same order as before: a part
+  // that fails still fails where it is awaited, with the same message, and does not stop the others.
   const terrainUrl = `${options.assetBase}/terrain/scene.gltf`;
+  const terrainDownload = startEarly(() => loadTerrainView(terrainUrl, textures));
+  const collisionDownload = startEarly(() => readCollisionFile(deps.bytes, 'terrain.collision.json'));
+  const sceneryDownloads = startEnvironmentDownloads(options.assetBase, doc, textures);
+  // The weapon's warnings are shown when it is its turn, as before.
+  const viewmodelWarnings = holdMessages((message) => hud.addWarning(message));
+  const viewmodelDownload = startEarly(() => loadViewmodel(`${options.assetBase}/fpp/weapon.fbx`, { warn: viewmodelWarnings.write, textures }));
+  const characterDownload = startEarly(() => loadCharacterAssets({ baseUrl: `${options.assetBase}/tpp` }));
+  const rifleDownload = startEarly(() => loadRifleAsset({ baseUrl: `${options.assetBase}/m16`, textures }));
+  const collectFormBodies = startFormBodies(forms, options.assetBase, textures);
+  const panoramaDownload = startEarly(() => downloadTransformSky(`${options.assetBase}/transform/panorama.jpeg`, textures));
+  // Terrain (visual). Without it nothing starts.
   let terrainView: Object3D;
   try {
-    terrainView = await loadTerrainView(terrainUrl, textures);
+    terrainView = await terrainDownload;
     scene.add(terrainView);
   } catch (cause) {
     hud.fatal(`Could not load ${terrainUrl}: ${String(cause)}`);
@@ -189,7 +202,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   }
 
   // Collision data and physics.
-  const file = await readCollisionFile(deps.bytes, 'terrain.collision.json');
+  const file = await collisionDownload;
   if (!file.ok) {
     hud.fatal(`Collision data error (${file.error.field}): ${file.error.message}`);
     textures.dispose();
@@ -228,6 +241,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       focus: { x: spawn.value.x, z: spawn.value.z },
       quality,
       textures,
+      downloads: sceneryDownloads,
     });
   } catch (cause) {
     hud.addWarning(`Scenery failed to load: ${String(cause)}`);
@@ -248,7 +262,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   // First-person weapon. The game stays playable (without the weapon picture) if it cannot be loaded.
   let viewmodel: Viewmodel | undefined;
   try {
-    viewmodel = await loadViewmodel(`${options.assetBase}/fpp/weapon.fbx`, { warn: (message) => hud.addWarning(message), textures });
+    viewmodel = await viewmodelDownload.finally(() => viewmodelWarnings.release());
     viewScene.add(viewmodel.root);
   } catch (cause) {
     hud.addWarning(`Weapon model failed to load: ${String(cause)}`);
@@ -259,10 +273,10 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   let rifleAsset: RifleAsset | undefined;
   let soldierBody: BodyFactory | undefined;
   try {
-    const characterAssets = await loadCharacterAssets({ baseUrl: `${options.assetBase}/tpp` });
+    const characterAssets = await characterDownload;
     // Their rifle. Without it they carry a plain box rifle.
     try {
-      rifleAsset = await loadRifleAsset({ baseUrl: `${options.assetBase}/m16`, textures });
+      rifleAsset = await rifleDownload;
     } catch (cause) {
       hud.addWarning(`Rifle model failed to load: ${String(cause)}`);
     }
@@ -271,7 +285,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     hud.addWarning(`Character failed to load: ${String(cause)}`);
   }
   // A body for every form that can be drawn. A form whose body fails to load is left out of the game, with a warning.
-  const formBodies = await loadFormBodies(forms, soldierBody, options.assetBase, textures);
+  const formBodies = await collectFormBodies(soldierBody);
   for (const [id, reason] of formBodies.failures) hud.addWarning(`The form "${id}" is not available: ${reason}`);
   if (formBodies.bodies.size > 0) {
     actors = createActorRegistry(formBodies.bodies, { showHealthBar: mode.showHealthBars, effectSeconds: forms.transform.effectSeconds, localId: mode.selfId });
@@ -485,7 +499,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   // The panorama that fills the view during a change of form. The game works without it if it cannot be loaded.
   let transformSky: TransformSky | undefined;
   try {
-    transformSky = await createTransformSky(scene, `${options.assetBase}/transform/panorama.jpeg`, forms.transform.effectSeconds, textures);
+    transformSky = await createTransformSky(scene, panoramaDownload, forms.transform.effectSeconds);
   } catch (cause) {
     hud.addWarning(`The transformation picture failed to load: ${String(cause)}`);
   }

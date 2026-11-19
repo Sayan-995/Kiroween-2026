@@ -32,6 +32,8 @@ import { createStartScreen, displayNameProblem } from './start/start-screen.js';
 import { readUrlParams } from './url-params.js';
 import type { PageParams } from './url-params.js';
 import { parseTestRoute } from './view/test-route.js';
+import { cueFiles } from './audio/sound-cues.js';
+import { startEarly } from './start-early.js';
 import { parseWeaponRegistry } from './weapons/weapon-registry.js';
 import type { WeaponRegistry } from './weapons/weapon-registry.js';
 
@@ -207,12 +209,22 @@ async function main(): Promise<void> {
   const config = resolveMovementConfig(undefined);
   if (!config.ok) throw new Error(`Invalid movement config: ${config.error.map((e) => `${e.key}: ${e.message}`).join('; ')}`);
 
+  // The spawn point and the sounds download while the player picks a mode. Each failure shows where its result is used, as before.
+  const spawnDownload = startEarly(async () => {
+    const spawnResponse = await fetch('/assets/spawn.json');
+    if (!spawnResponse.ok) throw new Error(`Could not load /assets/spawn.json (HTTP ${spawnResponse.status}). Run "pnpm assets:prepare".`);
+    return (await spawnResponse.json()) as { x: number; z: number };
+  });
+  const readSound = async (file: string): Promise<ArrayBuffer> => {
+    const response = await fetch(`/assets/audio/${file}`);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return response.arrayBuffer();
+  };
+  const soundDownloads = new Map(cueFiles().map((file) => [file, startEarly(() => readSound(file))] as const));
   const mode = await chooseMode();
   if (mode === undefined) return;
 
-  const spawnResponse = await fetch('/assets/spawn.json');
-  if (!spawnResponse.ok) throw new Error(`Could not load /assets/spawn.json (HTTP ${spawnResponse.status}). Run "pnpm assets:prepare".`);
-  const spawn = (await spawnResponse.json()) as { x: number; z: number };
+  const spawn = await spawnDownload;
 
   // The test route is a debug tool: a bad file shows a problem on the page but does not stop the game.
   const testRoute = parseTestRoute(testRouteFile);
@@ -247,10 +259,11 @@ async function main(): Promise<void> {
     createSoundPlayer: ({ masterVolume, warn }) =>
       createWebSoundPlayer({
         context: new AudioContext(),
-        read: async (file) => {
-          const response = await fetch(`/assets/audio/${file}`);
-          if (!response.ok) throw new Error(`HTTP ${response.status}`);
-          return response.arrayBuffer();
+        // Each early download is handed out once: decoding takes over its bytes.
+        read: (file) => {
+          const early = soundDownloads.get(file);
+          soundDownloads.delete(file);
+          return early ?? readSound(file);
         },
         random: Math.random,
         masterVolume,

@@ -1,6 +1,7 @@
 import { Box3, ShaderChunk } from 'three';
 import type { BufferGeometry, IUniform, Mesh, MeshStandardMaterial } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { createBarkNormalMap } from './bark-normal.js';
 import { addFade } from './tree-fade.js';
 import { shrinkTexture } from './texture-size.js';
@@ -101,10 +102,14 @@ function standardMaterialOf(mesh: Mesh): MeshStandardMaterial | undefined {
   return material !== undefined && (material as MeshStandardMaterial).isMeshStandardMaterial === true ? (material as MeshStandardMaterial) : undefined;
 }
 
-/** Loads the cut-out trees made by `pnpm assets:trees`. Throws when the file is missing or does not have the expected parts. */
-export async function loadTreeModels(url: string, doc: Document, anisotropy: number, time: IUniform<number>, textures?: TextureSource): Promise<TreeModels> {
+/** Downloads the cut-out trees made by `pnpm assets:trees`. */
+export function downloadTreeModels(url: string, textures?: TextureSource): Promise<GLTF> {
   // The compressed copy keeps the bark as a plain picture, because the bark relief below is made from its pixels.
-  const gltf = textures === undefined ? await new GLTFLoader().loadAsync(url) : await textures.loadGltf(url);
+  return textures === undefined ? new GLTFLoader().loadAsync(url) : textures.loadGltf(url);
+}
+/** Builds the trees from the downloaded file. Throws when the download failed or the file does not have the expected parts. */
+export async function loadTreeModels(download: Promise<GLTF>, doc: Document, anisotropy: number, time: IUniform<number>): Promise<TreeModels> {
+  const gltf = await download;
   const parts = new Map<string, Mesh>();
   gltf.scene.traverse((child) => {
     if ((child as Mesh).isMesh === true) parts.set(child.name, child as Mesh);
