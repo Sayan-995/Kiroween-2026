@@ -6,7 +6,10 @@
     ".bin": "application/octet-stream",
     ".fbx": "application/octet-stream",
     ".wasm": "application/wasm",
-    ".hdr": "image/vnd.radiance"
+    ".hdr": "image/vnd.radiance",
+    ".mp3": "audio/mpeg",
+    ".m4a": "audio/mp4",
+    ".wav": "audio/wav"
   },
   "routes": [
     {
