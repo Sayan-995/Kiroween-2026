@@ -1,5 +1,7 @@
 import type { MatchSession } from '@game2/contracts';
 import { secondsLeft } from '../modes/match-phase.js';
+import { createLoadingBar } from './loading-bar.js';
+import type { ProgressView } from './load-progress.js';
 
 export interface LobbyScreenDeps {
   readonly session: MatchSession;
@@ -11,7 +13,7 @@ export interface LobbyScreenDeps {
   readonly onLeave: () => void;
 }
 
-export interface LobbyScreen {
+export interface LobbyScreen extends ProgressView {
   /** The island has loaded; the screen stops saying "Loading". */
   setLoaded(): void;
   hide(): void;
@@ -56,6 +58,10 @@ export function createLobbyScreen(doc: Document, deps: LobbyScreenDeps): LobbySc
   countdown.id = 'lobby-countdown';
   countdown.style.cssText = 'font:700 22px system-ui,sans-serif;color:#ffd66b;';
 
+  // How far the island has loaded. It loads behind this screen (from the start screen on), so the match can start at once.
+  const loadBar = createLoadingBar(doc, { id: 'lobby-load', label: 'Loading the island' });
+  loadBar.element.style.margin = '2px 0 4px';
+
   const count = doc.createElement('div');
   count.id = 'lobby-count';
   count.style.cssText = 'color:#9bb;font:600 13px system-ui,sans-serif;';
@@ -70,12 +76,15 @@ export function createLobbyScreen(doc: Document, deps: LobbyScreenDeps): LobbySc
   leaveButton.textContent = 'Leave';
   leaveButton.style.cssText = 'align-self:flex-start;padding:8px 14px;border-radius:6px;border:0;background:#6b2f2f;color:#fff;font:600 14px system-ui,sans-serif;cursor:pointer;';
 
-  card.append(caption, codeRow, countdown, count, list, leaveButton);
+  card.append(caption, codeRow, countdown, loadBar.element, count, list, leaveButton);
   doc.body.append(panel);
 
   let loaded = false;
+  let failed = false;
   let visible = true;
   let listKey = '';
+
+  const showReady = (): void => loadBar.setDone('Island loaded, ready to drop');
 
   const hideNow = (): void => {
     visible = false;
@@ -104,6 +113,7 @@ export function createLobbyScreen(doc: Document, deps: LobbyScreenDeps): LobbySc
     const left = secondsLeft(session.view(), session.serverNow());
     if (left === undefined) countdown.textContent = 'Starting in …';
     else if (left > 0) countdown.textContent = `Starting in ${left} s`;
+    else if (failed) countdown.textContent = 'The match has started';
     else countdown.textContent = loaded ? 'Starting…' : 'Loading the island…';
   };
 
@@ -145,7 +155,17 @@ export function createLobbyScreen(doc: Document, deps: LobbyScreenDeps): LobbySc
   return {
     setLoaded() {
       loaded = true;
+      if (!failed) showReady();
       draw();
+    },
+    setProgress(progress, stage) {
+      if (loaded || failed) return;
+      if (progress >= 1) showReady();
+      else loadBar.setProgress(progress, stage);
+    },
+    setLoadFailed() {
+      failed = true;
+      loadBar.setFailed('The island could not be loaded. Reload the page to try again.');
     },
     hide: hideNow,
     get visible() {
@@ -154,6 +174,7 @@ export function createLobbyScreen(doc: Document, deps: LobbyScreenDeps): LobbySc
     dispose() {
       stopTimer();
       stopView();
+      loadBar.dispose();
       panel.remove();
     },
   };

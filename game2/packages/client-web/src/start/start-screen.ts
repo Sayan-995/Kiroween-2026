@@ -1,4 +1,6 @@
 import { DISPLAY_NAME_PATTERN } from '@game2/match-app';
+import { createLoadingBar } from '../hud/loading-bar.js';
+import type { ProgressView } from '../hud/load-progress.js';
 import { ROOM_CODE_LENGTH, ROOM_CODE_PATTERN, normalizeRoomCode } from './room-code.js';
 
 export type StartChoice =
@@ -13,7 +15,8 @@ export interface StartScreenOptions {
   readonly code: string;
 }
 
-export interface StartScreen {
+/** The start screen also shows how far the island has loaded, since it loads from the moment the page opens. */
+export interface StartScreen extends ProgressView {
   /** Resolves when the player presses a button with valid input. */
   choose(): Promise<StartChoice>;
   /** While busy the buttons are disabled and `text` is shown (for example "Joining…"). */
@@ -98,7 +101,10 @@ export function createStartScreen(doc: Document, options: StartScreenOptions): S
   message.id = 'start-message';
   message.style.cssText = 'min-height:20px;color:#ffcc66;font-size:14px;white-space:pre-wrap;';
 
-  card.append(title, label('Name'), nameInput, nameProblem, createButton, label('Join a friend'), codeRow, offlineButton, message);
+  const loadBar = createLoadingBar(doc, { id: 'start-load', label: 'Preparing the island' });
+  loadBar.element.style.cssText = 'margin-top:4px;padding-top:14px;border-top:1px solid rgba(0,240,255,0.15);';
+
+  card.append(title, label('Name'), nameInput, nameProblem, createButton, label('Join a friend'), codeRow, offlineButton, message, loadBar.element);
   doc.body.append(panel);
 
   let busy = false;
@@ -162,8 +168,16 @@ export function createStartScreen(doc: Document, options: StartScreenOptions): S
     showMessage(text) {
       message.textContent = text;
     },
+    setProgress(progress, stage) {
+      if (progress >= 1) loadBar.setDone('Island ready, no wait in the match');
+      else loadBar.setProgress(progress, stage);
+    },
+    setLoadFailed() {
+      loadBar.setFailed('The island could not be loaded. Reload the page to try again.');
+    },
     dispose() {
       pending = undefined;
+      loadBar.dispose();
       panel.remove();
     },
   };

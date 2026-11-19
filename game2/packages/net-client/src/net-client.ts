@@ -39,6 +39,21 @@ const POSE_JITTER_MS = 5;
 const JOIN_RETRY_MS = 500;
 const RESTART_MESSAGE = 'The server was restarted. Reload the page.';
 
+/** A join is taken to reach the server and be applied at most this long after it was sent. */
+export const MAX_JOIN_UPLINK_MS = 250;
+
+/**
+ * When, on this page's clock, the server applied this page's join: some time between sending it (`sentAt`) and seeing
+ * its entry come back (`seenAt`). Midway between the two when the page saw the entry promptly. A page that is busy (for
+ * example loading the island while it joins) sees the entry seconds late, which would put its clock, and so its lobby
+ * countdown, seconds behind everyone else's; so the join is taken to have been applied no later than
+ * `MAX_JOIN_UPLINK_MS` after it was sent. Without a known send time the moment it was seen is used.
+ */
+export function joinAppliedAt(sentAt: number | undefined, seenAt: number): number {
+  if (sentAt === undefined || sentAt > seenAt) return seenAt;
+  return Math.min((sentAt + seenAt) / 2, sentAt + MAX_JOIN_UPLINK_MS);
+}
+
 /** Rejections that mean "you may not be in this match" (as opposed to "try again"). */
 const refusesPlayer = (code: string): boolean => code === ErrorCodes.INVALID || code === ErrorCodes.INVALID_SHAPE || code === ErrorCodes.FORBIDDEN;
 
@@ -123,6 +138,8 @@ export function createNetClient(deps: NetClientDeps): MatchSession {
   /** Server clock minus `deps.now()`, measured when this page's join was applied. */
   let clockOffset: number | undefined;
   let offsetFromJoinAt: number | undefined;
+  /** When the join now on its way was sent, on `deps.now()`. Undefined when that is not known (for example after a drop, when the client resends it by itself). */
+  let joinSentAt: number | undefined;
 
   const statusListeners = new Set<(status: ConnectionStatus) => void>();
   const viewListeners = new Set<(view: MatchView, previous: MatchView) => void>();
@@ -174,6 +191,7 @@ export function createNetClient(deps: NetClientDeps): MatchSession {
   const ensureJoined = (): void => {
     if (status !== 'connected' || joining || isJoined()) return;
     joining = true;
+    joinSentAt = deps.now();
     void sync.submit({ type: 'join', payload: { session: sessionId, fingerprint, mode: intent, name: deps.name } }).then((result) => {
       joining = false;
       if (result.ok) {
@@ -192,14 +210,15 @@ export function createNetClient(deps: NetClientDeps): MatchSession {
   };
 
   /**
-   * The join entry of this page carries the server time it was applied at. Seeing it now gives the offset between the
-   * two clocks, late by the one-way delay of that entry. Entries of an older page (another session) are skipped.
+   * The join entry of this page carries the server time it was applied at, which gives the offset between the two
+   * clocks (see `joinAppliedAt` for when that was on this page's clock). Entries of an older page (another session) are skipped.
    */
   const estimateClock = (state: MatchState): void => {
     const me = getPlayer(state, playerId);
     if (me === undefined || !me.present || me.session !== sessionId || me.lastJoinAt === offsetFromJoinAt) return;
     offsetFromJoinAt = me.lastJoinAt;
-    clockOffset = me.lastJoinAt - deps.now();
+    clockOffset = me.lastJoinAt - joinAppliedAt(joinSentAt, deps.now());
+    joinSentAt = undefined;
   };
 
   sync.onChange((state, seq) => {
@@ -223,6 +242,8 @@ export function createNetClient(deps: NetClientDeps): MatchSession {
     }
   };
   sync.onStateChange((state) => {
+    // A join sent before a drop is sent again by the client after the reconnect, at a time this page does not see.
+    if (state !== 'joined') joinSentAt = undefined;
     if (status === 'refused') return;
     setStatus(mapConnection(state));
     ensureJoined();
