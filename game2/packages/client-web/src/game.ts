@@ -1,4 +1,4 @@
-import type { ActorEvent, ByteSource, Clock, InputFrame, MovementConfig, PhysicsWorldFactory, PlayerState, RayHit, Vec3 } from '@game2/contracts';
+import type { ActorEvent, ByteSource, Clock, FormId, InputFrame, MovementConfig, PhysicsWorldFactory, PlayerState, RayHit, Vec3 } from '@game2/contracts';
 import { SOLDIER_FORM } from '@game2/contracts';
 import { DEFAULT_DAMAGE_CONFIG, DEFAULT_WEAPON_CONFIG, createFormedPlayerSim, createStepAccumulator, createWeaponSim, damageFor, findActorHit, isSprinting, resolveSpawn } from '@game2/sim';
 import type { FormedPlayerSim, TransformResult, WeaponEvent, WeaponState } from '@game2/sim';
@@ -28,7 +28,7 @@ import { createViewBlend } from './camera/view-blend.js';
 import { DEFAULT_CLIENT_OPTIONS, validateClientOptions } from './client-options.js';
 import type { ClientOptions } from './client-options.js';
 import { createDiveAttack } from './forms/dive-attack.js';
-import { startFormBodies } from './forms/form-bodies.js';
+import { loadFormBodies } from './forms/form-bodies.js';
 import { loadForms } from './forms/forms-config.js';
 import { createCreditsPanel } from './hud/credits-panel.js';
 import { createDiveIndicator } from './hud/dive-indicator.js';
@@ -64,8 +64,8 @@ import { loadTerrainView } from './view/terrain-view.js';
 import { createTextureSource } from './view/texture-source.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { loadViewmodel } from './view/viewmodel.js';
-import { holdMessages, startEarly } from './start-early.js';
 import type { Viewmodel } from './view/viewmodel.js';
+import type { LoadReporter } from './hud/load-progress.js';
 
 export interface GameDeps {
   readonly win: Window;
@@ -78,8 +78,11 @@ export interface GameDeps {
   readonly worldFactory: PhysicsWorldFactory;
   readonly movementConfig: MovementConfig;
   readonly spawnPoint: { readonly x: number; readonly z: number };
-  /** Offline (the NPC) or match (other players). Everything else in the loop is shared. */
-  readonly mode: GameMode;
+  /**
+   * Offline (the NPC) or match (other players). Everything else in the loop is shared. The island loads while the
+   * player is still choosing (start screen, lobby), and the game starts once both are done. Undefined: nothing to play.
+   */
+  readonly mode: Promise<GameMode | undefined>;
   /** Makes the sound player. `warn` shows a non-fatal problem, such as a sound file that failed to load. */
   readonly createSoundPlayer: (settings: { readonly masterVolume: number; readonly warn: (message: string) => void }) => SoundPlayer;
   readonly options?: ClientOptions;
@@ -87,6 +90,8 @@ export interface GameDeps {
   readonly quality: QualityController;
   /** The fixed views F9 jumps to, for comparing frame cost on the same view. Only used in offline mode. */
   readonly testRoute?: TestRouteConfig;
+  /** Told how far loading has got, and when the game starts or loading fails. */
+  readonly loader?: LoadReporter;
 }
 
 export interface GameHandle {
@@ -95,9 +100,37 @@ export interface GameHandle {
 
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
-/** Wires the simulation, the physics, the first-person views and the input into one fixed-step game loop. */
+/**
+ * Lets a load run from now on, to be awaited later where its result is used; awaiting it still throws its failure.
+ * A load that is never awaited because startup stopped early does not report an unhandled rejection.
+ */
+function startEarly<T>(load: Promise<T>): Promise<T> {
+  load.catch(() => undefined);
+  return load;
+}
+
+/**
+ * Lets the page handle input, network messages and drawing before the next heavy loading step, so the start screen and
+ * the lobby stay usable while the island loads behind them. A message channel is used because, unlike a timer, it is
+ * not slowed down when the tab is in the background.
+ */
+function yieldToPage(): Promise<void> {
+  return new Promise((resolve) => {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => {
+      channel.port1.close();
+      resolve();
+    };
+    channel.port2.postMessage(null);
+  });
+}
+
+/**
+ * Loads the island, then wires the simulation, the physics, the first-person views and the input into one fixed-step
+ * game loop. Everything that does not depend on the mode loads first, while the player is still choosing the mode.
+ */
 export async function startGame(deps: GameDeps): Promise<GameHandle | undefined> {
-  const { win, doc, canvas, clock, movementConfig, mode } = deps;
+  const { win, doc, canvas, clock, movementConfig } = deps;
   const options = deps.options ?? DEFAULT_CLIENT_OPTIONS;
   const weaponConfig = DEFAULT_WEAPON_CONFIG;
   const hud = createHud(doc, deps.hudRoot);
@@ -122,9 +155,12 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
 
   const problems = validateClientOptions(options);
   if (problems.length > 0) {
+    deps.loader?.dispose();
     hud.fatal(`Invalid client options: ${problems.join('; ')}`);
     return undefined;
   }
+
+  deps.loader?.setProgress(0.12, 'INITIALIZING GRAPHICS & SHADER PIPELINE', 'Configuring WebGL 2.0 ACES tone mapping & postprocessing...');
 
   // Renderer with two layers: the world, then the weapon on top (so it never clips into walls).
   const renderer = new WebGLRenderer({ canvas, antialias: true });
@@ -179,25 +215,27 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     ...(options.compressedMeshes ? { meshDecoder: MeshoptDecoder } : {}),
   });
 
-  // Every part starts downloading now, at the same time. Below, each one is built and added in the same order as before: a part
-  // that fails still fails where it is awaited, with the same message, and does not stop the others.
-  const terrainUrl = `${options.assetBase}/terrain/scene.gltf`;
-  const terrainDownload = startEarly(() => loadTerrainView(terrainUrl, textures));
-  const collisionDownload = startEarly(() => readCollisionFile(deps.bytes, 'terrain.collision.json'));
+  // Every model and picture starts downloading now, side by side instead of one after the other. Each is awaited
+  // below where it is used, in the same order as before.
   const sceneryDownloads = startEnvironmentDownloads(options.assetBase, doc, textures);
-  // The weapon's warnings are shown when it is its turn, as before.
-  const viewmodelWarnings = holdMessages((message) => hud.addWarning(message));
-  const viewmodelDownload = startEarly(() => loadViewmodel(`${options.assetBase}/fpp/weapon.fbx`, { warn: viewmodelWarnings.write, textures }));
-  const characterDownload = startEarly(() => loadCharacterAssets({ baseUrl: `${options.assetBase}/tpp` }));
-  const rifleDownload = startEarly(() => loadRifleAsset({ baseUrl: `${options.assetBase}/m16`, textures }));
-  const collectFormBodies = startFormBodies(forms, options.assetBase, textures);
-  const panoramaDownload = startEarly(() => downloadTransformSky(`${options.assetBase}/transform/panorama.jpeg`, textures));
+  const terrainUrl = `${options.assetBase}/terrain/scene.gltf`;
+  const terrainLoad = startEarly(loadTerrainView(terrainUrl, textures));
+  const collisionLoad = startEarly(readCollisionFile(deps.bytes, 'terrain.collision.json'));
+  const viewmodelLoad = startEarly(loadViewmodel(`${options.assetBase}/fpp/weapon.fbx`, { warn: (message) => hud.addWarning(message), textures }));
+  const characterLoad = startEarly(loadCharacterAssets({ baseUrl: `${options.assetBase}/tpp` }));
+  const rifleLoad = startEarly(loadRifleAsset({ baseUrl: `${options.assetBase}/m16`, textures }));
+  // The animals' bodies. The soldier's body is made below from the character and the rifle.
+  const animalBodiesLoad = startEarly(loadFormBodies(forms, undefined, options.assetBase, textures));
+  const transformSkyLoad = startEarly(createTransformSky(scene, downloadTransformSky(`${options.assetBase}/transform/panorama.jpeg`, textures), forms.transform.effectSeconds));
+
   // Terrain (visual). Without it nothing starts.
+  deps.loader?.setProgress(0.28, 'DOWNLINKING ISLAND TOPOLOGY', 'Parsing 3D terrain glTF & KTX2 surface textures...');
   let terrainView: Object3D;
   try {
-    terrainView = await terrainDownload;
+    terrainView = await terrainLoad;
     scene.add(terrainView);
   } catch (cause) {
+    deps.loader?.dispose();
     hud.fatal(`Could not load ${terrainUrl}: ${String(cause)}`);
     textures.dispose();
     renderer.dispose();
@@ -205,16 +243,21 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   }
 
   // Collision data and physics.
-  const file = await collisionDownload;
+  deps.loader?.setProgress(0.48, 'BUILDING RAPIER-3D COLLISION MESH', 'Generating spatial BVH trimesh (102,683 triangles)...');
+  await yieldToPage();
+  const file = await collisionLoad;
   if (!file.ok) {
+    deps.loader?.dispose();
     hud.fatal(`Collision data error (${file.error.field}): ${file.error.message}`);
     textures.dispose();
     renderer.dispose();
     return undefined;
   }
   const { mesh, manifest } = file.value;
+  await yieldToPage();
   const created = await deps.worldFactory.create(mesh);
   if (!created.ok) {
+    deps.loader?.dispose();
     hud.fatal(`Physics error: ${created.error.message}`);
     textures.dispose();
     renderer.dispose();
@@ -223,6 +266,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   const world = created.value;
   const spawn = resolveSpawn(world, mesh.bounds, deps.spawnPoint, movementConfig);
   if (!spawn.ok) {
+    deps.loader?.dispose();
     hud.fatal(`Spawn error: ${spawn.error.message}`);
     world.dispose();
     textures.dispose();
@@ -232,6 +276,8 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   const weapon = createWeaponSim(weaponConfig);
 
   // Look of the world: sky, haze, sun and shadows, ground and foliage materials, scattered plants. The game plays without it.
+  deps.loader?.setProgress(0.66, 'CALIBRATING ATMOSPHERE & FOLIAGE BIOME', 'Generating dynamic atmospheric haze, sun shadows & flora...');
+  await yieldToPage();
   let scenery: Environment | undefined;
   try {
     scenery = await createEnvironment({
@@ -263,23 +309,27 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   scene.add(tracers.root);
 
   // First-person weapon. The game stays playable (without the weapon picture) if it cannot be loaded.
+  deps.loader?.setProgress(0.82, 'ARMING WEAPON PLATFORMS', 'Loading first-person M16 weapon rig & CQB optics...');
+  await yieldToPage();
   let viewmodel: Viewmodel | undefined;
   try {
-    viewmodel = await viewmodelDownload.finally(() => viewmodelWarnings.release());
+    viewmodel = await viewmodelLoad;
     viewScene.add(viewmodel.root);
   } catch (cause) {
     hud.addWarning(`Weapon model failed to load: ${String(cause)}`);
   }
 
   // Other characters: one registry draws and steps whatever the mode adds (an NPC, remote players).
+  deps.loader?.setProgress(0.92, 'SYNCHRONIZING SQUAD & NETWORK AGENTS', 'Binding third-person skeletal animation models...');
+  await yieldToPage();
   let actors: ActorRegistry | undefined;
   let rifleAsset: RifleAsset | undefined;
   let soldierBody: BodyFactory | undefined;
   try {
-    const characterAssets = await characterDownload;
+    const characterAssets = await characterLoad;
     // Their rifle. Without it they carry a plain box rifle.
     try {
-      rifleAsset = await rifleDownload;
+      rifleAsset = await rifleLoad;
     } catch (cause) {
       hud.addWarning(`Rifle model failed to load: ${String(cause)}`);
     }
@@ -287,9 +337,75 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   } catch (cause) {
     hud.addWarning(`Character failed to load: ${String(cause)}`);
   }
-  // A body for every form that can be drawn. A form whose body fails to load is left out of the game, with a warning.
-  const formBodies = await collectFormBodies(soldierBody);
+  // A body for every form that can be drawn, the soldier first. A form whose body fails to load is left out of the game, with a warning.
+  const animalBodies = await animalBodiesLoad;
+  const bodies = new Map<FormId, BodyFactory>();
+  if (soldierBody !== undefined) bodies.set(SOLDIER_FORM, soldierBody);
+  for (const [id, body] of animalBodies.bodies) bodies.set(id, body);
+  const formBodies = { bodies, failures: animalBodies.failures };
   for (const [id, reason] of formBodies.failures) hud.addWarning(`The form "${id}" is not available: ${reason}`);
+
+  // The panorama that fills the view during a change of form. The game works without it if it cannot be loaded.
+  let transformSky: TransformSky | undefined;
+  try {
+    transformSky = await transformSkyLoad;
+  } catch (cause) {
+    hud.addWarning(`The transformation picture failed to load: ${String(cause)}`);
+  }
+
+  // The first change of form would otherwise compile the animal's and the orb's shaders and upload the panorama mid-game.
+  // Do it now, while loading. A failure here only means the first change of form may stutter.
+  deps.loader?.setProgress(0.97, 'PRIMING SHADER CACHE', 'Compiling character, eagle & transformation shaders...');
+  await yieldToPage();
+  try {
+    const sky = transformSky;
+    await warmUpFirstUse({
+      renderer,
+      scene,
+      camera,
+      bodies: formBodies.bodies.values(),
+      extras: sky === undefined ? [] : [{ show: () => sky.showForWarmUp(), hide: () => sky.hideAfterWarmUp() }],
+    });
+  } catch (cause) {
+    console.warn(`Warm-up before the first change of form failed: ${String(cause)}`);
+  }
+  // One frame drawn the way the loop draws it, from the spawn point, behind whatever screen is up. Without it the first
+  // real frame compiles the glow and first-person weapon shaders, sends their pictures to the graphics card and grows
+  // the plants around the player, which freezes the start for a second or more.
+  await yieldToPage();
+  try {
+    camera.position.set(spawn.value.x, spawn.value.y + options.eyeHeight, spawn.value.z);
+    camera.updateMatrixWorld();
+    scenery?.update(0, camera, spawn.value);
+    await renderer.compileAsync(viewScene, viewCamera);
+    post.render();
+    renderer.clearDepth();
+    renderer.render(viewScene, viewCamera);
+  } catch (cause) {
+    console.warn(`The first frame could not be drawn ahead: ${String(cause)}`);
+  }
+  await yieldToPage();
+  deps.loader?.setProgress(1, 'ISLAND LOADED', 'Standing by for deployment...');
+
+  // The island is loaded. The rest depends on how the player plays, which the start screen and the lobby decide.
+  const mode = await deps.mode;
+  await yieldToPage();
+  if (mode === undefined) {
+    // Nothing to play: the start screen or the address had a problem, which is shown already.
+    win.removeEventListener('resize', resize);
+    stopQuality();
+    settingsPanel.dispose();
+    compass.dispose();
+    transformSky?.dispose();
+    scenery?.dispose();
+    post.dispose();
+    world.dispose();
+    textures.dispose();
+    renderer.dispose();
+    deps.hudRoot.replaceChildren();
+    return undefined;
+  }
+
   if (formBodies.bodies.size > 0) {
     actors = createActorRegistry(formBodies.bodies, { showHealthBar: mode.showHealthBars, effectSeconds: forms.transform.effectSeconds, localId: mode.selfId });
     scene.add(actors.root);
@@ -499,13 +615,6 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     hud.setCrosshairVisible(spec.canFire);
     hud.setKeyHint(mode.keyHint(spec));
   };
-  // The panorama that fills the view during a change of form. The game works without it if it cannot be loaded.
-  let transformSky: TransformSky | undefined;
-  try {
-    transformSky = await createTransformSky(scene, panoramaDownload, forms.transform.effectSeconds);
-  } catch (cause) {
-    hud.addWarning(`The transformation picture failed to load: ${String(cause)}`);
-  }
   const onTransform = (result: TransformResult): void => {
     mode.onTransformResult(result);
     if (!result.ok) return;
@@ -568,6 +677,10 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   };
   mode.attach(modeContext);
   if (enabledForms.length > 1) applyFormUi(sim.form);
+
+  if (deps.loader !== undefined) {
+    await deps.loader.finish();
+  }
 
   const onVisibility = (): void => {
     if (!doc.hidden) last = clock.nowMs();
@@ -713,20 +826,6 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     }
     renderStats = `${route === undefined ? '' : `${route.label}\n`}${timingText}\nquality ${quality.preset} (F2)   render scale ${formatRenderScale(post)}\nglow ${post.quality}${post.bloomAllowed ? "" : " (off by preset)"} (F8)   draw calls ${renderer.info.render.calls}   triangles ${(renderer.info.render.triangles / 1000).toFixed(0)}k\n${breakdown}`;
   };
-  // The first change of form would otherwise compile the animal's and the orb's shaders and upload the panorama mid-game.
-  // Do it now, while loading. A failure here only means the first change of form may stutter.
-  try {
-    const sky = transformSky;
-    await warmUpFirstUse({
-      renderer,
-      scene,
-      camera,
-      bodies: actors === undefined ? [] : formBodies.bodies.values(),
-      extras: sky === undefined ? [] : [{ show: () => sky.showForWarmUp(), hide: () => sky.hideAfterWarmUp() }],
-    });
-  } catch (cause) {
-    console.warn(`Warm-up before the first change of form failed: ${String(cause)}`);
-  }
   frameHandle = win.requestAnimationFrame(frame);
 
   return {

@@ -12,10 +12,14 @@ import spawnPointsFile from '../../../config/spawn-points.json';
 import qualityFile from '../../../config/quality.json';
 import testRouteFile from '../../../config/test-route.json';
 import weaponsFile from '../../../config/weapons.json';
+import { cueFiles } from './audio/sound-cues.js';
 import { createWebSoundPlayer } from './audio/web-sound-player.js';
 import { DEFAULT_CLIENT_OPTIONS } from './client-options.js';
 import { chooseDefaultServer } from './default-server.js';
 import { startGame } from './game.js';
+import { createLoadProgress } from './hud/load-progress.js';
+import type { LoadProgress } from './hud/load-progress.js';
+import { createTacticalLoader } from './hud/tactical-loader.js';
 import { createLobbyScreen } from './hud/lobby-screen.js';
 import type { LobbyScreen } from './hud/lobby-screen.js';
 import type { GameMode } from './modes/game-mode.js';
@@ -32,8 +36,6 @@ import { createStartScreen, displayNameProblem } from './start/start-screen.js';
 import { readUrlParams } from './url-params.js';
 import type { PageParams } from './url-params.js';
 import { parseTestRoute } from './view/test-route.js';
-import { cueFiles } from './audio/sound-cues.js';
-import { startEarly } from './start-early.js';
 import { parseWeaponRegistry } from './weapons/weapon-registry.js';
 import type { WeaponRegistry } from './weapons/weapon-registry.js';
 
@@ -45,6 +47,33 @@ function createHttpByteSource(baseUrl: string): ByteSource {
       const response = await fetch(`${baseUrl}/${name}`);
       if (!response.ok) throw new Error(`HTTP ${response.status} for ${baseUrl}/${name}`);
       return new Uint8Array(await response.arrayBuffer());
+    },
+  };
+}
+
+/** Reads one file of assets/audio. */
+async function readAudioFile(file: string): Promise<ArrayBuffer> {
+  const response = await fetch(`/assets/audio/${file}`);
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.arrayBuffer();
+}
+
+/**
+ * Starts downloading the files now. `take` hands each download over once, because decoding a sound detaches its bytes;
+ * a file taken again, or one not in the list, is read anew. A failed download fails when it is taken.
+ */
+function preloadFiles(files: readonly string[], read: (file: string) => Promise<ArrayBuffer>): { take(file: string): Promise<ArrayBuffer> } {
+  const pending = new Map<string, Promise<ArrayBuffer>>();
+  for (const file of files) {
+    const download = read(file);
+    download.catch(() => undefined);
+    pending.set(file, download);
+  }
+  return {
+    take(file) {
+      const download = pending.get(file);
+      pending.delete(file);
+      return download ?? read(file);
     },
   };
 }
@@ -106,9 +135,10 @@ function leaveRoom(): void {
 
 /**
  * The first page: practise offline, create a room or join one. When the address names a room and a name is remembered,
- * the page joins that room directly (a refresh), and falls back to the start screen if that fails.
+ * the page joins that room directly (a refresh), and falls back to the start screen if that fails. The island loads
+ * meanwhile; `progress` says how far, and the lobby shows it.
  */
-async function chooseMode(): Promise<GameMode | undefined> {
+async function chooseMode(progress: LoadProgress): Promise<GameMode | undefined> {
   const config = parseMatchConfig(matchConfigFile);
   if (!config.ok) {
     showProblem('config/match.json is not valid:', describe(config.error));
@@ -153,31 +183,36 @@ async function chooseMode(): Promise<GameMode | undefined> {
   let message = '';
   if (params.room !== undefined && displayNameProblem(remembered) === undefined) {
     const direct = await attempt({ kind: 'join', code: params.room }, remembered);
-    if (direct.ok) return enterRoom(direct.session, online);
+    if (direct.ok) return enterRoom(direct.session, online, progress);
     message = direct.message;
   }
 
   const screen = createStartScreen(document, { name: remembered, code: params.room ?? '' });
+  const stopShowingProgress = progress.follow(screen);
+  const closeScreen = (): void => {
+    stopShowingProgress();
+    screen.dispose();
+  };
   screen.showMessage(message);
   for (;;) {
     const choice = await screen.choose();
     if (choice.kind === 'offline') {
-      screen.dispose();
+      closeScreen();
       return createOfflineMode();
     }
     localStorage.setItem(NAME_KEY, choice.name);
     screen.setBusy(true, choice.kind === 'create' ? 'Creating a room…' : `Joining ${choice.code}…`);
     const result = await attempt(choice.kind === 'create' ? { kind: 'create' } : { kind: 'join', code: choice.code }, choice.name);
     if (result.ok) {
-      screen.dispose();
-      return enterRoom(result.session, online);
+      closeScreen();
+      return enterRoom(result.session, online, progress);
     }
     screen.setBusy(false, result.message);
   }
 }
 
-/** The page is in a room: show the lobby while it lasts and build the match mode on the joined session. */
-function enterRoom(session: MatchSession, online: OnlineConfig): GameMode {
+/** The page is in a room: show the lobby (with how far the island has loaded) while it lasts and build the match mode on the joined session. */
+function enterRoom(session: MatchSession, online: OnlineConfig, progress: LoadProgress): GameMode {
   rememberRoomInAddress(session.roomId);
   let lobby: LobbyScreen | undefined;
   if (phaseOf(session.view(), session.serverNow()) === 'lobby') {
@@ -197,6 +232,7 @@ function enterRoom(session: MatchSession, online: OnlineConfig): GameMode {
         leaveRoom();
       },
     });
+    progress.follow(lobby);
   }
   return createMatchMode({ session, net: online.config.net, ui: online.config.ui, weapons: online.weapons, lobby });
 }
@@ -206,25 +242,33 @@ async function main(): Promise<void> {
   const hudRoot = document.querySelector<HTMLElement>('#hud-root');
   if (canvas === null || hudRoot === null) throw new Error('index.html is missing #game or #hud-root');
 
+  if (new URLSearchParams(location.search).get('loader') === 'preview') {
+    const preview = createTacticalLoader(document, document.body);
+    const stages = [
+      { t: 0.15, title: 'SYNCHRONIZING SATELLITE UPLINK', detail: 'Establishing 256-bit encrypted telemetry stream...' },
+      { t: 0.35, title: 'DOWNLINKING SECTOR TOPOLOGY', detail: 'Parsing glTF 3D terrain and KTX2 textures...' },
+      { t: 0.55, title: 'COMPUTING RAPIER-3D COLLISION TRIMESH', detail: 'Processing 102,683 triangles into BVH acceleration structures...' },
+      { t: 0.75, title: 'CALIBRATING ATMOSPHERE & FOLIAGE BIOME', detail: 'Deploying HDR sky illumination & flora shaders...' },
+      { t: 0.9, title: 'ARMING WEAPON PLATFORMS', detail: 'Calibrating M16 assault weapon rig and optics...' },
+      { t: 1.0, title: 'DEPLOYMENT AUTHORIZED', detail: 'All systems green. Commencing insertion.' },
+    ];
+    let idx = 0;
+    const interval = setInterval(() => {
+      const stage = stages[idx];
+      if (stage) {
+        preview.setProgress(stage.t, stage.title, stage.detail);
+        idx += 1;
+        if (idx >= stages.length) {
+          clearInterval(interval);
+          setTimeout(() => void preview.finish(), 1500);
+        }
+      }
+    }, 1100);
+    return;
+  }
+
   const config = resolveMovementConfig(undefined);
   if (!config.ok) throw new Error(`Invalid movement config: ${config.error.map((e) => `${e.key}: ${e.message}`).join('; ')}`);
-
-  // The spawn point and the sounds download while the player picks a mode. Each failure shows where its result is used, as before.
-  const spawnDownload = startEarly(async () => {
-    const spawnResponse = await fetch('/assets/spawn.json');
-    if (!spawnResponse.ok) throw new Error(`Could not load /assets/spawn.json (HTTP ${spawnResponse.status}). Run "pnpm assets:prepare".`);
-    return (await spawnResponse.json()) as { x: number; z: number };
-  });
-  const readSound = async (file: string): Promise<ArrayBuffer> => {
-    const response = await fetch(`/assets/audio/${file}`);
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    return response.arrayBuffer();
-  };
-  const soundDownloads = new Map(cueFiles().map((file) => [file, startEarly(() => readSound(file))] as const));
-  const mode = await chooseMode();
-  if (mode === undefined) return;
-
-  const spawn = await spawnDownload;
 
   // The test route is a debug tool: a bad file shows a problem on the page but does not stop the game.
   const testRoute = parseTestRoute(testRouteFile);
@@ -241,39 +285,67 @@ async function main(): Promise<void> {
   const quality = createQualityController(qualityConfig.value, saved.preset, saved.renderScale);
   persistQualityChoice(quality, store);
 
-  await startGame({
-    quality,
-    // `?ktx2=0` loads the plain pictures instead of the compressed ones, and `?meshopt=0` the uncompressed models, for comparing.
-    options: {
-      ...DEFAULT_CLIENT_OPTIONS,
-      compressedTextures: new URLSearchParams(location.search).get('ktx2') !== '0',
-      compressedMeshes: new URLSearchParams(location.search).get('meshopt') !== '0',
-    },
-    ...(testRoute.ok ? { testRoute: testRoute.value } : {}),
-    win: window,
-    doc: document,
-    canvas,
-    hudRoot,
-    bytes: createHttpByteSource('/assets/terrain'),
-    clock: { nowMs: () => performance.now() },
-    worldFactory: createRapierWorldFactory(),
-    movementConfig: config.value,
-    spawnPoint: spawn,
-    mode,
-    createSoundPlayer: ({ masterVolume, warn }) =>
-      createWebSoundPlayer({
-        context: new AudioContext(),
-        // Each early download is handed out once: decoding takes over its bytes.
-        read: (file) => {
-          const early = soundDownloads.get(file);
-          soundDownloads.delete(file);
-          return early ?? readSound(file);
-        },
-        random: Math.random,
-        masterVolume,
-        warn,
-      }),
+  // The island loads from the moment the page opens, behind the start screen and then the lobby, so the match can start
+  // as soon as the countdown ends. The lobby shows how far it has got. With no lobby to wait in (practice offline, or a
+  // match that is already running) the full-screen loader shows whatever is left once the player has chosen.
+  let spawn: { x: number; z: number } | undefined;
+  const progress = createLoadProgress(() => {
+    const at = spawn;
+    return createTacticalLoader(document, document.body, {
+      sectorName: 'SECTOR 04 // ATOLL ISLAND',
+      missionTitle: 'OPERATION KIROWEEN // TACTICAL DROP',
+      ...(at === undefined ? {} : { dropCoordinates: `${at.x.toFixed(1)}m E, ${at.z.toFixed(1)}m N` }),
+    });
   });
+  const modeChoice = chooseMode(progress);
+  // The sound files download now too; the sound player takes them over when the game starts.
+  const sounds = preloadFiles(cueFiles(), readAudioFile);
+
+  try {
+    const spawnResponse = await fetch('/assets/spawn.json');
+    if (!spawnResponse.ok) throw new Error(`Could not load /assets/spawn.json (HTTP ${spawnResponse.status}). Run "pnpm assets:prepare".`);
+    spawn = (await spawnResponse.json()) as { x: number; z: number };
+    // The page itself finishes loading (and shows the start screen) before the heavy work begins.
+    if (document.readyState !== 'complete') await new Promise((resolve) => window.addEventListener('load', resolve, { once: true }));
+
+    const game = startGame({
+      quality,
+      // `?ktx2=0` loads the plain pictures instead of the compressed ones, for comparing the two.
+      options: { ...DEFAULT_CLIENT_OPTIONS, compressedTextures: new URLSearchParams(location.search).get('ktx2') !== '0', compressedMeshes: new URLSearchParams(location.search).get('meshopt') !== '0' },
+      ...(testRoute.ok ? { testRoute: testRoute.value } : {}),
+      win: window,
+      doc: document,
+      canvas,
+      hudRoot,
+      bytes: createHttpByteSource('/assets/terrain'),
+      clock: { nowMs: () => performance.now() },
+      worldFactory: createRapierWorldFactory(),
+      movementConfig: config.value,
+      spawnPoint: spawn,
+      mode: modeChoice,
+      loader: progress,
+      createSoundPlayer: ({ masterVolume, warn }) =>
+        createWebSoundPlayer({
+          context: new AudioContext(),
+          read: (file) => sounds.take(file),
+          random: Math.random,
+          masterVolume,
+          warn,
+        }),
+    });
+    // The player has chosen and now waits for the game: without a lobby on screen, the full-screen loader shows the rest.
+    void modeChoice.then(
+      (mode) => {
+        if (mode !== undefined) progress.showLoader();
+      },
+      () => undefined,
+    );
+    await game;
+  } catch (cause) {
+    // The lobby says so too, instead of waiting for an island that will not come.
+    progress.dispose();
+    throw cause;
+  }
 }
 
 main().catch((cause: unknown) => {

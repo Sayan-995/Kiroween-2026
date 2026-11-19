@@ -47,7 +47,7 @@ Open http://localhost:5173. The start screen asks for your name and offers three
 - **Join** (type the code first): you join a friend's lobby. When the countdown ends, everyone appears on the island at once.
 - **Practice offline**: the single-player mode with the NPC soldier (also `http://localhost:5173/?mode=offline`).
 
-**Click the game once** to lock the mouse. The first load takes about 10 to 30 seconds while the terrain, trees and characters load; in a room this happens behind the lobby screen. Esc releases the mouse.
+**Click the game once** to lock the mouse. The first load takes about 10 to 30 seconds while the terrain, trees and characters load. It starts as soon as the page opens, behind the start screen and then the lobby, so in a room the match starts at once when the countdown ends; the lobby shows how far the island has loaded. The full-screen loader only appears when you wait with no lobby on screen (Practice offline pressed early, or rejoining a match that is already running). Esc releases the mouse.
 
 To stop everything, press Ctrl+C in the terminal that runs `pnpm dev`.
 
@@ -102,7 +102,7 @@ Several players in one room, on SyncEngine. Spec: `.kiro/specs/multiplayer-match
 Spec: `.kiro/specs/lobby-countdown/`.
 
 1. One player presses **Create room** and gets a code such as `K7QM4P` (no `0`, `O`, `1`, `I` or `L`, so it is easy to read out). The 3 minute countdown starts at that moment. The host has no extra buttons: every match starts when the countdown ends.
-2. Friends type the code and press **Join**. The lobby shows the code, a copy button, who is in (the host is marked), the count out of 16, and the seconds left.
+2. Friends type the code and press **Join**. The lobby shows the code, a copy button, who is in (the host is marked), the count out of 16, the seconds left, and how far the island has loaded on this page.
 3. When the countdown ends, every player appears at the same moment on a different spawn point, at least 20 m from everyone else. From then on shooting, damage and respawn work as below.
 
 A join is refused with a message when the code does not exist ("No room with this code."), when the match has started ("The match has already started."), or when 16 players are in. Refreshing the page puts you back in the same room (the address keeps `?room=CODE`), in the lobby or in the match.
