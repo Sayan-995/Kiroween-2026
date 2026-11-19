@@ -79,8 +79,8 @@ The same lines are kept for 30 days in the Log Analytics workspace `game2-server
 
 ## Costs and behaviour
 
-- The server scales to zero when nobody is connected. The first player after a quiet period waits about 5 to 15 seconds while the container starts. The client shows its normal "connecting" state in that time.
-- The server runs at most one copy (0.25 vCPU, 0.5 Gi), because rooms live in its memory. A restart, a new image or a scale to zero ends all rooms.
+- The server keeps one replica running at all times (min_replicas = 1), so there is no cold start. It is billed while idle, at a lower rate; check the pricing pages.
+- The server runs at most one copy (0.25 vCPU, 0.5 Gi), because rooms live in its memory. A restart or a new image ends all rooms. The client and server must be released together, because the rules version (now 4) must match.
 - Container Apps Consumption has a monthly free grant of vCPU seconds, memory seconds and requests. A small game stays inside it or close to it. Log Analytics charges per GB ingested after its own free allowance; the server logs a few lines per player.
 - Static Web Apps Free has no monthly charge. The storage account for the state costs a few cents a month.
 - Prices change. Check the Azure pricing pages before relying on these numbers.
