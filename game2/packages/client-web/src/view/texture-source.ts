@@ -5,16 +5,17 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 
 /**
- * Where the game's textures come from. `pnpm assets:prepare` writes a GPU-compressed `.ktx2` file (with mipmaps) next to
- * each plain picture, and a `<name>.ktx2.gltf` next to each glTF. When the GPU can use a compressed format, those are
- * loaded; otherwise, or when a compressed file is missing or cannot be read, the plain file is loaded instead.
+ * Where the game's textures and glTF models come from. `pnpm assets:prepare` writes a GPU-compressed `.ktx2` file (with mipmaps)
+ * next to each plain picture, a `<name>.ktx2.gltf` next to each glTF, and a meshopt-compressed `<name>.meshopt.gltf` and
+ * `<name>.ktx2.meshopt.gltf` next to those. When the GPU can use a compressed texture format and a mesh decoder is given,
+ * the compressed files are loaded; otherwise, or when a compressed file is missing or cannot be read, the next file is loaded instead.
  */
 export interface TextureSource {
   /** True when compressed files are tried first. */
   readonly compressed: boolean;
   /** Loads the picture at `url` (a `.png` or `.jpeg`), preferring the `.ktx2` file of the same name. */
   load(url: string, colorSpace: ColorSpace): Promise<Texture>;
-  /** Loads the glTF or glb at `url`, preferring the `.ktx2.gltf` / `.ktx2.glb` file of the same name. */
+  /** Loads the glTF or glb at `url`, trying the files of `gltfCandidatesOf` in turn. */
   loadGltf(url: string): Promise<GLTF>;
   /**
    * Replaces the textures that `deferredTextureHandler` stood in for in an FBX model with real ones from `load`.
@@ -38,6 +39,24 @@ export function ktx2UrlOf(url: string): string {
 export function ktx2GltfUrlOf(url: string): string {
   return url.replace(/\.(gltf|glb)(?=$|[?#])/i, '.ktx2.$1');
 }
+
+/** The meshopt-compressed copy of a model: `a/scene.ktx2.gltf` becomes `a/scene.ktx2.meshopt.gltf`. Any other URL is returned unchanged. */
+export function meshoptGltfUrlOf(url: string): string {
+  return url.replace(/\.(gltf|glb)(?=$|[?#])/i, '.meshopt.$1');
+}
+
+/**
+ * The files to try for the model at `url`, best first; the last is always `url` itself. With compressed textures:
+ * KTX2 and meshopt, KTX2 only, plain. Without: meshopt, plain. `meshes` false leaves out the meshopt copies.
+ */
+export function gltfCandidatesOf(url: string, compressed: { readonly textures: boolean; readonly meshes: boolean }): string[] {
+  const textured = compressed.textures ? ktx2GltfUrlOf(url) : url;
+  const list = compressed.meshes ? [meshoptGltfUrlOf(textured), textured, url] : [textured, url];
+  return list.filter((candidate, at) => list.indexOf(candidate) === at);
+}
+
+/** The meshopt decoder that three's `GLTFLoader` takes (three ships one in `three/addons/libs/meshopt_decoder.module.js`). */
+export type MeshDecoder = Parameters<GLTFLoader['setMeshoptDecoder']>[0];
 
 /** Runs `primary`; when it fails, reports why and runs `fallback`. */
 export async function withFallback<T>(primary: () => Promise<T>, fallback: () => Promise<T>, report: (cause: unknown) => void): Promise<T> {
@@ -90,6 +109,10 @@ export interface TextureSourceOptions {
   readonly warn: (message: string) => void;
   /** Loads a plain picture. Defaults to three's `TextureLoader`. */
   readonly loadImage?: (url: string) => Promise<Texture>;
+  /** Decoder for meshopt-compressed models. Without it only the uncompressed models are loaded. */
+  readonly meshDecoder?: MeshDecoder;
+  /** Loads a glTF file. Defaults to three's `GLTFLoader` (with the KTX2 loader and the mesh decoder set). For tests. */
+  readonly loadModel?: (url: string) => Promise<GLTF>;
 }
 
 export function createTextureSource(options: TextureSourceOptions): TextureSource {
@@ -99,15 +122,32 @@ export function createTextureSource(options: TextureSourceOptions): TextureSourc
   const loadImage = options.loadImage ?? ((url: string): Promise<Texture> => imageLoader.loadAsync(url));
   const gltfLoader = new GLTFLoader();
   if (ktx2 !== undefined) gltfLoader.setKTX2Loader(ktx2);
+  if (options.meshDecoder !== undefined) gltfLoader.setMeshoptDecoder(options.meshDecoder);
+  const loadModel = options.loadModel ?? ((url: string): Promise<GLTF> => gltfLoader.loadAsync(url));
   const warned = new Set<string>();
+  const warnOnce = (message: string): void => {
+    if (warned.has(message)) return;
+    warned.add(message);
+    options.warn(message);
+  };
+  const causeOf = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause));
   const report =
     (what: string) =>
     (cause: unknown): void => {
-      const message = `${what}: ${cause instanceof Error ? cause.message : String(cause)}`;
-      if (warned.has(message)) return;
-      warned.add(message);
-      options.warn(`Compressed texture not used, loading the plain file instead (${message})`);
+      warnOnce(`Compressed texture not used, loading the plain file instead (${what}: ${causeOf(cause)})`);
     };
+  /** Tries each file in turn; a failure is reported and the next file is loaded. The last file's failure is the caller's. */
+  const loadFirst = async (candidates: readonly string[]): Promise<GLTF> => {
+    for (let at = 0; at < candidates.length - 1; at += 1) {
+      const candidate = candidates[at] ?? '';
+      try {
+        return await loadModel(candidate);
+      } catch (cause) {
+        warnOnce(`Compressed model not used, loading ${candidates[at + 1] ?? ''} instead (${candidate}: ${causeOf(cause)})`);
+      }
+    }
+    return loadModel(candidates[candidates.length - 1] ?? '');
+  };
 
   const loadPlain = async (url: string, colorSpace: ColorSpace): Promise<Texture> => {
     const texture = await loadImage(url);
@@ -134,10 +174,7 @@ export function createTextureSource(options: TextureSourceOptions): TextureSourc
     compressed,
     load,
     async loadGltf(url: string): Promise<GLTF> {
-      if (ktx2 === undefined) return gltfLoader.loadAsync(url);
-      const compressedUrl = ktx2GltfUrlOf(url);
-      if (compressedUrl === url) return gltfLoader.loadAsync(url);
-      return withFallback(() => gltfLoader.loadAsync(compressedUrl), () => gltfLoader.loadAsync(url), report(compressedUrl));
+      return loadFirst(gltfCandidatesOf(url, { textures: ktx2 !== undefined, meshes: options.meshDecoder !== undefined }));
     },
     async resolveDeferred(root: Object3D): Promise<void> {
       const materials = new Set<Material>();

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { LoadingManager, MeshStandardMaterial, Mesh, BoxGeometry, NoColorSpace, RepeatWrapping, SRGBColorSpace, Texture } from 'three';
 import type { WebGLRenderer } from 'three';
-import { DeferredTextureLoader, createTextureSource, hasCompressedFormat, ktx2GltfUrlOf, ktx2UrlOf, withFallback } from './texture-source.js';
+import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { DeferredTextureLoader, createTextureSource, gltfCandidatesOf, hasCompressedFormat, ktx2GltfUrlOf, ktx2UrlOf, meshoptGltfUrlOf, withFallback } from './texture-source.js';
 
 describe('compressed file names', () => {
   it('puts .ktx2 in place of the picture extension and keeps the query', () => {
@@ -14,6 +16,39 @@ describe('compressed file names', () => {
     expect(ktx2GltfUrlOf('/assets/terrain/scene.gltf')).toBe('/assets/terrain/scene.ktx2.gltf');
     expect(ktx2GltfUrlOf('/assets/trees/trees.glb')).toBe('/assets/trees/trees.ktx2.glb');
     expect(ktx2GltfUrlOf('/assets/x.fbx')).toBe('/assets/x.fbx');
+  });
+
+  it('names the meshopt copy and tries the best model first, ending with the plain file', () => {
+    expect(meshoptGltfUrlOf('/assets/terrain/scene.ktx2.gltf')).toBe('/assets/terrain/scene.ktx2.meshopt.gltf');
+    expect(gltfCandidatesOf('/assets/trees/trees.glb', { textures: true, meshes: true })).toEqual(['/assets/trees/trees.ktx2.meshopt.glb', '/assets/trees/trees.ktx2.glb', '/assets/trees/trees.glb']);
+    expect(gltfCandidatesOf('/assets/trees/trees.glb', { textures: false, meshes: true })).toEqual(['/assets/trees/trees.meshopt.glb', '/assets/trees/trees.glb']);
+    expect(gltfCandidatesOf('/assets/trees/trees.glb', { textures: true, meshes: false })).toEqual(['/assets/trees/trees.ktx2.glb', '/assets/trees/trees.glb']);
+    expect(gltfCandidatesOf('/assets/trees/trees.glb', { textures: false, meshes: false })).toEqual(['/assets/trees/trees.glb']);
+  });
+});
+
+describe('loadGltf', () => {
+  it('falls back to the next file with one warning when a compressed model cannot be read', async () => {
+    const renderer = { extensions: { has: (): boolean => false } } as unknown as WebGLRenderer;
+    const requested: string[] = [];
+    const warnings: string[] = [];
+    const model = {} as GLTF;
+    const source = createTextureSource({
+      renderer,
+      transcoderPath: '/assets/basis/',
+      enabled: true,
+      warn: (message) => warnings.push(message),
+      meshDecoder: MeshoptDecoder,
+      loadModel: (url) => {
+        requested.push(url);
+        return url.includes('.meshopt.') ? Promise.reject(new Error('decode failed')) : Promise.resolve(model);
+      },
+    });
+    await expect(source.loadGltf('/assets/trees/trees.glb')).resolves.toBe(model);
+    expect(requested).toEqual(['/assets/trees/trees.meshopt.glb', '/assets/trees/trees.glb']);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain('decode failed');
+    source.dispose();
   });
 });
 

@@ -243,8 +243,12 @@ async function main(): Promise<void> {
 
   await startGame({
     quality,
-    // `?ktx2=0` loads the plain pictures instead of the compressed ones, for comparing the two.
-    options: { ...DEFAULT_CLIENT_OPTIONS, compressedTextures: new URLSearchParams(location.search).get('ktx2') !== '0' },
+    // `?ktx2=0` loads the plain pictures instead of the compressed ones, and `?meshopt=0` the uncompressed models, for comparing.
+    options: {
+      ...DEFAULT_CLIENT_OPTIONS,
+      compressedTextures: new URLSearchParams(location.search).get('ktx2') !== '0',
+      compressedMeshes: new URLSearchParams(location.search).get('meshopt') !== '0',
+    },
     ...(testRoute.ok ? { testRoute: testRoute.value } : {}),
     win: window,
     doc: document,

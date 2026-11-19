@@ -10,6 +10,7 @@
     "lint": "pnpm -r lint",
     "assets:prepare": "pnpm --filter @game2/terrain-assets prepare-assets",
     "assets:load": "pnpm --filter @game2/terrain-assets prepare-load",
+    "assets:meshes": "pnpm --filter @game2/terrain-assets prepare-meshes",
     "assets:trees": "pnpm --filter @game2/terrain-assets extract-trees",
     "dev:syncengine": "pnpm --dir .. exec tsc -b packages/contracts packages/canonical packages/transport packages/client packages/ephemeral packages/engine packages/rooms packages/gateway packages/store packages/log",
     "dev:libs": "pnpm -r --filter \"!@game2/client-web\" --filter \"!@game2/match-server\" build",

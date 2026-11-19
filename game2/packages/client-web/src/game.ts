@@ -62,6 +62,7 @@ import { warmUpFirstUse } from './view/warm-up.js';
 import type { TransformSky } from './view/transform-sky.js';
 import { loadTerrainView } from './view/terrain-view.js';
 import { createTextureSource } from './view/texture-source.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { loadViewmodel } from './view/viewmodel.js';
 import { holdMessages, startEarly } from './start-early.js';
 import type { Viewmodel } from './view/viewmodel.js';
@@ -168,12 +169,14 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   resize();
   win.addEventListener('resize', resize);
 
-  // GPU-compressed textures made by `pnpm assets:prepare`, with the plain files as the fallback. The transcoder is served by the game.
+  // GPU-compressed textures and meshopt-compressed models made by `pnpm assets:prepare`, with the plain files as the fallback.
+  // The transcoder is served by the game; the mesh decoder is part of three (WebAssembly inside the script, no extra file).
   const textures = createTextureSource({
     renderer,
     transcoderPath: `${options.assetBase}/basis/`,
     enabled: options.compressedTextures,
     warn: (message) => console.warn(message),
+    ...(options.compressedMeshes ? { meshDecoder: MeshoptDecoder } : {}),
   });
 
   // Every part starts downloading now, at the same time. Below, each one is built and added in the same order as before: a part

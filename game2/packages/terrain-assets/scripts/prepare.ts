@@ -14,6 +14,8 @@ import { createKtx2Toolkit } from '../src/ktx2-toolkit.ts';
 import { textureCompressionSchema } from '../src/texture-compression.ts';
 import { describeLoadAssets, prepareAudio, prepareGroundColor } from './prepare-load.ts';
 import { describeTextures, prepareTextures } from './prepare-textures.ts';
+import { createMeshIo, describeMeshes, drawnModels, prepareMeshes } from './prepare-meshes.ts';
+import { createMeshoptCodec } from '../src/meshopt-codec.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const game2 = resolve(here, '..', '..', '..');
@@ -193,6 +195,18 @@ const textureLines = await prepareTextures({
   clientPackageJson: join(game2, 'packages', 'client-web', 'package.json'),
 });
 
+// Meshopt-compressed copies of the drawn glTF models (plain and KTX2), each read back and checked; a copy that fails is deleted.
+// The collision file above was built from the source model and is not touched.
+const meshCodec = createMeshoptCodec();
+const meshReports = await prepareMeshes(
+  await createMeshIo(meshCodec),
+  meshCodec,
+  drawnModels(
+    publicAssets,
+    animalCopies.map((animal) => ({ folder: animal.to.slice(publicAssets.length + 1), model: animal.files[0] ?? '' })),
+  ),
+);
+
 // Sounds (WAV encoded as MP3) and the small ground-colour picture, read from the copied full picture. Only files directly in assets/audio are used, so a subfolder keeps unused files out of the game.
 const audioReports = await prepareAudio(audioSource, audioTarget, createFfmpegToolkit());
 const groundReport = await prepareGroundColor(join(terrainTarget, 'textures', 'TerrainShader_baseColor.png'), createKtx2Toolkit());
@@ -208,6 +222,7 @@ console.log(`Rifle copied to ${rifleTarget}`);
 console.log(`${animalCopies.length} animal model folder(s) copied to ${join(publicAssets, 'animals')}`);
 for (const line of describeLoadAssets(audioReports, groundReport)) console.log(line);
 for (const line of describeTextures(textureLines)) console.log(line);
+for (const line of describeMeshes(meshReports, publicAssets)) console.log(line);
 console.log(`Collision: ${m.triangleCount} triangles, ${m.vertexCount} vertices, ${m.binary.byteLength} bytes`);
 console.log(`Bounds: x ${r(m.bounds.min.x)}..${r(m.bounds.max.x)}, y ${r(m.bounds.min.y)}..${r(m.bounds.max.y)}, z ${r(m.bounds.min.z)}..${r(m.bounds.max.z)}`);
 console.log(`Source scene.gltf sha256 ${sourceSha256}`);
