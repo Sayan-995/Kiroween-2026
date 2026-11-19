@@ -234,7 +234,11 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
   });
 
   // Ground map for placing plants, then the plants.
-  const colorImage = await readGroundColor(doc, `${options.assetBase}/terrain/textures/TerrainShader_baseColor.png`);
+  // `pnpm assets:prepare` writes a 1024 pixel copy for this; without it the full picture is read and shrunk here.
+  const groundTextures = `${options.assetBase}/terrain/textures`;
+  const colorImage =
+    (await readGroundColor(doc, `${groundTextures}/TerrainShader_baseColor.ground-1024.png`)) ??
+    (await readGroundColor(doc, `${groundTextures}/TerrainShader_baseColor.png`));
   const ground: GroundMap = buildGroundMap({
     root: terrain,
     bounds: mapBounds,

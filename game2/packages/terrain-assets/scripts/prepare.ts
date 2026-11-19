@@ -12,7 +12,7 @@ import { sha256Hex } from '../src/collision-file.ts';
 import { createFfmpegToolkit } from '../src/ffmpeg-toolkit.ts';
 import { createKtx2Toolkit } from '../src/ktx2-toolkit.ts';
 import { textureCompressionSchema } from '../src/texture-compression.ts';
-import { describeLoadAssets, prepareAudio } from './prepare-load.ts';
+import { describeLoadAssets, prepareAudio, prepareGroundColor } from './prepare-load.ts';
 import { describeTextures, prepareTextures } from './prepare-textures.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -193,8 +193,9 @@ const textureLines = await prepareTextures({
   clientPackageJson: join(game2, 'packages', 'client-web', 'package.json'),
 });
 
-// Sounds (WAV encoded as MP3). Only files directly in assets/audio are used, so a subfolder keeps unused files out of the game.
+// Sounds (WAV encoded as MP3) and the small ground-colour picture, read from the copied full picture. Only files directly in assets/audio are used, so a subfolder keeps unused files out of the game.
 const audioReports = await prepareAudio(audioSource, audioTarget, createFfmpegToolkit());
+const groundReport = await prepareGroundColor(join(terrainTarget, 'textures', 'TerrainShader_baseColor.png'), createKtx2Toolkit());
 const copiedSha256 = sha256Hex(readFileSync(join(terrainTarget, 'scene.gltf')));
 if (thinning === undefined && copiedSha256 !== sourceSha256) fail('the copied scene.gltf does not match the source hash');
 
@@ -205,7 +206,7 @@ console.log(`First-person weapon copied to ${fppTarget}`);
 console.log(`Third-person character (${tppFiles.length} files) copied to ${tppTarget}`);
 console.log(`Rifle copied to ${rifleTarget}`);
 console.log(`${animalCopies.length} animal model folder(s) copied to ${join(publicAssets, 'animals')}`);
-for (const line of describeLoadAssets(audioReports)) console.log(line);
+for (const line of describeLoadAssets(audioReports, groundReport)) console.log(line);
 for (const line of describeTextures(textureLines)) console.log(line);
 console.log(`Collision: ${m.triangleCount} triangles, ${m.vertexCount} vertices, ${m.binary.byteLength} bytes`);
 console.log(`Bounds: x ${r(m.bounds.min.x)}..${r(m.bounds.max.x)}, y ${r(m.bounds.min.y)}..${r(m.bounds.max.y)}, z ${r(m.bounds.min.z)}..${r(m.bounds.max.z)}`);
