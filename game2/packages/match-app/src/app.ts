@@ -1,7 +1,7 @@
 import type { AppDefinition, Context, HashAlgorithm, Result } from '@syncengine/contracts';
 import { MATCH_ACTIONS } from './actions.js';
 import { REFUSALS, formNotReady } from './refusals.js';
-import { MATCH_ID_PATTERN, SOLDIER, rulesFingerprint } from './rules.js';
+import { MATCH_ID_PATTERN, SOLDIER, START_DELAY_MS, rulesFingerprint } from './rules.js';
 import type { MatchRules } from './rules.js';
 import { formAt, getPlayer, getPresentPlayer, hasStarted, playerCount } from './state.js';
 import type { MatchAction, MatchPlayer, MatchRoom, MatchState } from './state.js';
@@ -11,8 +11,9 @@ import type { MatchAction, MatchPlayer, MatchRoom, MatchState } from './state.js
  * 2: rooms are created once, have a lobby that ends at `startsAt`, and players start on distinct spawn points.
  *    A player who leaves during the match goes absent and may rejoin.
  * 3: the `transform` action; animal forms last `maxFormMs`, need `formCooldownMs` between them, and cannot attack.
+ * 4: the `start` action: the host ends the lobby early, and the match starts `START_DELAY_MS` later.
  */
-export const MATCH_APP_VERSION = 3;
+export const MATCH_APP_VERSION = 4;
 export const MATCH_APP_ID = 'game2-match';
 
 const OK: Result = { ok: true };
@@ -80,6 +81,12 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
         if (to !== SOLDIER && !rules.animalForms.includes(to)) return refuse(REFUSALS.unknownForm);
         if (to === formAt(me, ctx.time, rules.maxFormMs)) return refuse(REFUSALS.sameForm);
         if (to !== SOLDIER && ctx.time < me.formReadyAt) return refuse(formNotReady(me.formReadyAt - ctx.time));
+        return OK;
+      }
+      case 'start': {
+        if (state.room === null) return refuse(REFUSALS.noRoom);
+        if (hasStarted(state, ctx.time)) return refuse(REFUSALS.started);
+        if (state.room.host !== ctx.actor) return refuse(REFUSALS.hostOnly);
         return OK;
       }
     }
@@ -156,6 +163,14 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
           formReadyAt: ctx.time + rules.maxFormMs + rules.formCooldownMs,
         });
       }
+      case 'start': {
+        if (state.room === null) return state;
+        // Never later than the planned start, so a second press cannot push the start back.
+        const startsAt = Math.min(state.room.startsAt, ctx.time + START_DELAY_MS);
+        // Spawn protection counts from the match start, so every player moves with it.
+        const players = Object.fromEntries(Object.entries(state.players).map(([id, player]) => [id, { ...player, spawnedAt: startsAt }]));
+        return { room: { ...state.room, startsAt }, players };
+      }
     }
   }
 
@@ -178,6 +193,8 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
           return 'respawned';
         case 'transform':
           return `turned into the ${action.payload.to}`;
+        case 'start':
+          return 'started the match';
       }
     },
   };

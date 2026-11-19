@@ -14,6 +14,7 @@ export const REFUSALS = Object.freeze({
   deadTransform: 'A dead player cannot transform.',
   unknownForm: 'Unknown form.',
   sameForm: 'Already in this form.',
+  hostOnly: 'Only the host can start the match.',
 });
 
 /** The refusal of a transformation during the cooldown. */

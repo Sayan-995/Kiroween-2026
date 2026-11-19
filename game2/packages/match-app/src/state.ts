@@ -60,7 +60,8 @@ export type MatchAction =
   | { readonly type: 'leave'; readonly payload: { readonly session: string } }
   | { readonly type: 'hit'; readonly payload: { readonly target: string; readonly part: 'head' | 'body' } }
   | { readonly type: 'respawn'; readonly payload: Record<string, never> }
-  | { readonly type: 'transform'; readonly payload: { readonly to: string } };
+  | { readonly type: 'transform'; readonly payload: { readonly to: string } }
+  | { readonly type: 'start'; readonly payload: Record<string, never> };
 
 /**
  * The form the rules use at logical time `time`: the logged animal form until it reaches `maxFormMs`, then the

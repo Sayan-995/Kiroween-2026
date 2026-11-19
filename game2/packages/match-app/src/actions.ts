@@ -14,6 +14,7 @@ const leaveSchema = z.strictObject({ session: id });
 const hitSchema = z.strictObject({ target: id, part: z.enum(['head', 'body']) });
 const respawnSchema = z.strictObject({});
 const transformSchema = z.strictObject({ to: z.string().regex(FORM_NAME_PATTERN) });
+const startSchema = z.strictObject({});
 
 /** Adapts a zod schema to SyncEngine's schema port. */
 function port(schema: z.ZodType): Schema {
@@ -36,4 +37,5 @@ export const MATCH_ACTIONS: Readonly<Record<string, ActionSpec>> = Object.freeze
   hit: { schema: port(hitSchema) },
   respawn: { schema: port(respawnSchema) },
   transform: { schema: port(transformSchema) },
+  start: { schema: port(startSchema) },
 });

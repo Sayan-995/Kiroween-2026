@@ -131,4 +131,6 @@ export interface MatchSession {
   requestRespawn(): Promise<ActionOutcome>;
   /** Asks the room to change the local player's form. */
   requestTransform(to: FormId): Promise<ActionOutcome>;
+  /** Asks the room to start the match in a few seconds. Only the host's request is accepted, and only in the lobby. */
+  requestStart(): Promise<ActionOutcome>;
 }

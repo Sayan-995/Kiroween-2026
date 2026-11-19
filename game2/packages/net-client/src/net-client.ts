@@ -295,5 +295,8 @@ export function createNetClient(deps: NetClientDeps): MatchSession {
     requestTransform(to) {
       return outcomeOf(sync.submit({ type: 'transform', payload: { to } }));
     },
+    requestStart() {
+      return outcomeOf(sync.submit({ type: 'start', payload: {} }));
+    },
   };
 }

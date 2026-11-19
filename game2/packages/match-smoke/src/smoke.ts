@@ -2,7 +2,7 @@
 // Not a test suite: it prints one PASS or FAIL line per check. Run: pnpm match-smoke
 import { randomUUID } from 'node:crypto';
 import type { MatchSession, PoseSample } from '@game2/contracts';
-import { DEFAULT_NET_OPTIONS, DEFAULT_RULE_NUMBERS, REFUSALS, formNotReady } from '@game2/match-app';
+import { DEFAULT_NET_OPTIONS, DEFAULT_RULE_NUMBERS, REFUSALS, START_DELAY_MS, formNotReady } from '@game2/match-app';
 import type { JoinMode, MatchRules } from '@game2/match-app';
 import { createMatchServer } from '@game2/match-server';
 import { createDefaultHash, createNetClient, createTimerScheduler } from '@game2/net-client';
@@ -144,6 +144,9 @@ try {
   const earlyTransform = await alice.requestTransform('eagle');
   check('a transformation in the lobby is refused', !earlyTransform.ok && earlyTransform.reason === REFUSALS.notStarted, earlyTransform.reason ?? '');
 
+  const guestStart = await bob.requestStart();
+  check('a player who is not the host cannot start the match', !guestStart.ok && guestStart.reason === REFUSALS.hostOnly && alice.view().room?.startsAt === room?.startsAt, guestStart.reason ?? '');
+
   carol.close();
   await waitFor(() => inRoom(alice, 2), 'carol to leave the lobby');
   const frank = player('frank', CODE, { session: 'frank-first-page' });
@@ -199,8 +202,22 @@ try {
   check('a forged player id in an ephemeral message is replaced by the real one', received[0]?.from === 'mallory', `from ${received[0]?.from}`);
   raw.close();
 
-  // 4. The lobby ends: move the server clock past startsAt and past the spawn protection (200 ms).
-  skew.ms += rules.lobbyDurationMs + 300;
+  // 4. The host starts the match: it begins START_DELAY_MS later on every screen. Then move the server clock past that
+  // and past the spawn protection (200 ms).
+  const hostStart = await alice.requestStart();
+  await waitFor(() => bob.view().room?.startsAt !== room?.startsAt, 'bob to see the new start time');
+  const planned = bob.view().room;
+  const remaining = planned === undefined ? NaN : planned.startsAt - serverClock();
+  check(
+    'the host starts the match: it begins 3 seconds later on every screen',
+    hostStart.ok && START_DELAY_MS === 3000 && planned?.startsAt === alice.view().room?.startsAt && remaining > START_DELAY_MS - 500 && remaining <= START_DELAY_MS,
+    `${hostStart.reason ?? 'accepted'}, ${Math.round(remaining)} ms left`,
+  );
+  const stillEarly = await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'body', damage: 0 });
+  check('before the 3 seconds have passed a hit is still refused', !stillEarly.ok && stillEarly.reason === REFUSALS.notStarted, stillEarly.reason ?? '');
+  skew.ms += START_DELAY_MS + 300;
+  const lateStart = await alice.requestStart();
+  check('starting a match that has started is refused', !lateStart.ok && lateStart.reason === REFUSALS.started, lateStart.reason ?? '');
   // The room is full (3), so make room first to see the "started" refusal rather than "full".
   frank.close();
   await waitFor(() => inRoom(alice, 2), 'frank to leave');
