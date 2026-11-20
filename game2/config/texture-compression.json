@@ -1,11 +1,9 @@
 {
-  "version": 2,
+  "version": 1,
   "uastcQuality": 1,
-  "etc1sQuality": 230,
-  "encoding": { "color": "etc1s", "data": "etc1s", "normal": "uastc" },
   "terrain": {
     "maxSize": 2048,
-    "keepAsImage": { "Bark_baseColor.png": 1024, "Bark2_baseColor.png": 1024 }
+    "keepAsImage": { "Bark_baseColor.png": 2048, "Bark2_baseColor.png": 2048 }
   },
   "trees": {
     "maxSize": 1024,

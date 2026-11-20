@@ -4,8 +4,8 @@ import type { Document, NodeIO } from '@gltf-transform/core';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
-import { codecOf, compressGltfTextures, compressImage, gpuBytes, kindOfFileName } from '../src/texture-compression.ts';
-import type { CompressGltfOptions, Ktx2Codec, TextureCompressionConfig, TextureReport, TextureToolkit } from '../src/texture-compression.ts';
+import { compressGltfTextures, compressImage, gpuBytes, kindOfFileName } from '../src/texture-compression.ts';
+import type { CompressGltfOptions, TextureCompressionConfig, TextureReport, TextureToolkit } from '../src/texture-compression.ts';
 
 export interface TextureLine {
   readonly group: string;
@@ -49,11 +49,11 @@ async function writeKtx2Model(io: NodeIO, document: Document, folder: string, mo
 }
 
 /** Each loose picture of a folder becomes `<name>.ktx2` (flipped, as three.js flips plain pictures on load) and the plain copy is shrunk to the same size. */
-async function compressFolder(folder: string, maxSize: number, codec: Ktx2Codec, toolkit: TextureToolkit, isImage: (name: string) => boolean): Promise<TextureReport[]> {
+async function compressFolder(folder: string, maxSize: number, uastcQuality: number, toolkit: TextureToolkit, isImage: (name: string) => boolean): Promise<TextureReport[]> {
   const reports: TextureReport[] = [];
   for (const name of readdirSync(folder).filter(isImage)) {
     const source = new Uint8Array(readFileSync(join(folder, name)));
-    const done = await compressImage(name, source, toolkit, { kind: kindOfFileName(name), maxSize, flipY: true, codec });
+    const done = await compressImage(name, source, toolkit, { kind: kindOfFileName(name), maxSize, flipY: true, uastcQuality });
     writeFileSync(join(folder, ktx2NameOf(name)), done.bytes);
     const plain = await toolkit.resize(source, maxSize, name.toLowerCase().endsWith('.png') ? 'png' : 'jpeg');
     writeFileSync(join(folder, name), plain.bytes);
@@ -83,16 +83,16 @@ export async function prepareTextures(input: PrepareTexturesInput): Promise<Text
   const add = (group: string, reports: readonly TextureReport[], gameShrankTo?: number, hadMipmaps = true): void => {
     for (const report of reports) lines.push({ group, report, gameShrankTo: gameShrankTo ?? CLIENT_SHRANK[report.name], hadMipmaps });
   };
-  const q = codecOf(config);
+  const q = config.uastcQuality;
 
   copyTranscoder(input.clientPackageJson, input.basisTarget);
 
-  add('terrain', await writeKtx2Model(input.io, input.terrainDocument, input.terrainTarget, 'scene.gltf', { maxSize: config.terrain.maxSize, keepAsImage: config.terrain.keepAsImage, codec: q }, toolkit));
+  add('terrain', await writeKtx2Model(input.io, input.terrainDocument, input.terrainTarget, 'scene.gltf', { maxSize: config.terrain.maxSize, keepAsImage: config.terrain.keepAsImage, uastcQuality: q }, toolkit));
 
   if (existsSync(input.treesFile)) {
     const trees = await input.io.read(input.treesFile);
     const name = input.treesFile.slice(Math.max(input.treesFile.lastIndexOf('/'), input.treesFile.lastIndexOf('\\')) + 1);
-    add('trees', await writeKtx2Model(input.io, trees, dirname(input.treesFile), name, { maxSize: config.trees.maxSize, keepAsImage: config.trees.keepAsImage, codec: q }, toolkit));
+    add('trees', await writeKtx2Model(input.io, trees, dirname(input.treesFile), name, { maxSize: config.trees.maxSize, keepAsImage: config.trees.keepAsImage, uastcQuality: q }, toolkit));
   } else {
     console.warn(`No ${input.treesFile} yet (run "pnpm assets:trees"); the trees keep plain textures.`);
   }
@@ -100,7 +100,7 @@ export async function prepareTextures(input: PrepareTexturesInput): Promise<Text
   for (const animal of input.animals) {
     if (!/\.gltf$/i.test(animal.model)) continue;
     const document = await input.io.read(join(animal.folder, animal.model));
-    add('animals', await writeKtx2Model(input.io, document, animal.folder, animal.model, { maxSize: config.animals.maxSize, keepAsImage: {}, codec: q }, toolkit));
+    add('animals', await writeKtx2Model(input.io, document, animal.folder, animal.model, { maxSize: config.animals.maxSize, keepAsImage: {}, uastcQuality: q }, toolkit));
   }
 
   const isPng = (name: string): boolean => /\.png$/i.test(name);
