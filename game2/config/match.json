@@ -11,7 +11,7 @@
     "minSpawnDistanceCm": 2000,
     "maxFormMs": 30000,
     "formCooldownMs": 15000,
-    "animalForms": ["eagle"]
+    "animalForms": ["eagle", "snake"]
   },
   "net": {
     "poseHz": 20,

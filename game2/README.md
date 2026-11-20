@@ -74,7 +74,7 @@ Other scripts: `pnpm lint`, `pnpm test` (no tests yet), `pnpm spike` (headless p
 | Left mouse button | Fire (hold for automatic fire, 10 rounds per second) |
 | R | Reload (30-round magazine, 90 in reserve, 3.75 s) |
 | Space | Jump (one jump per press, no double jump). As the eagle on the ground: take off |
-| T | Change into the next form (soldier to eagle and back), see Transformation. In a match the eagle lasts 30 s |
+| T | Change into the animal picked on the start screen (eagle or snake) and back, see Transformation. In a match the animal lasts 30 s |
 | Mouse | Look around (click the game first to lock the pointer, Esc releases it) |
 | M | Mute or unmute all sound |
 | F3 | Show or hide the debug panel |
@@ -168,15 +168,20 @@ Register it with `actors.add(feed)` in `game.ts`; nothing in the views changes. 
 
 ## Transformation
 
-Press **T** and the soldier becomes an eagle; press **T** again to change back (spec: `.kiro/specs/transformation/`). Health is one value for both forms. The eagle is drawn from behind (third person) and uses the animations of `creatures/`.
+Press **T** and the soldier becomes the animal you picked; press **T** again to change back (spec: `.kiro/specs/transformation/`). Health is one value for both forms. An animal is drawn from behind (third person).
+
+**Pick the animal on the start screen** under "Transform into": one button per animal in `config/forms.json` that has a model (today the **eagle** and the **snake**). The pick holds for Create room, Join and Practice offline, and the page remembers it (also for a refresh into a room and for `?mode=offline`). In a match the pick must also be in `animalForms` of `config/match.json`; otherwise the first allowed animal is used and the HUD says so.
+
+- **Eagle**: flies, uses the animations of `creatures/`.
+- **Snake** (`assets/animals/Snake/exported-model.glb`): moves on the ground. It rears up with its head raised while it stands (the model's `Idle` clip) and slithers while it moves (`Side_winding`, played faster with the speed). The model is about 4 units long; the game scales it so the raised head is at `heightMeters` (0.8 m, so the snake is about 2.5 m long), puts its head over the movement capsule and its belly on the ground, and turns it to face where it goes. Its numbers (speed 3 m/s, Shift 5 m/s, a small hop on Space, a movement capsule 0.5 m tall and 0.4 m wide, the hit volumes and the camera) are the `snake` entry in `config/forms.json`. The body is `packages/client-web/src/view/character/snake-body.ts`.
 
 **In a match** (spec: `.kiro/specs/match-transformation/`) the room decides, so the rules hold for everyone:
 
-- The eagle **cannot attack**: no rifle, no dive. A hit claimed by a transformed player is refused.
+- An animal **cannot attack**: no rifle, no dive. A hit claimed by a transformed player is refused.
 - It lasts at most **30 seconds**, then you are the soldier again by yourself (also in the air). T changes back early.
-- After the eagle ends there is a **15 second** wait before the next change. The timer under the room chip shows the seconds left in the form, or until T works again.
+- After the animal form ends there is a **15 second** wait before the next change. The timer under the room chip shows the seconds left in the form, or until T works again.
 - Not in the lobby and not while dead. Dying makes you the soldier again.
-- Other players see your eagle fly and can shoot it with the eagle's hit volumes and the same damage.
+- Other players see your animal (each player picks their own) and can shoot it with that animal's hit volumes and the same damage.
 
 The numbers are `maxFormMs`, `formCooldownMs` and `animalForms` in `config/match.json` (restart the server and reload the pages after a change).
 
@@ -189,7 +194,13 @@ The numbers are `maxFormMs`, `formCooldownMs` and `animalForms` in `config/match
 | Left mouse button (in the air) | Dive attack along the aim: 50 damage to the first character hit, once every 10 s. Needs 4 m of height |
 | Fly down to the ground | Lands by itself |
 
-All numbers are in `config/forms.json` (reload the page to apply, no asset step); the eagle model is copied by `pnpm assets:prepare`. A form is one entry in that file, a movement (`walker` or `flier`), and a body in `packages/client-web/src/forms/form-bodies.ts`. The simulation is in `packages/sim/src/forms/`.
+| Snake control | Action |
+|---|---|
+| W, A, S, D | Slither relative to the camera; the snake turns to face where it goes |
+| Shift | Faster |
+| Space | A small hop |
+
+All numbers are in `config/forms.json` (reload the page to apply, no asset step); the animal models (`.gltf` or `.glb`, with a `license.txt` in the folder) are copied by `pnpm assets:prepare`. A new animal is a folder under `assets/animals`, one entry in that file, a movement (`walker` or `flier`), and a body in `packages/client-web/src/forms/form-bodies.ts`; it then shows on the start screen. Add it to `animalForms` in `config/match.json` to allow it in matches. The simulation is in `packages/sim/src/forms/`.
 
 ## Layout
 

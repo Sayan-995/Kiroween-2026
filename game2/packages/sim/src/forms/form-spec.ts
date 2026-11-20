@@ -306,7 +306,8 @@ export function resolveFormsConfig(raw: unknown, soldierGround: MovementConfig):
         view: data.view,
         ground: ground.value,
         locomotion: data.locomotion,
-        turnsToMove: data.locomotion === 'flier',
+        // An animal seen from behind (or in the air) faces where it moves; only a first-person walker keeps the aim heading.
+        turnsToMove: data.locomotion === 'flier' || data.view === 'chase',
         keyHint: data.keyHint,
         ...(data.flight ? { flight: Object.freeze({ ...data.flight }) } : {}),
         ...(data.dive ? { dive: Object.freeze({ ...data.dive }) } : {}),

@@ -1,4 +1,4 @@
-import type { ByteSource, MatchSession } from '@game2/contracts';
+import type { ByteSource, FormId, MatchSession } from '@game2/contracts';
 import { buildRules, parseMatchConfig, parseSpawnPoints } from '@game2/match-app';
 import type { ConfigError, JoinMode, MatchConfig, MatchRules } from '@game2/match-app';
 import { createDefaultHash, createNetClient, createTimerScheduler } from '@game2/net-client';
@@ -15,6 +15,9 @@ import weaponsFile from '../../../config/weapons.json';
 import { cueFiles } from './audio/sound-cues.js';
 import { createWebSoundPlayer } from './audio/web-sound-player.js';
 import { DEFAULT_CLIENT_OPTIONS } from './client-options.js';
+import { ANIMAL_STORAGE_KEY, animalOptions, initialAnimal } from './forms/animal-choice.js';
+import type { AnimalOption } from './forms/animal-choice.js';
+import { loadForms } from './forms/forms-config.js';
 import { startGame } from './game.js';
 import { createLoadProgress } from './hud/load-progress.js';
 import type { LoadProgress } from './hud/load-progress.js';
@@ -137,7 +140,9 @@ function leaveRoom(): void {
  * the page joins that room directly (a refresh), and falls back to the start screen if that fails. The island loads
  * meanwhile; `progress` says how far, and the lobby shows it.
  */
-async function chooseMode(progress: LoadProgress): Promise<GameMode | undefined> {
+async function chooseMode(progress: LoadProgress, animals: readonly AnimalOption[]): Promise<GameMode | undefined> {
+  // The animal that T turns the player into: picked on the start screen and remembered, so a refresh or `?mode=offline` keeps it.
+  let animal = initialAnimal(animals, localStorage.getItem(ANIMAL_STORAGE_KEY));
   const config = parseMatchConfig(matchConfigFile);
   if (!config.ok) {
     showProblem('config/match.json is not valid:', describe(config.error));
@@ -154,7 +159,7 @@ async function chooseMode(progress: LoadProgress): Promise<GameMode | undefined>
     return undefined;
   }
   const params: PageParams = url.params;
-  if (params.offline) return createOfflineMode();
+  if (params.offline) return createOfflineMode({ animal });
 
   const online = readOnlineConfig(config.value);
   if (online === undefined) return undefined;
@@ -182,11 +187,11 @@ async function chooseMode(progress: LoadProgress): Promise<GameMode | undefined>
   let message = '';
   if (params.room !== undefined && displayNameProblem(remembered) === undefined) {
     const direct = await attempt({ kind: 'join', code: params.room }, remembered);
-    if (direct.ok) return enterRoom(direct.session, online, progress);
+    if (direct.ok) return enterRoom(direct.session, online, progress, animal);
     message = direct.message;
   }
 
-  const screen = createStartScreen(document, { name: remembered, code: params.room ?? '' });
+  const screen = createStartScreen(document, { name: remembered, code: params.room ?? '', animals, animal });
   const stopShowingProgress = progress.follow(screen);
   const closeScreen = (): void => {
     stopShowingProgress();
@@ -195,23 +200,25 @@ async function chooseMode(progress: LoadProgress): Promise<GameMode | undefined>
   screen.showMessage(message);
   for (;;) {
     const choice = await screen.choose();
+    animal = choice.animal;
+    if (animal !== undefined) localStorage.setItem(ANIMAL_STORAGE_KEY, animal);
     if (choice.kind === 'offline') {
       closeScreen();
-      return createOfflineMode();
+      return createOfflineMode({ animal });
     }
     localStorage.setItem(NAME_KEY, choice.name);
     screen.setBusy(true, choice.kind === 'create' ? 'Creating a room…' : `Joining ${choice.code}…`);
     const result = await attempt(choice.kind === 'create' ? { kind: 'create' } : { kind: 'join', code: choice.code }, choice.name);
     if (result.ok) {
       closeScreen();
-      return enterRoom(result.session, online, progress);
+      return enterRoom(result.session, online, progress, animal);
     }
     screen.setBusy(false, result.message);
   }
 }
 
 /** The page is in a room: show the lobby (with how far the island has loaded) while it lasts and build the match mode on the joined session. */
-function enterRoom(session: MatchSession, online: OnlineConfig, progress: LoadProgress): GameMode {
+function enterRoom(session: MatchSession, online: OnlineConfig, progress: LoadProgress, animal: FormId | undefined): GameMode {
   rememberRoomInAddress(session.roomId);
   let lobby: LobbyScreen | undefined;
   if (phaseOf(session.view(), session.serverNow()) === 'lobby') {
@@ -233,7 +240,7 @@ function enterRoom(session: MatchSession, online: OnlineConfig, progress: LoadPr
     });
     progress.follow(lobby);
   }
-  return createMatchMode({ session, net: online.config.net, ui: online.config.ui, weapons: online.weapons, lobby });
+  return createMatchMode({ session, net: online.config.net, ui: online.config.ui, weapons: online.weapons, lobby, animal });
 }
 
 async function main(): Promise<void> {
@@ -296,7 +303,8 @@ async function main(): Promise<void> {
       ...(at === undefined ? {} : { dropCoordinates: `${at.x.toFixed(1)}m E, ${at.z.toFixed(1)}m N` }),
     });
   });
-  const modeChoice = chooseMode(progress);
+  // The animals of config/forms.json that the start screen offers. The game reads the same file again for their numbers.
+  const modeChoice = chooseMode(progress, animalOptions(loadForms(config.value).registry));
   // The sound files download now too; the sound player takes them over when the game starts.
   const sounds = preloadFiles(cueFiles(), readAudioFile);
 

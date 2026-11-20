@@ -34,6 +34,10 @@ This work is based on "animated EAGLE" (https://sketchfab.com/3d-models/animated
 
 Files: `assets/animals/Eagle`. The animations are generated from code by `creatures/`; the model's own clip is not used.
 
+## Snake
+
+File: `assets/animals/Snake/exported-model.glb`. The game plays the model's own `Idle` and `Side_winding` clips. Author, source and license are not recorded: to be filled in before the game is shared (`assets/animals/Snake/license.txt` holds a placeholder, which the Credits panel shows).
+
 ## Sounds
 
 Files: `assets/audio/*`. The author, license and URL of each file are in `assets/audio/license.txt`, which the client shows in its Credits panel. They are still to be filled in before the game is shared. For a commercial release, every file needs a license that allows commercial use.

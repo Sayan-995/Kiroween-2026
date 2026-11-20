@@ -350,7 +350,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
 
   // The first change of form would otherwise compile the animal's and the orb's shaders and upload the panorama mid-game.
   // Do it now, while loading. A failure here only means the first change of form may stutter.
-  deps.loader?.setProgress(0.97, 'PRIMING SHADER CACHE', 'Compiling character, eagle & transformation shaders...');
+  deps.loader?.setProgress(0.97, 'PRIMING SHADER CACHE', 'Compiling character, animal & transformation shaders...');
   await yieldToPage();
   try {
     const sky = transformSky;

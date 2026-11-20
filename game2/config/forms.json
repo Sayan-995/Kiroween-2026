@@ -65,6 +65,27 @@
         "pullUpSpeed": 14
       },
       "chase": { "distance": 2.4, "height": 0.5, "groundDistance": 1.1, "groundHeight": 0.65, "groundMaxPitchDeg": -12, "followSeconds": 0.12, "lagSeconds": 0.12 }
+    },
+    "snake": {
+      "heightMeters": 0.8,
+      "view": "chase",
+      "canFire": false,
+      "aimHeightRatio": 0.35,
+      "locomotion": "walker",
+      "keyHint": "WASD slither  Shift fast  Space hop",
+      "asset": { "folder": "animals/Snake", "model": "exported-model.glb" },
+      "hitbox": { "bodyRadius": 0.35, "bodyBottom": 0, "bodyTop": 0.45, "headCenter": 0.62, "headRadius": 0.14 },
+      "ground": {
+        "moveSpeed": 3,
+        "sprintSpeed": 5,
+        "aimSpeed": 2,
+        "jumpHeight": 0.35,
+        "capsuleRadius": 0.2,
+        "capsuleHeight": 0.5,
+        "maxStepHeight": 0.2,
+        "snapToGroundDistance": 0.25
+      },
+      "chase": { "distance": 3.2, "height": 1.1, "groundDistance": 3, "groundHeight": 1, "groundMaxPitchDeg": -14, "followSeconds": 0.12, "lagSeconds": 0.12 }
     }
   }
 }

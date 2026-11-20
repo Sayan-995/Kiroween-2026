@@ -4,6 +4,7 @@ import type { NetOptions, UiOptions } from '@game2/match-app';
 import { resolveSpawn } from '@game2/sim';
 import { createRemoteActor } from '../actors/remote-actor.js';
 import type { RemoteActor } from '../actors/remote-actor.js';
+import { applyAnimalChoice } from '../forms/animal-choice.js';
 import { createLocalPlayerFeed } from '../forms/local-player-feed.js';
 import { createFormTimer } from '../hud/form-timer.js';
 import type { FormTimer, FormTimerState } from '../hud/form-timer.js';
@@ -28,6 +29,8 @@ export interface MatchModeDeps {
   readonly weapons: WeaponRegistry;
   /** The waiting room, shown until the match starts. Undefined when the page opened after the start. */
   readonly lobby?: LobbyScreen | undefined;
+  /** The animal that T turns the player into, picked on the start screen. Undefined: the first one the rules allow. */
+  readonly animal?: FormId | undefined;
 }
 
 /** The firing pose is held this long after a shot (14 fixed steps at 60 per second, the same as the NPC). */
@@ -98,20 +101,23 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
     }
   };
 
-  /** The first animal form of the rules that this game can simulate and draw. */
-  const firstAnimal = (context: ModeContext): FormId | undefined => session.rules.animalForms.find((form) => context.forms.ids().includes(form));
+  /** The animal this player asks the room for: the one picked on the start screen when the rules allow it and it loaded. */
+  let animal: FormId | undefined;
 
   /** True when the local body must change form to match the room. Never while a change is still running. */
   const followForm = (context: ModeContext, self: MatchPlayerView): boolean => {
     if (context.sim.transforming) return false;
-    return effectiveForm(self, session.serverNow()) !== context.sim.form;
+    const wanted = effectiveForm(self, session.serverNow());
+    if (wanted === context.sim.form) return false;
+    // The room may hold another animal than the one picked on this page (it was picked again before a refresh): follow the room.
+    if (wanted !== SOLDIER_FORM && wanted !== context.sim.animal && !context.sim.chooseAnimal(wanted)) return false;
+    return true;
   };
 
-  const formTimerState = (context: ModeContext): FormTimerState => {
+  const formTimerState = (): FormTimerState => {
     const view = session.view();
     const self = view.self;
     const now = session.serverNow();
-    const animal = firstAnimal(context);
     if (self === undefined || now === undefined || animal === undefined || !self.alive || phaseOf(view, now) === 'lobby') return { kind: 'hidden' };
     const form = effectiveForm(self, now);
     if (form !== SOLDIER_FORM && self.formEndsAt !== null) {
@@ -153,8 +159,12 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
       ctx = context;
       const { doc, win, hudRoot, hud } = context;
       if (context.registry === undefined) hud.addWarning('Other players cannot be drawn: the character models did not load.');
-      // The local player is drawn like the others, so the eagle is seen from behind. As the soldier it is not drawn.
+      // The local player is drawn like the others, so an animal is seen from behind. As the soldier it is not drawn.
       context.registry?.add(createLocalPlayerFeed({ id: session.selfId, sim: context.sim, registry: context.forms }));
+      animal = applyAnimalChoice(context.sim, deps.animal, session.rules.animalForms);
+      if (deps.animal !== undefined && animal !== deps.animal) {
+        hud.addWarning(`The ${deps.animal} is not available in this match${animal === undefined ? '' : `, T turns you into the ${animal}`}.`);
+      }
 
       panel = createPlayerPanel(doc, hudRoot);
       chip = createRoomChip(doc, hudRoot);
@@ -249,14 +259,14 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
       }
 
       // The soldier faces where the camera looks; an animal faces where its body heads.
-      const animal = context.sim.form !== SOLDIER_FORM;
+      const asAnimal = context.sim.form !== SOLDIER_FORM;
       session.sendPose({
         seq: 0,
         sentAtMs: now,
         position: player.position,
         velocity: player.velocity,
-        yaw: animal ? context.sim.facing.yaw : context.rig.yaw,
-        pitch: animal ? context.sim.facing.pitch : context.rig.pitch,
+        yaw: asAnimal ? context.sim.facing.yaw : context.rig.yaw,
+        pitch: asAnimal ? context.sim.facing.pitch : context.rig.pitch,
         grounded: player.grounded,
         firing: now - lastShotAt < FIRING_HOLD_MS,
         reloading: context.weapon.state.phase === 'reloading',
@@ -278,7 +288,6 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
         return;
       }
       if (!self.alive || transformRequested) return;
-      const animal = firstAnimal(context);
       const to = effectiveForm(self, now) === SOLDIER_FORM ? animal : SOLDIER_FORM;
       if (to === undefined) {
         context.hud.showNotice('No animal form in this match', 2);
@@ -305,7 +314,6 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
 
     keyHint(spec) {
       if (spec.id !== SOLDIER_FORM) return `${spec.keyHint.replace(/\s*LMB dive/, '')}  T soldier`;
-      const animal = ctx === undefined ? undefined : firstAnimal(ctx);
       return animal === undefined ? spec.keyHint : `${spec.keyHint}  T ${animal}`;
     },
 
@@ -321,7 +329,7 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
 
     onFrame() {
       refreshChip();
-      if (ctx !== undefined) formTimer?.set(formTimerState(ctx));
+      if (ctx !== undefined) formTimer?.set(formTimerState());
       // Shown in the debug panel (F3): where the other players are drawn.
       const lines = (ctx?.registry?.snapshots() ?? []).filter((s) => s.id !== session.selfId).map(
         (s) => `other ${s.id}: ${s.position.x.toFixed(2)}, ${s.position.y.toFixed(2)}, ${s.position.z.toFixed(2)}  yaw ${s.yaw.toFixed(2)}  ${s.alive ? 'alive' : 'dead'}  ${s.form}`,

@@ -50,6 +50,19 @@ function fail(message: string): never {
   process.exit(1);
 }
 
+/**
+ * The JSON part of a model: the whole file for a `.gltf`, the first chunk for a `.glb` (a binary glTF keeps its buffer
+ * and usually its pictures inside, so it seldom refers to other files).
+ */
+function readGltfJson(path: string): unknown {
+  const bytes = readFileSync(path);
+  if (!/\.glb$/i.test(path)) return JSON.parse(bytes.toString('utf8'));
+  // Header: magic "glTF", version, length; then the JSON chunk: length, type "JSON", data.
+  if (bytes.length < 20 || bytes.readUInt32LE(0) !== 0x46546c67 || bytes.readUInt32LE(16) !== 0x4e4f534a) fail(`${path} is not a binary glTF file`);
+  const jsonLength = bytes.readUInt32LE(12);
+  return JSON.parse(bytes.subarray(20, 20 + jsonLength).toString('utf8'));
+}
+
 const configPath = join(game2, 'config', 'collision-set.json');
 const configParsed = collisionSetSchema.safeParse(JSON.parse(readFileSync(configPath, 'utf8')));
 if (!configParsed.success) fail(`invalid ${configPath}: ${configParsed.error.message}`);
@@ -113,7 +126,7 @@ if (existsSync(formsManifest)) {
     const from = join(assetsRoot, form.asset.folder);
     const modelPath = join(from, form.asset.model);
     if (!existsSync(modelPath)) fail(`missing model file ${modelPath} (form ${formId})`);
-    const gltf = JSON.parse(readFileSync(modelPath, 'utf8')) as { buffers?: { uri?: string }[]; images?: { uri?: string }[] };
+    const gltf = readGltfJson(modelPath) as { buffers?: { uri?: string }[]; images?: { uri?: string }[] };
     const referenced = [...(gltf.buffers ?? []), ...(gltf.images ?? [])].flatMap((entry) => (entry.uri === undefined || entry.uri.startsWith('data:') ? [] : [decodeURIComponent(entry.uri)]));
     const files = [form.asset.model, 'license.txt', ...referenced];
     for (const file of files) {

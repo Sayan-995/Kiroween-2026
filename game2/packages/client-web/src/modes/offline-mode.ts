@@ -1,13 +1,19 @@
-import type { ActorEvent, Vec3 } from '@game2/contracts';
+import type { ActorEvent, FormId, Vec3 } from '@game2/contracts';
 import type { FormSpec, NpcActor, NpcTarget, TransformResult } from '@game2/sim';
 import { createNpc, loadNpcConfig } from '../actors/npc-factory.js';
+import { applyAnimalChoice } from '../forms/animal-choice.js';
 import { createLocalPlayerFeed } from '../forms/local-player-feed.js';
 import { createNpcPanel } from '../hud/npc-panel.js';
 import type { NpcPanel } from '../hud/npc-panel.js';
 import type { GameMode, ModeContext } from './game-mode.js';
 
+export interface OfflineModeOptions {
+  /** The animal that T turns the player into, picked on the start screen. Undefined: the first one that loaded. */
+  readonly animal?: FormId | undefined;
+}
+
 /** One player against one NPC. No network. This is how the game worked before multiplayer. */
-export function createOfflineMode(): GameMode {
+export function createOfflineMode(options: OfflineModeOptions = {}): GameMode {
   let ctx: ModeContext | undefined;
   let npc: NpcActor | undefined;
   let panel: NpcPanel | undefined;
@@ -24,6 +30,10 @@ export function createOfflineMode(): GameMode {
 
     attach(context) {
       ctx = context;
+      const chosen = applyAnimalChoice(context.sim, options.animal);
+      if (options.animal !== undefined && chosen !== options.animal && context.sim.enabledForms.length > 1) {
+        context.hud.addWarning(`The ${options.animal} is not available${chosen === undefined ? '' : `, T turns you into the ${chosen}`}.`);
+      }
       const registry = context.registry;
       if (registry === undefined) {
         context.hud.addWarning('The NPC needs the character models, which did not load.');
@@ -66,7 +76,8 @@ export function createOfflineMode(): GameMode {
     },
 
     keyHint(spec: FormSpec) {
-      const next = ctx === undefined ? '' : `  T ${ctx.forms.next(spec.id)}`;
+      const target = ctx?.sim.nextForm;
+      const next = target === undefined || target === spec.id ? '' : `  T ${target}`;
       return `${spec.keyHint}${next}  N respawn NPC`;
     },
 

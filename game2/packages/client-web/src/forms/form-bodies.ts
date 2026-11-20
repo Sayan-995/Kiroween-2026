@@ -3,6 +3,7 @@ import type { FormId } from '@game2/contracts';
 import type { FormRegistry, FormSpec } from '@game2/sim';
 import type { BodyFactory } from '../view/character/actor-body.js';
 import { createEagleBodyFactory, loadEagleModel } from '../view/character/eagle-body.js';
+import { createSnakeBodyFactory, loadSnakeModel } from '../view/character/snake-body.js';
 import type { TextureSource } from '../view/texture-source.js';
 
 interface BodyLoaderContext {
@@ -15,13 +16,17 @@ interface BodyLoaderContext {
 /** Loads whatever a form's body needs and returns its factory. Rejects when the files cannot be loaded. */
 type BodyLoader = (context: BodyLoaderContext) => Promise<BodyFactory>;
 
+/** The URL of a form's model file under the prepared assets. */
+const modelUrl = (spec: FormSpec, assetBase: string): string => {
+  const asset = spec.asset;
+  if (asset === undefined) throw new Error('the form has no asset');
+  return `${assetBase}/${asset.folder}/${asset.model}`;
+};
+
 /** The bodies of the animals, by form id. A new animal adds one entry here and one entry in `config/forms.json`. */
 const BODY_LOADERS: Readonly<Record<FormId, BodyLoader>> = {
-  eagle: async ({ spec, assetBase, textures }) => {
-    const asset = spec.asset;
-    if (asset === undefined) throw new Error('the form has no asset');
-    return createEagleBodyFactory(await loadEagleModel(`${assetBase}/${asset.folder}/${asset.model}`, textures), spec.posture);
-  },
+  eagle: async ({ spec, assetBase, textures }) => createEagleBodyFactory(await loadEagleModel(modelUrl(spec, assetBase), textures), spec.posture),
+  snake: async ({ spec, assetBase }) => createSnakeBodyFactory(await loadSnakeModel(modelUrl(spec, assetBase))),
 };
 
 export interface FormBodies {
