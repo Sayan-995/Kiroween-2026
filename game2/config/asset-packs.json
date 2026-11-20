@@ -3,12 +3,20 @@
   "maxPackBytes": 26214400,
   "packs": [
     {
-      "name": "essentials",
-      "folders": ["terrain", "basis", "audio", "fpp"],
+      "name": "world",
+      "background": false,
+      "folders": ["terrain", "basis", "audio"],
       "files": ["spawn.json"]
     },
     {
+      "name": "weapon",
+      "background": false,
+      "folders": ["fpp"],
+      "files": []
+    },
+    {
       "name": "extras",
+      "background": true,
       "folders": ["tpp", "m16", "trees", "animals", "transform"],
       "files": []
     }

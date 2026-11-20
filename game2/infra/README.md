@@ -49,7 +49,7 @@ To release a new server image later, push it with a new tag and apply again with
 
 ## 5. Build and upload the client
 
-The client needs the server address at build time. If the terrain assets are not built yet, run `pnpm assets:prepare` first.
+The client needs the server address at build time. If the terrain assets are not built yet, run `pnpm assets:prepare` first. It also writes the download packs (`public/assets/packs/` and `public/asset-packs.json`, see `config/asset-packs.json`): the game downloads the two start packs one after the other, then the extras pack in the background. After running only one asset step (for example `pnpm assets:trees`), run `pnpm assets:packs` so the packs hold the new files. `?packs=0` in the page address loads every file on its own instead.
 
 ```powershell
 pnpm dev:syncengine

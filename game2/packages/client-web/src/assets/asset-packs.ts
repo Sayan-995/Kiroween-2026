@@ -5,11 +5,19 @@ import { unzipSync } from 'fflate';
  * one request instead of dozens. Once a pack is unpacked, `resolve` turns the URL of any file in it into an in-memory
  * copy; every other URL, and every URL before its pack has arrived, is returned unchanged and loads from the server.
  */
+export interface AssetPackInfo {
+  readonly name: string;
+  /** False: the game needs it to start. True: it is downloaded after the start. */
+  readonly background: boolean;
+  /** Size of the pack file. */
+  readonly bytes: number;
+}
+
 export interface AssetPacks {
-  /** Names of the packs, in the order of the pack list. */
-  readonly names: readonly string[];
-  /** Downloads and unpacks one pack. `onProgress` gets the share downloaded, 0 to 1. Rejects when the download fails. */
-  load(name: string, onProgress?: (share: number) => void): Promise<void>;
+  /** The packs, in the order of the pack list. */
+  readonly packs: readonly AssetPackInfo[];
+  /** Downloads and unpacks one pack. `onBytes` is told each piece that arrives. Rejects when the download fails. */
+  load(name: string, onBytes?: (bytes: number) => void): Promise<void>;
   /** The in-memory copy of `url` when an unpacked pack holds it, otherwise `url` itself. */
   resolve(url: string): string;
 }
@@ -17,10 +25,8 @@ export interface AssetPacks {
 /** Layout of `asset-packs.json`; matches `ASSET_PACKS_FORMAT_VERSION` in terrain-assets. */
 const FORMAT_VERSION = 1;
 
-interface PackEntry {
-  readonly name: string;
+interface PackEntry extends AssetPackInfo {
   readonly url: string;
-  readonly bytes: number;
 }
 
 export interface AssetPacksDeps {
@@ -50,14 +56,15 @@ function parsePackList(value: unknown): { base: string; packs: PackEntry[] } | u
   if (list.version !== FORMAT_VERSION || typeof list.base !== 'string' || !Array.isArray(list.packs)) return undefined;
   const packs: PackEntry[] = [];
   for (const raw of list.packs as unknown[]) {
-    const pack = raw as { name?: unknown; url?: unknown; bytes?: unknown };
+    const pack = raw as { name?: unknown; url?: unknown; bytes?: unknown; background?: unknown };
     if (typeof pack.name !== 'string' || typeof pack.url !== 'string' || typeof pack.bytes !== 'number' || pack.bytes <= 0) return undefined;
-    packs.push({ name: pack.name, url: pack.url, bytes: pack.bytes });
+    if (pack.background !== undefined && typeof pack.background !== 'boolean') return undefined;
+    packs.push({ name: pack.name, url: pack.url, bytes: pack.bytes, background: pack.background === true });
   }
   return { base: list.base, packs };
 }
 
-async function readWithProgress(response: Response, total: number, onProgress?: (share: number) => void): Promise<Uint8Array> {
+async function readWithProgress(response: Response, onBytes?: (bytes: number) => void): Promise<Uint8Array> {
   const reader = response.body?.getReader();
   if (reader === undefined) return new Uint8Array(await response.arrayBuffer());
   const chunks: Uint8Array[] = [];
@@ -67,7 +74,7 @@ async function readWithProgress(response: Response, total: number, onProgress?: 
     if (done) break;
     chunks.push(value);
     received += value.byteLength;
-    onProgress?.(Math.min(1, received / total));
+    onBytes?.(value.byteLength);
   }
   const bytes = new Uint8Array(received);
   let at = 0;
@@ -97,10 +104,10 @@ export async function openAssetPacks(listUrl: string, deps: AssetPacksDeps): Pro
   const copies = new Map<string, string>();
   const loads = new Map<string, Promise<void>>();
 
-  const unpack = async (pack: PackEntry, onProgress?: (share: number) => void): Promise<void> => {
+  const unpack = async (pack: PackEntry, onBytes?: (bytes: number) => void): Promise<void> => {
     const response = await deps.fetch(new URL(pack.url, page).href);
     if (!response.ok) throw new Error(`HTTP ${response.status} for ${pack.url}`);
-    const files = unzipSync(await readWithProgress(response, pack.bytes, onProgress));
+    const files = unzipSync(await readWithProgress(response, onBytes));
     for (const [name, bytes] of Object.entries(files)) {
       const ext = name.slice(name.lastIndexOf('.') + 1).toLowerCase();
       const type = TYPES[ext];
@@ -109,12 +116,12 @@ export async function openAssetPacks(listUrl: string, deps: AssetPacksDeps): Pro
   };
 
   return {
-    names: packs.map((pack) => pack.name),
-    load(name, onProgress) {
+    packs: packs.map((pack) => ({ name: pack.name, background: pack.background, bytes: pack.bytes })),
+    load(name, onBytes) {
       const known = loads.get(name);
       if (known !== undefined) return known;
       const pack = packs.find((p) => p.name === name);
-      const started = pack === undefined ? Promise.reject(new Error(`No pack named ${name}`)) : unpack(pack, onProgress);
+      const started = pack === undefined ? Promise.reject(new Error(`No pack named ${name}`)) : unpack(pack, onBytes);
       loads.set(name, started);
       return started;
     },

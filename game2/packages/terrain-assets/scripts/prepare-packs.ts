@@ -45,7 +45,7 @@ rmSync(manifestPath, { force: true });
 const plan = planAssetPacks(config, listFiles(publicAssets), (path) => readFileSync(join(publicAssets, path), 'utf8'));
 
 mkdirSync(packsFolder, { recursive: true });
-const written: { name: string; url: string; bytes: number; files: number }[] = [];
+const written: { name: string; background: boolean; url: string; bytes: number; files: number }[] = [];
 for (const pack of plan.packs) {
   if (pack.files.length === 0) fail(`pack "${pack.name}" has no files`);
   const entries: Zippable = {};
@@ -55,10 +55,10 @@ for (const pack of plan.packs) {
   if (zip.byteLength > config.maxPackBytes) fail(`pack "${pack.name}" is ${zip.byteLength} bytes, over the limit of ${config.maxPackBytes}; move a folder to another pack`);
   const fileName = `${pack.name}.${sha256Hex(zip).slice(0, 12)}.zip`;
   writeFileSync(join(packsFolder, fileName), zip);
-  written.push({ name: pack.name, url: `/assets/packs/${fileName}`, bytes: zip.byteLength, files: pack.files.length });
+  written.push({ name: pack.name, background: pack.background, url: `/assets/packs/${fileName}`, bytes: zip.byteLength, files: pack.files.length });
 }
 writeFileSync(manifestPath, `${JSON.stringify({ version: ASSET_PACKS_FORMAT_VERSION, base: '/assets/', packs: written }, null, 2)}\n`);
 
-for (const pack of written) console.log(`Pack ${pack.name}: ${pack.files} files, ${(pack.bytes / 1e6).toFixed(1)} MB, ${pack.url}`);
+for (const pack of written) console.log(`Pack ${pack.name}${pack.background ? ' (background)' : ''}: ${pack.files} files, ${(pack.bytes / 1e6).toFixed(1)} MB, ${pack.url}`);
 console.log(`Left out (still served one by one): ${plan.leftOut.length} files`);
 console.log(`Pack list written to ${manifestPath}`);

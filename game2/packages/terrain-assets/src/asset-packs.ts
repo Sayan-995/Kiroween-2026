@@ -12,6 +12,8 @@ export const assetPacksConfigSchema = z.strictObject({
     .array(
       z.strictObject({
         name: z.string().regex(/^[a-z][a-z0-9-]{0,31}$/),
+        /** False: the game needs this pack to start, and downloads it before. True: downloaded after the start, in the background. */
+        background: z.boolean(),
         /** First-level folders of the prepared assets whose files go into this pack. */
         folders: z.array(z.string().min(1)),
         /** Single files directly in the assets folder. */
@@ -24,6 +26,7 @@ export type AssetPacksConfig = z.infer<typeof assetPacksConfigSchema>;
 
 export interface PackPlan {
   readonly name: string;
+  readonly background: boolean;
   /** Paths relative to the assets folder, with `/`, sorted. */
   readonly files: readonly string[];
 }
@@ -112,7 +115,7 @@ export function planAssetPacks(config: AssetPacksConfig, files: readonly string[
     return true;
   };
 
-  const packs = config.packs.map((pack) => ({ name: pack.name, folders: new Set(pack.folders), files: new Set(pack.files), out: [] as string[] }));
+  const packs = config.packs.map((pack) => ({ name: pack.name, background: pack.background, folders: new Set(pack.folders), files: new Set(pack.files), out: [] as string[] }));
   const leftOut: string[] = [];
   for (const path of [...files].sort()) {
     const folder = path.includes('/') ? path.slice(0, path.indexOf('/')) : undefined;
@@ -120,5 +123,5 @@ export function planAssetPacks(config: AssetPacksConfig, files: readonly string[
     if (pack !== undefined && keep(path)) pack.out.push(path);
     else leftOut.push(path);
   }
-  return { packs: packs.map((p) => ({ name: p.name, files: p.out })), leftOut };
+  return { packs: packs.map((p) => ({ name: p.name, background: p.background, files: p.out })), leftOut };
 }

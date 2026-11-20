@@ -14,13 +14,15 @@ import qualityFile from '../../../config/quality.json';
 import testRouteFile from '../../../config/test-route.json';
 import weaponsFile from '../../../config/weapons.json';
 import { openAssetPacks } from './assets/asset-packs.js';
+import type { AssetPacks } from './assets/asset-packs.js';
+import { createDownloadMeter, describeDownload } from './assets/download-meter.js';
 import { cueFiles } from './audio/sound-cues.js';
 import { createWebSoundPlayer } from './audio/web-sound-player.js';
 import { DEFAULT_CLIENT_OPTIONS } from './client-options.js';
 import { chooseDefaultServer } from './default-server.js';
 import { startGame } from './game.js';
 import { createLoadProgress } from './hud/load-progress.js';
-import type { LoadProgress } from './hud/load-progress.js';
+import type { LoadProgress, LoadReporter } from './hud/load-progress.js';
 import { createTacticalLoader } from './hud/tactical-loader.js';
 import { createLobbyScreen } from './hud/lobby-screen.js';
 import type { LobbyScreen } from './hud/lobby-screen.js';
@@ -66,11 +68,58 @@ async function readAudioFile(file: string): Promise<ArrayBuffer> {
   return response.arrayBuffer();
 }
 
-/** The pack the game needs to start, and the one it loads in the background. Named in config/asset-packs.json. */
-const ESSENTIALS_PACK = 'essentials';
-const EXTRAS_PACK = 'extras';
-/** Share of the loading bar that the download of the essentials pack fills; the game's own stages start after it. */
-const PACK_PROGRESS_SHARE = 0.25;
+/** Share of the loading bar that the download of the start packs fills; the game's own stages share the rest. */
+const DOWNLOAD_SHARE = 0.7;
+/** The download text is refreshed at most this often, not for every piece that arrives. */
+const DOWNLOAD_REFRESH_MS = 200;
+
+/**
+ * Downloads the packs the game needs to start, one after the other so each has the whole connection, and shows on the
+ * loading bar how much has arrived, the speed and the time left. Then starts the background packs, also one at a time.
+ * A pack that fails is skipped: its files then load one by one when the game asks for them.
+ */
+async function downloadPacks(packs: AssetPacks, progress: LoadProgress): Promise<{ readonly background: Promise<void> }> {
+  const startPacks = packs.packs.filter((pack) => !pack.background);
+  const meter = createDownloadMeter(
+    startPacks.reduce((sum, pack) => sum + pack.bytes, 0),
+    () => performance.now(),
+  );
+  let shownAt = -Infinity;
+  for (const [index, pack] of startPacks.entries()) {
+    const show = (force: boolean): void => {
+      const now = performance.now();
+      if (!force && now - shownAt < DOWNLOAD_REFRESH_MS) return;
+      shownAt = now;
+      const reading = meter.read();
+      const speed = reading.bytesPerSecond === undefined ? '' : `, ${(reading.bytesPerSecond / 1e6).toFixed(1)} MB/s`;
+      progress.setProgress(
+        reading.total > 0 ? (reading.received / reading.total) * DOWNLOAD_SHARE : DOWNLOAD_SHARE,
+        `DOWNLOADING ${describeDownload(reading).toUpperCase()}`,
+        `Pack ${index + 1} of ${startPacks.length} (${pack.name})${speed}`,
+      );
+    };
+    show(true);
+    try {
+      await packs.load(pack.name, (bytes) => {
+        meter.add(bytes);
+        show(false);
+      });
+    } catch (cause) {
+      console.warn(`The ${pack.name} pack could not be used, loading its files one by one: ${String(cause)}`);
+    }
+  }
+  progress.setProgress(DOWNLOAD_SHARE, 'DOWNLOAD COMPLETE // BUILDING THE ISLAND', 'Unpacked in memory, preparing models and textures...');
+  const background = (async () => {
+    for (const pack of packs.packs.filter((p) => p.background)) {
+      try {
+        await packs.load(pack.name);
+      } catch (cause) {
+        console.warn(`The ${pack.name} pack could not be used, loading its files one by one: ${String(cause)}`);
+      }
+    }
+  })();
+  return { background };
+}
 
 /**
  * Starts downloading the files now. `take` hands each download over once, because decoding a sound detaches its bytes;
@@ -320,16 +369,16 @@ async function main(): Promise<void> {
       ? undefined
       : await openAssetPacks('/asset-packs.json', { fetch: (input, init) => fetch(input, init), pageUrl: location.href, createObjectUrl: (blob) => URL.createObjectURL(blob) });
   let extrasReady: Promise<void> | undefined;
+  // Without packs the game's stages fill the whole bar; with them, the part after the download.
+  let gameLoader: LoadReporter = progress;
   if (packs !== undefined) {
     DefaultLoadingManager.setURLModifier((url) => packs.resolve(url));
-    try {
-      await packs.load(ESSENTIALS_PACK, (share) => progress.setProgress(share * PACK_PROGRESS_SHARE, 'DOWNLOADING ISLAND DATA', `Receiving terrain, weapon and sound pack... ${Math.round(share * 100)}%`));
-    } catch (cause) {
-      console.warn(`The ${ESSENTIALS_PACK} pack could not be used, loading its files one by one: ${String(cause)}`);
-    }
-    extrasReady = packs.load(EXTRAS_PACK).catch((cause: unknown) => {
-      console.warn(`The ${EXTRAS_PACK} pack could not be used, loading its files one by one: ${String(cause)}`);
-    });
+    extrasReady = (await downloadPacks(packs, progress)).background;
+    gameLoader = {
+      setProgress: (share, title, detail) => progress.setProgress(DOWNLOAD_SHARE + (1 - DOWNLOAD_SHARE) * share, title, detail),
+      finish: () => progress.finish(),
+      dispose: () => progress.dispose(),
+    };
   }
   // The sound files are read now too; the sound player takes them over when the game starts.
   const sounds = preloadFiles(cueFiles(), readAudioFile);
@@ -356,7 +405,7 @@ async function main(): Promise<void> {
       movementConfig: config.value,
       spawnPoint: spawn,
       mode: modeChoice,
-      loader: progress,
+      loader: gameLoader,
       ...(extrasReady === undefined ? {} : { extrasReady }),
       createSoundPlayer: ({ masterVolume, warn }) =>
         createWebSoundPlayer({
