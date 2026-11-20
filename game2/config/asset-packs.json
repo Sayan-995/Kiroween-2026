@@ -16,7 +16,7 @@
     },
     {
       "name": "extras",
-      "background": true,
+      "background": false,
       "folders": ["tpp", "m16", "trees", "animals", "transform"],
       "files": []
     }

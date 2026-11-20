@@ -11,17 +11,8 @@
 /*.ktx2
   Content-Type: image/ktx2
 
-# Cloudflare only compresses responses of the content types on its list, and model files are not on it. The game reads
-# these files as raw bytes and ignores the type, so they are sent with a binary type from the list. That lets Cloudflare
-# compress them on the way: about 87% less for the animation FBX files, 67% for the collision file, 25 to 47% for the rest.
-/*.fbx
-  Content-Type: application/x-protobuf
-
-/*.bin
-  Content-Type: application/x-protobuf
-
 /*.glb
-  Content-Type: application/x-protobuf
+  Content-Type: model/gltf-binary
 
 /*.gltf
   Content-Type: model/gltf+json

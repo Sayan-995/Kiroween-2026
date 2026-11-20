@@ -83,6 +83,8 @@ export interface Environment {
   toggleTrees(): void;
   /** Debug: switches the trees' shadows on or off. */
   toggleTreeShadows(): void;
+  /** Settles when the real trees are in the scene, or could not be made (then the terrain model's own trees stay). */
+  readonly treesReady: Promise<void>;
   dispose(): void;
 }
 
@@ -138,41 +140,18 @@ export interface GroundColorImage {
   readonly height: number;
   readonly data: Uint8ClampedArray;
 }
-/** `missing` when the file is not there; `unreadable` when it downloaded but could not be decoded or read. */
-type GroundColorRead = GroundColorImage | 'missing' | 'unreadable';
-
-async function readGroundColor(doc: Document, url: string): Promise<GroundColorRead> {
-  let blob: Blob;
+async function readGroundColor(doc: Document, url: string): Promise<GroundColorImage | undefined> {
   try {
     // Through three's loading manager, so a file from a downloaded asset pack is read from memory.
     const response = await fetch(DefaultLoadingManager.resolveURL(url));
-    if (!response.ok) return 'missing';
-    blob = await response.blob();
-  } catch {
-    return 'missing';
-  }
-  try {
-    const bitmap = await createImageBitmap(blob);
+    if (!response.ok) return undefined;
+    const bitmap = await createImageBitmap(await response.blob());
     const bytes = readImageBytes(doc, bitmap, 1024);
     bitmap.close();
-    if (bytes !== undefined) return bytes;
-    console.warn(`Could not read the ground colour picture ${url}: no canvas`);
-  } catch (cause) {
-    console.warn(`Could not read the ground colour picture ${url}: ${cause instanceof Error ? cause.message : String(cause)}`);
+    return bytes;
+  } catch {
+    return undefined;
   }
-  return 'unreadable';
-}
-
-/**
- * The small copy, or the full picture when the small copy was never made. A small copy that downloaded but could not
- * be read is not retried with the full picture: that one would fail the same way after a 6 MB download.
- */
-async function readGroundColorOnce(doc: Document, groundTextures: string): Promise<GroundColorImage | undefined> {
-  const small = await readGroundColor(doc, `${groundTextures}/TerrainShader_baseColor.ground-1024.png`);
-  if (small === 'unreadable') return undefined;
-  if (small !== 'missing') return small;
-  const full = await readGroundColor(doc, `${groundTextures}/TerrainShader_baseColor.png`);
-  return typeof full === 'string' ? undefined : full;
 }
 
 /** Starts the downloads of `createEnvironment`. Neither promise is reported as unhandled when the scenery is never built. */
@@ -180,8 +159,8 @@ export function startEnvironmentDownloads(assetBase: string, doc: Document, text
   // `pnpm assets:prepare` writes a 1024 pixel copy for this; without it the full picture is read and shrunk here.
   const groundTextures = `${assetBase}/terrain/textures`;
   return {
-    groundColor: startEarly(() => readGroundColorOnce(doc, groundTextures)),
-    // The tree file is in the background download pack: it is asked for once that pack is in, not before.
+    groundColor: startEarly(async () => (await readGroundColor(doc, `${groundTextures}/TerrainShader_baseColor.ground-1024.png`)) ?? (await readGroundColor(doc, `${groundTextures}/TerrainShader_baseColor.png`))),
+    // The tree file is in the extras pack: it is asked for once that pack is in, not before.
     trees: startEarly(async () => {
       await treesAfter;
       return downloadTreeModels(`${assetBase}/trees/trees.glb`, textures);
@@ -357,7 +336,7 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
     // The new trees change what the sun's shadow map holds.
     renderer.shadowMap.needsUpdate = true;
   };
-  plantTrees().catch((cause: unknown) => console.warn(`Tree models not used: ${String(cause)}`));
+  const treesReady = plantTrees().catch((cause: unknown) => console.warn(`Tree models not used: ${String(cause)}`));
 
   // Light shafts, drifting pollen, and rings and splashes on the water.
   const atmosphere = createAtmosphere({
@@ -438,6 +417,7 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
   return {
     ground,
     treeSites: layout.sites,
+    treesReady,
     update(deltaSeconds, camera, feet): void {
       time.value += deltaSeconds;
       sky.setTime(time.value);

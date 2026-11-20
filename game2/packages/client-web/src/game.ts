@@ -93,9 +93,9 @@ export interface GameDeps {
   /** Told how far loading has got, and when the game starts or loading fails. */
   readonly loader?: LoadReporter;
   /**
-   * Settles when the background download pack is in, or has failed. The third-person characters, the rifle, the animals,
-   * the trees and the transformation picture are asked for after it, and the game starts without waiting for them:
-   * each joins the game when it has loaded. Without it they are asked for at once.
+   * Settles when the pack holding the third-person characters, the rifle, the animals, the trees and the transformation
+   * picture is in, or has failed. Those files are asked for after it, so they never load one by one beside the pack.
+   * Without it they are asked for at once. The game waits for them before it starts either way.
    */
   readonly extrasReady?: Promise<void>;
 }
@@ -332,11 +332,46 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     hud.addWarning(`Weapon model failed to load: ${String(cause)}`);
   }
 
-  // Other characters: one registry draws and steps whatever the mode adds (an NPC, remote players). Their bodies, one per
-  // form, join `bodies` when the background download is in (see `attachExtras` below); until then nothing is drawn for them.
+  // Other characters (an NPC, remote players), the animals, the transformation picture and the real trees: the game starts
+  // with all of them in, so everything is drawn together from the first frame.
+  deps.loader?.setProgress(0.92, 'SYNCHRONIZING SQUAD, WILDLIFE & FOREST', 'Binding third-person characters, the eagle and the trees...');
+  await yieldToPage();
+  // One body per form. A form whose body fails to load is left out of the game, with a warning.
   const bodies = new Map<FormId, BodyFactory>();
-  // The panorama that fills the view during a change of form. It also comes later; a change of form before it simply has no orb.
+  try {
+    // Without the rifle, characters carry a plain box rifle.
+    bodies.set(SOLDIER_FORM, createSoldierBodyFactory(await characterLoad, await rifleOrNothing));
+  } catch (cause) {
+    hud.addWarning(`Character failed to load: ${String(cause)}`);
+  }
+  const animalBodies = await animalBodiesLoad;
+  for (const [id, body] of animalBodies.bodies) bodies.set(id, body);
+  for (const [id, reason] of animalBodies.failures) hud.addWarning(`The form "${id}" is not available: ${reason}`);
+  // The panorama that fills the view during a change of form. The game works without it if it cannot be loaded.
   let transformSky: TransformSky | undefined;
+  try {
+    transformSky = await transformSkyLoad;
+  } catch (cause) {
+    hud.addWarning(`The transformation picture failed to load: ${String(cause)}`);
+  }
+  await scenery?.treesReady;
+
+  // The first change of form would otherwise compile the animal's and the orb's shaders and upload the panorama mid-game.
+  // Do it now, while loading. A failure here only means the first change of form may stutter.
+  deps.loader?.setProgress(0.97, 'PRIMING SHADER CACHE', 'Compiling character, eagle & transformation shaders...');
+  await yieldToPage();
+  try {
+    const sky = transformSky;
+    await warmUpFirstUse({
+      renderer,
+      scene,
+      camera,
+      bodies: bodies.values(),
+      extras: sky === undefined ? [] : [{ show: () => sky.showForWarmUp(), hide: () => sky.hideAfterWarmUp() }],
+    });
+  } catch (cause) {
+    console.warn(`Warm-up before the first change of form failed: ${String(cause)}`);
+  }
   // One frame drawn the way the loop draws it, from the spawn point, behind whatever screen is up. Without it the first
   // real frame compiles the glow and first-person weapon shaders, sends their pictures to the graphics card and grows
   // the plants around the player, which freezes the start for a second or more.
@@ -645,52 +680,6 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   mode.attach(modeContext);
   if (enabledForms().length > 1) applyFormUi(sim.form);
 
-  // The characters, the animals and the transformation picture come with the background download. They join the running
-  // game when they have loaded: the bodies are added for every character, their shaders are compiled, and the animal
-  // forms become available.
-  let stopped = false;
-  const attachExtras = async (): Promise<void> => {
-    let soldierBody: BodyFactory | undefined;
-    try {
-      // Without the rifle, characters carry a plain box rifle.
-      soldierBody = createSoldierBodyFactory(await characterLoad, await rifleOrNothing);
-    } catch (cause) {
-      hud.addWarning(`Character failed to load: ${String(cause)}`);
-    }
-    const animalBodies = await animalBodiesLoad;
-    let sky: TransformSky | undefined;
-    try {
-      sky = await transformSkyLoad;
-    } catch (cause) {
-      hud.addWarning(`The transformation picture failed to load: ${String(cause)}`);
-    }
-    if (stopped) {
-      sky?.dispose();
-      return;
-    }
-    // A form whose body fails to load is left out of the game, with a warning.
-    if (soldierBody !== undefined) bodies.set(SOLDIER_FORM, soldierBody);
-    for (const [id, body] of animalBodies.bodies) bodies.set(id, body);
-    for (const [id, reason] of animalBodies.failures) hud.addWarning(`The form "${id}" is not available: ${reason}`);
-    transformSky = sky;
-    actors?.bodiesChanged();
-    if (enabledForms().length > 1) applyFormUi(sim.form);
-    // The first change of form would otherwise compile the animal's and the orb's shaders mid-game. A failure here only
-    // means that change may stutter.
-    try {
-      await warmUpFirstUse({
-        renderer,
-        scene,
-        camera,
-        bodies: bodies.values(),
-        extras: sky === undefined ? [] : [{ show: () => sky.showForWarmUp(), hide: () => sky.hideAfterWarmUp() }],
-      });
-    } catch (cause) {
-      console.warn(`Warm-up before the first change of form failed: ${String(cause)}`);
-    }
-  };
-  void attachExtras();
-
   if (deps.loader !== undefined) {
     await deps.loader.finish();
   }
@@ -844,7 +833,6 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   return {
     dispose(): void {
       running = false;
-      stopped = true;
       win.cancelAnimationFrame(frameHandle);
       win.removeEventListener('resize', resize);
       win.removeEventListener('keydown', onFunctionKey);
