@@ -1,9 +1,14 @@
 import { Document, NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
+import { readFileSync } from 'node:fs';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { createKtx2Toolkit } from '../src/ktx2-toolkit.js';
 import { compressGltfTextures, gpuBytes, kindOfFileName, textureCompressionSchema } from '../src/texture-compression.js';
+import type { Ktx2Codec } from '../src/texture-compression.js';
+
+const UASTC: Ktx2Codec = { uastcQuality: 0, etc1sQuality: 128, encoding: { color: 'uastc', data: 'uastc', normal: 'uastc' } };
+const ETC1S_COLOUR: Ktx2Codec = { ...UASTC, encoding: { color: 'etc1s', data: 'etc1s', normal: 'uastc' } };
 
 const KTX2_MAGIC = [0xab, 0x4b, 0x54, 0x58, 0x20, 0x32, 0x30, 0xbb, 0x0d, 0x0a, 0x1a, 0x0a];
 
@@ -30,7 +35,7 @@ describe('compressGltfTextures', () => {
     doc.createMaterial('wall').setBaseColorTexture(colour).setNormalTexture(normal);
     doc.createMaterial('bark').setBaseColorTexture(kept);
 
-    const reports = await compressGltfTextures(doc, createKtx2Toolkit(), { maxSize: 32, keepAsImage: { 'Bark_baseColor.png': 48 }, uastcQuality: 0 });
+    const reports = await compressGltfTextures(doc, createKtx2Toolkit(), { maxSize: 32, keepAsImage: { 'Bark_baseColor.png': 48 }, codec: UASTC });
 
     expect(colour.getMimeType()).toBe('image/ktx2');
     expect(colour.getURI()).toBe('textures/Wall_baseColor.ktx2');
@@ -59,11 +64,25 @@ describe('compressGltfTextures', () => {
     doc.createBuffer();
     const texture = doc.createTexture('t').setImage(await picture(32, 32)).setMimeType('image/png').setURI('t.png');
     doc.createMaterial('m').setBaseColorTexture(texture);
-    await compressGltfTextures(doc, createKtx2Toolkit(), { maxSize: 32, keepAsImage: {}, uastcQuality: 0 });
+    await compressGltfTextures(doc, createKtx2Toolkit(), { maxSize: 32, keepAsImage: {}, codec: UASTC });
     const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
     const glb = await io.writeBinary(doc);
     const back = await io.readBinary(glb);
     expect(back.getRoot().listTextures()[0]?.getMimeType()).toBe('image/ktx2');
+  }, 60000);
+});
+
+describe('KTX2 encoding per kind of map', () => {
+  // The KTX2 header names the supercompression at byte 44: 1 is BasisLZ (ETC1S), 2 is Zstandard (used for UASTC).
+  it('writes colour maps as ETC1S and normal maps as UASTC when the codec says so', async () => {
+    const doc = new Document();
+    doc.createBuffer();
+    const colour = doc.createTexture('colour').setImage(await picture(64, 64)).setMimeType('image/png').setURI('c.png');
+    const normal = doc.createTexture('normal').setImage(await picture(64, 64)).setMimeType('image/png').setURI('n.png');
+    doc.createMaterial('m').setBaseColorTexture(colour).setNormalTexture(normal);
+    await compressGltfTextures(doc, createKtx2Toolkit(), { maxSize: 64, keepAsImage: {}, codec: ETC1S_COLOUR });
+    expect(header(colour.getImage() ?? new Uint8Array()).getUint32(44, true)).toBe(1);
+    expect(header(normal.getImage() ?? new Uint8Array()).getUint32(44, true)).toBe(2);
   }, 60000);
 });
 
@@ -83,8 +102,11 @@ describe('helpers', () => {
   });
 
   it('accepts the shipped config shape and rejects unknown keys', () => {
-    const ok = { version: 1, uastcQuality: 2, terrain: { maxSize: 2048, keepAsImage: {} }, trees: { maxSize: 1024, keepAsImage: { bark: 1024 } }, animals: { maxSize: 1024 }, firstPerson: { maxSize: 2048 }, rifle: { maxSize: 1024 }, panorama: { maxSize: 2048 } };
+    const ok = { version: 2, uastcQuality: 2, etc1sQuality: 230, encoding: { color: 'etc1s', data: 'etc1s', normal: 'uastc' }, terrain: { maxSize: 2048, keepAsImage: {} }, trees: { maxSize: 1024, keepAsImage: { bark: 1024 } }, animals: { maxSize: 1024 }, firstPerson: { maxSize: 2048 }, rifle: { maxSize: 1024 }, panorama: { maxSize: 2048 } };
     expect(textureCompressionSchema.safeParse(ok).success).toBe(true);
     expect(textureCompressionSchema.safeParse({ ...ok, extra: 1 }).success).toBe(false);
+    expect(textureCompressionSchema.safeParse({ ...ok, encoding: { ...ok.encoding, normal: 'jpeg' } }).success).toBe(false);
+    const shipped: unknown = JSON.parse(readFileSync(new URL('../../../config/texture-compression.json', import.meta.url), 'utf8'));
+    expect(textureCompressionSchema.safeParse(shipped).success).toBe(true);
   });
 });

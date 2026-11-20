@@ -5,10 +5,18 @@ import type { Document, Material, Texture } from '@gltf-transform/core';
 import { z } from 'zod';
 
 const sizeSchema = z.number().int().min(16).max(8192);
+const encodingSchema = z.enum(['uastc', 'etc1s']);
 export const textureCompressionSchema = z.strictObject({
-  version: z.literal(1),
+  version: z.literal(2),
   /** Basis UASTC quality, 0 (fast) to 4 (slow, best). */
   uastcQuality: z.number().int().min(0).max(4),
+  /** Basis ETC1S quality, 1 (smallest) to 255 (best). */
+  etc1sQuality: z.number().int().min(1).max(255),
+  /**
+   * The Basis mode for each kind of map. UASTC keeps more detail; ETC1S files are several times smaller to download
+   * (about 7 times for a 2048 colour map) and lose a little detail. ETC1S is poor for normal maps.
+   */
+  encoding: z.strictObject({ color: encodingSchema, data: encodingSchema, normal: encodingSchema }),
   terrain: z.strictObject({
     maxSize: sizeSchema,
     /** Textures the client also reads on the CPU. They stay plain images (shrunk to the size given here). */
@@ -25,6 +33,19 @@ export type TextureCompressionConfig = z.infer<typeof textureCompressionSchema>;
 
 /** What a map is used for. It decides the colour handling of the encoder. */
 export type TextureKind = 'color' | 'normal' | 'data';
+export type Ktx2Encoding = z.infer<typeof encodingSchema>;
+
+/** How every KTX2 file is encoded: the Basis mode per kind of map and the quality of each mode. */
+export interface Ktx2Codec {
+  readonly uastcQuality: number;
+  readonly etc1sQuality: number;
+  readonly encoding: Readonly<Record<TextureKind, Ktx2Encoding>>;
+}
+
+/** The codec settings of a texture compression config. */
+export function codecOf(config: TextureCompressionConfig): Ktx2Codec {
+  return { uastcQuality: config.uastcQuality, etc1sQuality: config.etc1sQuality, encoding: config.encoding };
+}
 
 export interface Ktx2Job {
   readonly kind: TextureKind;
@@ -32,7 +53,7 @@ export interface Ktx2Job {
   readonly maxSize: number;
   /** Mirror the rows. Needed for textures that three.js loads with `flipY`, because a compressed texture cannot be flipped on load. */
   readonly flipY: boolean;
-  readonly uastcQuality: number;
+  readonly codec: Ktx2Codec;
 }
 
 export interface EncodedTexture {
@@ -48,7 +69,7 @@ export interface EncodedTexture {
 export interface TextureToolkit {
   /** Shrinks an image to `maxSize` and returns it as an 8-bit PNG or JPEG. An image that is already small enough keeps its size. */
   resize(source: Uint8Array, maxSize: number, format: 'png' | 'jpeg'): Promise<EncodedTexture>;
-  /** Encodes an image as UASTC KTX2 with a full mip chain and Zstandard supercompression. */
+  /** Encodes an image as KTX2 (UASTC or ETC1S, from `job.codec` and `job.kind`) with a full mip chain and supercompression. */
   encodeKtx2(source: Uint8Array, job: Ktx2Job): Promise<EncodedTexture>;
 }
 
@@ -90,7 +111,7 @@ export interface CompressGltfOptions {
   readonly maxSize: number;
   /** File names (without folder) that stay plain images, with the size they are shrunk to. */
   readonly keepAsImage: Readonly<Record<string, number>>;
-  readonly uastcQuality: number;
+  readonly codec: Ktx2Codec;
 }
 
 /**
@@ -125,7 +146,7 @@ export async function compressGltfTextures(document: Document, toolkit: TextureT
       });
       continue;
     }
-    const encoded = await toolkit.encodeKtx2(image, { kind: kinds.get(texture) ?? 'color', maxSize: options.maxSize, flipY: false, uastcQuality: options.uastcQuality });
+    const encoded = await toolkit.encodeKtx2(image, { kind: kinds.get(texture) ?? 'color', maxSize: options.maxSize, flipY: false, codec: options.codec });
     texture.setImage(encoded.bytes).setMimeType('image/ktx2');
     if (uri !== '') texture.setURI(withKtx2Extension(uri));
     reports.push({

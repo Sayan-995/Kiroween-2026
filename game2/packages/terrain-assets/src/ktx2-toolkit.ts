@@ -35,9 +35,11 @@ export function createKtx2Toolkit(): TextureToolkit {
     },
     async encodeKtx2(source: Uint8Array, job: Ktx2Job): Promise<EncodedTexture> {
       let seen: Decoded | undefined;
+      const uastc = job.codec.encoding[job.kind] === 'uastc';
       const bytes = await encodeToKTX2(source, {
-        isUASTC: true,
-        uastcLDRQualityLevel: job.uastcQuality,
+        isUASTC: uastc,
+        // Effort 2 of 6 for ETC1S: the higher levels take several times longer for a hardly smaller file.
+        ...(uastc ? { uastcLDRQualityLevel: job.codec.uastcQuality } : { qualityLevel: job.codec.etc1sQuality, compressionLevel: 2 }),
         needSupercompression: true,
         generateMipmap: true,
         isYFlip: job.flipY,
