@@ -91,11 +91,12 @@ async function downloadPacks(packs: AssetPacks, progress: LoadProgress): Promise
       if (!force && now - shownAt < DOWNLOAD_REFRESH_MS) return;
       shownAt = now;
       const reading = meter.read();
-      const speed = reading.bytesPerSecond === undefined ? '' : `, ${(reading.bytesPerSecond / 1e6).toFixed(1)} MB/s`;
+      const speed = reading.bytesPerSecond === undefined ? '' : ` (${(reading.bytesPerSecond / 1e6).toFixed(1)} MB/s)`;
+      // The detail only changes with the pack: the full-screen loader logs each new detail line.
       progress.setProgress(
         reading.total > 0 ? (reading.received / reading.total) * DOWNLOAD_SHARE : DOWNLOAD_SHARE,
-        `DOWNLOADING ${describeDownload(reading).toUpperCase()}`,
-        `Pack ${index + 1} of ${startPacks.length} (${pack.name})${speed}`,
+        `DOWNLOADING ${describeDownload(reading).toUpperCase()}${speed.toUpperCase()}`,
+        `Receiving pack ${index + 1} of ${startPacks.length}: ${pack.name}`,
       );
     };
     show(true);
@@ -361,6 +362,14 @@ async function main(): Promise<void> {
     });
   });
   const modeChoice = chooseMode(progress);
+  // The player has chosen and now waits for the game: without a lobby on screen, the full-screen loader shows the rest,
+  // the pack downloads included.
+  void modeChoice.then(
+    (mode) => {
+      if (mode !== undefined) progress.showLoader();
+    },
+    () => undefined,
+  );
 
   // Two downloads instead of dozens: the pack the game needs to start, then, in the background, the rest. `?packs=0`
   // loads every file on its own, as do builds whose assets were prepared without packs.
@@ -416,13 +425,6 @@ async function main(): Promise<void> {
           warn,
         }),
     });
-    // The player has chosen and now waits for the game: without a lobby on screen, the full-screen loader shows the rest.
-    void modeChoice.then(
-      (mode) => {
-        if (mode !== undefined) progress.showLoader();
-      },
-      () => undefined,
-    );
     await game;
   } catch (cause) {
     // The lobby says so too, instead of waiting for an island that will not come.
