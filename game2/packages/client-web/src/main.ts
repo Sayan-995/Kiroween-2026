@@ -7,11 +7,13 @@ import { resolveMovementConfig } from '@game2/sim';
 // Ids come from nanoid, not crypto.randomUUID: a page opened from another PC over plain http (http://192.168.x.x)
 // is not a secure context, and browsers leave randomUUID out there. nanoid uses crypto.getRandomValues, which works.
 import { nanoid } from 'nanoid';
+import { DefaultLoadingManager } from 'three';
 import matchConfigFile from '../../../config/match.json';
 import spawnPointsFile from '../../../config/spawn-points.json';
 import qualityFile from '../../../config/quality.json';
 import testRouteFile from '../../../config/test-route.json';
 import weaponsFile from '../../../config/weapons.json';
+import { openAssetPacks } from './assets/asset-packs.js';
 import { cueFiles } from './audio/sound-cues.js';
 import { createWebSoundPlayer } from './audio/web-sound-player.js';
 import { DEFAULT_CLIENT_OPTIONS } from './client-options.js';
@@ -40,11 +42,17 @@ import { parseWeaponRegistry } from './weapons/weapon-registry.js';
 import type { WeaponRegistry } from './weapons/weapon-registry.js';
 
 const QUALITY_STORAGE_KEY = 'game2.quality';
+/**
+ * Every asset URL goes through three's loading manager, models and pictures as well as the files read here directly, so
+ * a file from a downloaded asset pack is read from memory and every other file from the server.
+ */
+const assetUrl = (url: string): string => DefaultLoadingManager.resolveURL(url);
+
 /** Reads files over HTTP from a base URL. */
 function createHttpByteSource(baseUrl: string): ByteSource {
   return {
     async read(name: string): Promise<Uint8Array> {
-      const response = await fetch(`${baseUrl}/${name}`);
+      const response = await fetch(assetUrl(`${baseUrl}/${name}`));
       if (!response.ok) throw new Error(`HTTP ${response.status} for ${baseUrl}/${name}`);
       return new Uint8Array(await response.arrayBuffer());
     },
@@ -53,10 +61,16 @@ function createHttpByteSource(baseUrl: string): ByteSource {
 
 /** Reads one file of assets/audio. */
 async function readAudioFile(file: string): Promise<ArrayBuffer> {
-  const response = await fetch(`/assets/audio/${file}`);
+  const response = await fetch(assetUrl(`/assets/audio/${file}`));
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return response.arrayBuffer();
 }
+
+/** The pack the game needs to start, and the one it loads in the background. Named in config/asset-packs.json. */
+const ESSENTIALS_PACK = 'essentials';
+const EXTRAS_PACK = 'extras';
+/** Share of the loading bar that the download of the essentials pack fills; the game's own stages start after it. */
+const PACK_PROGRESS_SHARE = 0.25;
 
 /**
  * Starts downloading the files now. `take` hands each download over once, because decoding a sound detaches its bytes;
@@ -298,11 +312,30 @@ async function main(): Promise<void> {
     });
   });
   const modeChoice = chooseMode(progress);
-  // The sound files download now too; the sound player takes them over when the game starts.
+
+  // Two downloads instead of dozens: the pack the game needs to start, then, in the background, the rest. `?packs=0`
+  // loads every file on its own, as do builds whose assets were prepared without packs.
+  const packs =
+    new URLSearchParams(location.search).get('packs') === '0'
+      ? undefined
+      : await openAssetPacks('/asset-packs.json', { fetch: (input, init) => fetch(input, init), pageUrl: location.href, createObjectUrl: (blob) => URL.createObjectURL(blob) });
+  let extrasReady: Promise<void> | undefined;
+  if (packs !== undefined) {
+    DefaultLoadingManager.setURLModifier((url) => packs.resolve(url));
+    try {
+      await packs.load(ESSENTIALS_PACK, (share) => progress.setProgress(share * PACK_PROGRESS_SHARE, 'DOWNLOADING ISLAND DATA', `Receiving terrain, weapon and sound pack... ${Math.round(share * 100)}%`));
+    } catch (cause) {
+      console.warn(`The ${ESSENTIALS_PACK} pack could not be used, loading its files one by one: ${String(cause)}`);
+    }
+    extrasReady = packs.load(EXTRAS_PACK).catch((cause: unknown) => {
+      console.warn(`The ${EXTRAS_PACK} pack could not be used, loading its files one by one: ${String(cause)}`);
+    });
+  }
+  // The sound files are read now too; the sound player takes them over when the game starts.
   const sounds = preloadFiles(cueFiles(), readAudioFile);
 
   try {
-    const spawnResponse = await fetch('/assets/spawn.json');
+    const spawnResponse = await fetch(assetUrl('/assets/spawn.json'));
     if (!spawnResponse.ok) throw new Error(`Could not load /assets/spawn.json (HTTP ${spawnResponse.status}). Run "pnpm assets:prepare".`);
     spawn = (await spawnResponse.json()) as { x: number; z: number };
     // The page itself finishes loading (and shows the start screen) before the heavy work begins.
@@ -324,6 +357,7 @@ async function main(): Promise<void> {
       spawnPoint: spawn,
       mode: modeChoice,
       loader: progress,
+      ...(extrasReady === undefined ? {} : { extrasReady }),
       createSoundPlayer: ({ masterVolume, warn }) =>
         createWebSoundPlayer({
           context: new AudioContext(),

@@ -3,6 +3,11 @@
 /assets/*
   Cache-Control: public, max-age=604800
 
+# The list of download packs. Each pack's name holds a hash of its contents, so a new build has new pack names; the list
+# must therefore be checked on every visit, or the page would keep asking for last week's packs.
+/asset-packs.json
+  Cache-Control: no-cache
+
 /*.ktx2
   Content-Type: image/ktx2
 

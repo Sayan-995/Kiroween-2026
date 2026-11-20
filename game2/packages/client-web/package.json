@@ -17,6 +17,7 @@
     "@game2/physics-rapier": "workspace:*",
     "@game2/sim": "workspace:*",
     "@game2/terrain-assets": "workspace:*",
+    "fflate": "0.8.3",
     "nanoid": "6.0.2",
     "pure-rand": "8.4.2",
     "three": "0.187.0",

@@ -1,5 +1,5 @@
 import { REFERENCE_ACTOR_HEIGHT } from '@game2/sim';
-import { AnimationClip, Box3, Group } from 'three';
+import { AnimationClip, Box3, DefaultLoadingManager, Group } from 'three';
 import type { KeyframeTrack, Mesh, MeshPhongMaterial, Object3D, SkinnedMesh } from 'three';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
@@ -174,7 +174,8 @@ export interface LoadCharacterOptions {
 
 /** Loads the model and every clip once. Call `instantiate()` for each character that is drawn. */
 export async function loadCharacterAssets({ baseUrl }: LoadCharacterOptions): Promise<CharacterAssets> {
-  const response = await fetch(`${baseUrl}/manifest.json`);
+  // Through three's loading manager, like the models, so the file is read from a downloaded asset pack when one holds it.
+  const response = await fetch(DefaultLoadingManager.resolveURL(`${baseUrl}/manifest.json`));
   if (!response.ok) throw new Error(`Could not load ${baseUrl}/manifest.json (HTTP ${response.status}). Run "pnpm assets:prepare".`);
   const manifest = parseCharacterManifest(await response.json());
   const loader = new FBXLoader();

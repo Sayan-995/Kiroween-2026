@@ -1,5 +1,6 @@
 import {
   Color,
+  DefaultLoadingManager,
   DirectionalLight,
   FogExp2,
   HemisphereLight,
@@ -143,7 +144,8 @@ type GroundColorRead = GroundColorImage | 'missing' | 'unreadable';
 async function readGroundColor(doc: Document, url: string): Promise<GroundColorRead> {
   let blob: Blob;
   try {
-    const response = await fetch(url);
+    // Through three's loading manager, so a file from a downloaded asset pack is read from memory.
+    const response = await fetch(DefaultLoadingManager.resolveURL(url));
     if (!response.ok) return 'missing';
     blob = await response.blob();
   } catch {
@@ -174,12 +176,16 @@ async function readGroundColorOnce(doc: Document, groundTextures: string): Promi
 }
 
 /** Starts the downloads of `createEnvironment`. Neither promise is reported as unhandled when the scenery is never built. */
-export function startEnvironmentDownloads(assetBase: string, doc: Document, textures?: TextureSource): EnvironmentDownloads {
+export function startEnvironmentDownloads(assetBase: string, doc: Document, textures?: TextureSource, treesAfter?: Promise<void>): EnvironmentDownloads {
   // `pnpm assets:prepare` writes a 1024 pixel copy for this; without it the full picture is read and shrunk here.
   const groundTextures = `${assetBase}/terrain/textures`;
   return {
     groundColor: startEarly(() => readGroundColorOnce(doc, groundTextures)),
-    trees: startEarly(() => downloadTreeModels(`${assetBase}/trees/trees.glb`, textures)),
+    // The tree file is in the background download pack: it is asked for once that pack is in, not before.
+    trees: startEarly(async () => {
+      await treesAfter;
+      return downloadTreeModels(`${assetBase}/trees/trees.glb`, textures);
+    }),
   };
 }
 /** Sky, haze, sunlight with shadows, better ground, tree and rock materials, and scattered plants. Visual only. */
@@ -312,8 +318,12 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
   let presetTreeShadows = initialShadows === undefined ? true : initialShadows.enabled && initialShadows.treeShadows;
   let debugTreeShadows = true;
   let stopQuality: (() => void) | undefined;
-  try {
+  let disposed = false;
+  // The tree file comes with the background download pack, so the island does not wait for it: until the real trees
+  // are in, the terrain model's own trees are drawn.
+  const plantTrees = async (): Promise<void> => {
     const models = await loadTreeModels(downloads.trees, doc, maxAnisotropy, time);
+    if (disposed) return;
     // Far trees are crossed quads textured from a picture of each tree made now. If that is not possible the simplest mesh level stays.
     let impostors: TreeImpostors | undefined;
     try {
@@ -331,6 +341,7 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
     });
     forest = created;
     created.setShadows(presetTreeShadows && debugTreeShadows);
+    created.setVisible(treesShown);
     stopQuality = options.quality?.subscribe((next) => {
       created.setDistances(treeDistancesOf(next));
       presetTreeShadows = next.shadows.enabled && next.shadows.treeShadows;
@@ -343,9 +354,10 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
       const name = materialsOf(mesh)[0]?.name ?? '';
       if (LEAF_MATERIALS.includes(name) || TRUNK_MATERIALS.includes(name)) mesh.visible = false;
     });
-  } catch (cause) {
-    console.warn(`Tree models not used: ${String(cause)}`);
-  }
+    // The new trees change what the sun's shadow map holds.
+    renderer.shadowMap.needsUpdate = true;
+  };
+  plantTrees().catch((cause: unknown) => console.warn(`Tree models not used: ${String(cause)}`));
 
   // Light shafts, drifting pollen, and rings and splashes on the water.
   const atmosphere = createAtmosphere({
@@ -468,6 +480,7 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
       applyCharacterShadows(root);
     },
     dispose(): void {
+      disposed = true;
       stopQuality?.();
       stopWaterQuality?.();
       stopShadowQuality?.();

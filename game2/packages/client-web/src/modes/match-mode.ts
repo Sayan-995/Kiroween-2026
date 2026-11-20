@@ -167,10 +167,17 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
 
       // The weapon picture: drawn once from the model, or taken from a file.
       const weapon = deps.weapons.current();
-      let icon: string | undefined;
-      if (weapon.icon.kind === 'file') icon = weapon.icon.url;
-      else if (weapon.model === 'm16' && context.rifle !== undefined) icon = renderWeaponIcon(doc, context.rifle.instantiate().root, weapon.icon);
-      panel.setWeapon(weapon.name, icon);
+      if (weapon.icon.kind === 'file') panel.setWeapon(weapon.name, weapon.icon.url);
+      else {
+        panel.setWeapon(weapon.name, undefined);
+        const iconSpec = weapon.icon;
+        // The rifle model comes with the background download; its picture is drawn once it is in.
+        if (weapon.model === 'm16') {
+          void context.rifle.then((rifle) => {
+            if (rifle !== undefined && panel !== undefined) panel.setWeapon(weapon.name, renderWeaponIcon(doc, rifle.instantiate().root, iconSpec));
+          });
+        }
+      }
 
       cleanups.push(
         session.onStatus((status) => {

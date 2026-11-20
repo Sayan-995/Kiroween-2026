@@ -20,6 +20,8 @@ export interface ActorRegistry {
   update(alpha: number, deltaSeconds: number): void;
   /** World position of an actor's barrel tip, when the actor is known and its body in view has a weapon. */
   muzzleWorld(id: ActorId, out: Vector3): Vector3 | undefined;
+  /** The body map has grown: every character builds the new bodies now. */
+  bodiesChanged(): void;
   dispose(): void;
 }
 
@@ -112,6 +114,9 @@ export function createActorRegistry(bodies: ReadonlyMap<FormId, BodyFactory>, op
     },
     muzzleWorld(id, out): Vector3 | undefined {
       return entries.get(id)?.view.muzzleWorld(out);
+    },
+    bodiesChanged(): void {
+      for (const entry of entries.values()) entry.view.prepare();
     },
     dispose(): void {
       for (const entry of entries.values()) {

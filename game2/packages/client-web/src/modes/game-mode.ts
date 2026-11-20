@@ -24,10 +24,13 @@ export interface ModeContext {
   readonly forms: FormRegistry;
   readonly weapon: WeaponSim;
   readonly rig: FppCamera;
-  /** Steps and draws the other characters. Undefined when the character models could not be loaded. */
+  /**
+   * Steps and draws the other characters. The character models download in the background after the game starts, so
+   * a character added early is drawn once its model is in.
+   */
   readonly registry: ActorRegistry | undefined;
-  /** The rifle model, for modes that draw it themselves (for example as the weapon icon). */
-  readonly rifle: RifleAsset | undefined;
+  /** The rifle model, for modes that draw it themselves (for example as the weapon icon). It arrives with the background download; undefined when it failed. */
+  readonly rifle: Promise<RifleAsset | undefined>;
   /** The newest state of the local player. */
   readonly player: () => PlayerState;
 }

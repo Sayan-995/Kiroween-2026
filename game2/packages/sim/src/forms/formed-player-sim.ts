@@ -17,8 +17,11 @@ export interface FormedPlayerSimDeps {
   /** Feet position where the player starts and respawns. */
   readonly spawn: Vec3;
   readonly registry: FormRegistry;
-  /** The forms the player may change into, the soldier included. Defaults to all of them. */
-  readonly enabledForms?: readonly FormId[];
+  /**
+   * The forms the player may change into, the soldier included. Defaults to all of them. A function is asked at each
+   * change of form, so the list can grow during play (for example when a form's model arrives later).
+   */
+  readonly enabledForms?: readonly FormId[] | (() => readonly FormId[]);
 }
 
 /**
@@ -58,7 +61,8 @@ const NEUTRAL = (yaw: number, pitch: number): InputFrame => ({
 
 export function createFormedPlayerSim(deps: FormedPlayerSimDeps): FormedPlayerSim {
   const { world, bounds, registry } = deps;
-  const enabled = deps.enabledForms ?? registry.ids();
+  const listed = deps.enabledForms;
+  const enabledNow = typeof listed === 'function' ? listed : (): readonly FormId[] => listed ?? registry.ids();
   const soldier = registry.spec(SOLDIER_FORM);
   const hz = soldier.ground.fixedStepHz;
   const diveConfig = registry.dive();
@@ -98,6 +102,7 @@ export function createFormedPlayerSim(deps: FormedPlayerSimDeps): FormedPlayerSi
   }
 
   function transform(): TransformResult {
+    const enabled = enabledNow();
     if (enabled.length < 2) return { ok: false, reason: 'disabled' };
     if (lockLeft > 0) return { ok: false, reason: 'locked' };
     const to = registry.next(form, enabled);

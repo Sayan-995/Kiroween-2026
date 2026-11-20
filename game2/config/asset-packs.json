@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "maxPackBytes": 26214400,
+  "packs": [
+    {
+      "name": "essentials",
+      "folders": ["terrain", "basis", "audio", "fpp"],
+      "files": ["spawn.json"]
+    },
+    {
+      "name": "extras",
+      "folders": ["tpp", "m16", "trees", "animals", "transform"],
+      "files": []
+    }
+  ]
+}
