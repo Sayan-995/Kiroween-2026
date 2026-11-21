@@ -21,10 +21,12 @@ export interface Loop {
   readonly loopStart: number;
   /** 0 means the end of the file (Web Audio rule). */
   readonly loopEnd: number;
+  /** Time constant in seconds of the fade in and out. Default: a short fade that only stops clicks. */
+  readonly fade?: number;
 }
 
-export type OneShotId = 'shot' | 'reload' | 'reloadBolt' | 'jump' | 'land';
-export type LoopId = 'ambience' | 'walk' | 'sprint';
+export type OneShotId = 'shot' | 'reload' | 'reloadBolt' | 'jump' | 'land' | 'eagleCry';
+export type LoopId = 'ambience' | 'walk' | 'sprint' | 'wings' | 'glide';
 
 export const ONE_SHOTS: Readonly<Record<OneShotId, readonly Clip[]>> = Object.freeze({
   // gunshot1 holds several shots 1 to 1.5 s apart. Only the two slices with a single crack are used: the slices at 2.91 s and
@@ -40,6 +42,8 @@ export const ONE_SHOTS: Readonly<Record<OneShotId, readonly Clip[]>> = Object.fr
   jump: [{ file: 'jump1.wav', gain: 0.8 }],
   // shortcut: no landing recording was provided, so this is one heavy step from the running file, slowed down, upgrade by adding a land sound.
   land: [{ file: 'running1.wav', gain: 0.9, start: 7.08, duration: 0.3, rate: 0.75 }],
+  // The eagle-* files are made from game2/eagle sound by `pnpm eagle-sounds`. This is one cry with its echo.
+  eagleCry: [{ file: 'eagle-shriek.wav', gain: 0.3, jitter: 0.03 }],
 });
 
 export const LOOPS: Readonly<Record<LoopId, Loop>> = Object.freeze({
@@ -48,6 +52,12 @@ export const LOOPS: Readonly<Record<LoopId, Loop>> = Object.freeze({
   walk: { file: 'walking2.wav', gain: 0.17, loopStart: 0, loopEnd: 0 },
   // The one stretch of the recording with evenly spaced steps: 7 steps about 0.34 s apart.
   sprint: { file: 'running1.wav', gain: 0.5, loopStart: 21.04, loopEnd: 23.42 },
+  // 7 wing beats 0.687 s apart.
+  wings: { file: 'eagle-wings.wav', gain: 1.2, loopStart: 0, loopEnd: 0, fade: 0.04 },
+  // The loudest part of one whoosh, stretched. Full volume from the start; the fade is short so it is heard the moment a glide starts.
+  // Most of its energy is below 200 Hz, which small speakers barely play, so the gain is set by the part above 200 Hz: the
+  // loop sits about 6 dB over the ambience there.
+  glide: { file: 'eagle-glide.wav', gain: 0.35, loopStart: 0.25, loopEnd: 0, fade: 0.03 },
 });
 
 /** Every file the cues use, so each is loaded once. */
