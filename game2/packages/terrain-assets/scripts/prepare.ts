@@ -46,6 +46,21 @@ const transformTexture = join(assetsRoot, 'Transformation', 'textures', 'texture
 const transformTarget = join(publicAssets, 'transform');
 // GPU-compressed (KTX2) copies of the textures are made next to the plain ones, see config/texture-compression.json.
 const textureConfigPath = join(game2, 'config', 'texture-compression.json');
+// Kong (game2/king-kong-2005): the FBX names its pictures by absolute paths, some missing, so the client builds the
+// materials itself from these pictures. They are renamed so that the compression step tells normal maps from colour.
+const kongSource = join(game2, 'king-kong-2005');
+const kongModel = join(kongSource, 'source', 'Kong.fbx');
+const kongClips: readonly string[] = ['Orc Idle.fbx', 'Mutant Walking.fbx', 'Running.fbx', 'Unarmed Turn Right 90.fbx', 'Mutant Jump Attack.fbx'];
+const kongMaps: Readonly<Record<string, string>> = {
+  'body_color.jpg': 'KongBody_D.jpg',
+  'body_normal.jpg': 'KongBody_N.jpg',
+  'fur_color.png': 'KongFur_D.png',
+  'fur_normal.jpg': 'KongFur_N.jpg',
+  'eyes_color.jpg': 'KongEyes_D.jpg',
+  'eyes_normal.jpg': 'KongEyes_N.jpg',
+};
+const kongLicense = join(game2, 'config', 'kong-license.txt');
+const kongTarget = join(publicAssets, 'kong');
 // The water pack ("small flat cube of water", CC-BY-4.0), unzipped. The client uses its water picture and its roughness
 // noise on the sea, and its model (a flat 160 x 40 x 171 m slab of water, stretched over the map by the client) as the sea.
 const waterPackRoot = join(terrainSource, 'water');
@@ -137,6 +152,9 @@ for (const name of tppFiles) {
   if (!existsSync(join(tppSource, name))) fail(`missing character file ${join(tppSource, name)}`);
 }
 
+for (const required of [kongModel, kongLicense, ...kongClips.map((name) => join(kongSource, 'animations', name)), ...Object.values(kongMaps).map((name) => join(kongSource, 'source', name))]) {
+  if (!existsSync(required)) fail(`missing Kong file ${required}`);
+}
 for (const required of [rifleModel, ...rifleMaps.map((name) => join(rifleSource, 'textures', name))]) {
   if (!existsSync(required)) fail(`missing rifle file ${required}`);
 }
@@ -162,7 +180,8 @@ if (existsSync(formsManifest)) {
     .safeParse(JSON.parse(readFileSync(formsManifest, 'utf8')));
   if (!formsParsed.success) fail(`invalid ${formsManifest}: ${formsParsed.error.message}`);
   for (const [formId, form] of Object.entries(formsParsed.data.forms)) {
-    if (form.asset === undefined) continue;
+    // Only glTF models list their files; an FBX form (Kong) is copied by its own block below.
+    if (form.asset === undefined || !/\.(gltf|glb)$/i.test(form.asset.model)) continue;
     const from = join(assetsRoot, form.asset.folder);
     const modelPath = join(from, form.asset.model);
     if (!existsSync(modelPath)) fail(`missing model file ${modelPath} (form ${formId})`);
@@ -255,6 +274,12 @@ for (const animal of animalCopies) {
     cpSync(join(animal.from, file), join(animal.to, file));
   }
 }
+rmSync(kongTarget, { recursive: true, force: true });
+mkdirSync(join(kongTarget, 'textures'), { recursive: true });
+cpSync(kongModel, join(kongTarget, 'Kong.fbx'));
+for (const name of kongClips) cpSync(join(kongSource, 'animations', name), join(kongTarget, name));
+cpSync(kongLicense, join(kongTarget, 'license.txt'));
+for (const [target, source] of Object.entries(kongMaps)) cpSync(join(kongSource, 'source', source), join(kongTarget, 'textures', target));
 // The panorama of the change of form.
 rmSync(transformTarget, { recursive: true, force: true });
 mkdirSync(transformTarget, { recursive: true });
@@ -283,6 +308,7 @@ const textureLines = await prepareTextures({
   treesFile: join(publicAssets, 'trees', 'trees.glb'),
   fppTarget,
   rifleTarget,
+  kongTarget,
   panoramaTarget: transformTarget,
   basisTarget: join(publicAssets, 'basis'),
   clientPackageJson: join(game2, 'packages', 'client-web', 'package.json'),
@@ -312,6 +338,7 @@ console.log(`Terrain copied to ${terrainTarget}`);
 console.log(`First-person weapon copied to ${fppTarget}`);
 console.log(`Third-person character (${tppFiles.length} files) copied to ${tppTarget}`);
 console.log(`Rifle copied to ${rifleTarget}`);
+console.log(`Kong copied to ${kongTarget}`);
 if (waterCopied) console.log(`Water pictures copied to ${waterTarget}`);
 console.log(`${animalCopies.length} animal model folder(s) copied to ${join(publicAssets, 'animals')}`);
 if (uiIcons.length > 0) console.log(`${uiIcons.length} wheel icon(s) recoloured to ${uiTarget}`);

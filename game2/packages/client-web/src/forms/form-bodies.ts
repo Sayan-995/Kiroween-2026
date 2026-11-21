@@ -3,7 +3,9 @@ import type { FormId } from '@game2/contracts';
 import type { FormRegistry, FormSpec } from '@game2/sim';
 import type { BodyFactory } from '../view/character/actor-body.js';
 import { createEagleBodyFactory, loadEagleModel } from '../view/character/eagle-body.js';
+import { createKongBodyFactory, loadKongModel } from '../view/character/kong-body.js';
 import { createSnakeBodyFactory, loadSnakeModel } from '../view/character/snake-body.js';
+import type { KongSurroundings } from '../view/character/kong-body.js';
 import type { TextureSource } from '../view/texture-source.js';
 import { startEarly } from '../start-early.js';
 
@@ -12,6 +14,7 @@ interface BodyLoaderContext {
   /** Base URL of the prepared assets, for example `/assets`. */
   readonly assetBase: string;
   readonly textures: TextureSource | undefined;
+  readonly surroundings: KongSurroundings;
 }
 
 /** Loads whatever a form's body needs and returns its factory. Rejects when the files cannot be loaded. */
@@ -34,6 +37,7 @@ const BODY_LOADERS: Readonly<Record<FormId, BodyLoader>> = {
     const skin = files?.['skin'] !== undefined && files['eye'] !== undefined ? { skin: `${folder}/${files['skin']}`, eye: `${folder}/${files['eye']}` } : undefined;
     return createSnakeBodyFactory(await loadSnakeModel(modelUrl(spec, assetBase), skin));
   },
+  kong: async ({ spec, assetBase, textures, surroundings }) => createKongBodyFactory(await loadKongModel(spec, assetBase, textures), spec, surroundings),
 };
 
 export interface FormBodies {
@@ -47,11 +51,11 @@ export interface FormBodies {
  * Starts loading the body of every form in the registry now (all at the same time) and returns the step that collects
  * them. The soldier's factory comes from the character assets, which are given when the bodies are collected.
  */
-export function startFormBodies(registry: FormRegistry, assetBase: string, textures?: TextureSource): (soldier: BodyFactory | undefined) => Promise<FormBodies> {
+export function startFormBodies(registry: FormRegistry, assetBase: string, textures?: TextureSource, surroundings: KongSurroundings = {}): (soldier: BodyFactory | undefined) => Promise<FormBodies> {
   const started = registry.ids().flatMap((id): { id: FormId; body: Promise<BodyFactory> | undefined }[] => {
     if (id === SOLDIER_FORM) return [];
     const loader = BODY_LOADERS[id];
-    return [{ id, body: loader === undefined ? undefined : startEarly(() => loader({ spec: registry.spec(id), assetBase, textures })) }];
+    return [{ id, body: loader === undefined ? undefined : startEarly(() => loader({ spec: registry.spec(id), assetBase, textures, surroundings })) }];
   });
   return async (soldier) => {
     const bodies = new Map<FormId, BodyFactory>();
@@ -72,6 +76,6 @@ export function startFormBodies(registry: FormRegistry, assetBase: string, textu
   };
 }
 /** Makes the body factories of every form in the registry. The soldier's factory comes from the character assets. */
-export function loadFormBodies(registry: FormRegistry, soldier: BodyFactory | undefined, assetBase: string, textures?: TextureSource): Promise<FormBodies> {
-  return startFormBodies(registry, assetBase, textures)(soldier);
+export function loadFormBodies(registry: FormRegistry, soldier: BodyFactory | undefined, assetBase: string, textures?: TextureSource, surroundings: KongSurroundings = {}): Promise<FormBodies> {
+  return startFormBodies(registry, assetBase, textures, surroundings)(soldier);
 }

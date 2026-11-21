@@ -293,6 +293,7 @@ export function createFlier(deps: LocomotionDeps): Locomotion {
     get facing(): Facing {
       return facing();
     },
+    jumpCharge: undefined,
     get diveActive(): boolean {
       return phase === 'dive';
     },

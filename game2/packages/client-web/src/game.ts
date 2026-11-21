@@ -1,7 +1,7 @@
 import type { ActorEvent, Bounds3, ByteSource, Clock, FormId, InputFrame, MovementConfig, PhysicsWorld, PhysicsWorldFactory, PlayerState, RayHit, Vec3 } from '@game2/contracts';
 import { SOLDIER_FORM } from '@game2/contracts';
 import { DEFAULT_RULE_NUMBERS, hitDamage } from '@game2/match-app';
-import { DEFAULT_WEAPON_CONFIG, createFormedPlayerSim, createStepAccumulator, createWeaponSim, findActorHit, isSprinting, resolveSpawn } from '@game2/sim';
+import { DEFAULT_WEAPON_CONFIG, chargedLaunch, createFormedPlayerSim, createStepAccumulator, createWeaponSim, findActorHit, isSprinting, predictLanding, resolveSpawn } from '@game2/sim';
 import type { FormedPlayerSim, TransformResult, WeaponEvent, WeaponState } from '@game2/sim';
 import { readCollisionFile } from '@game2/terrain-assets';
 import {
@@ -32,6 +32,7 @@ import { animalOptions } from './forms/animal-choice.js';
 import { createAnimalWheel } from './forms/animal-wheel.js';
 import { characterObstacles } from './forms/character-obstacles.js';
 import { createDiveAttack } from './forms/dive-attack.js';
+import { createSlamAttack } from './forms/slam-attack.js';
 import { loadFormBodies } from './forms/form-bodies.js';
 import { loadForms } from './forms/forms-config.js';
 import { WHEEL_RADIUS_PX, createAnimalWheelView } from './hud/animal-wheel.js';
@@ -52,6 +53,7 @@ import type { RifleAsset } from './view/character/rifle-asset.js';
 import { createEnvironment, startEnvironmentDownloads } from './view/environment/environment.js';
 import type { Environment } from './view/environment/environment.js';
 import { createImpactEffects } from './view/impact-effects.js';
+import { createLandingMarker } from './view/landing-marker.js';
 import { createPostProcessing } from './view/post-processing.js';
 import type { PostProcessing } from './view/post-processing.js';
 import { createRenderStats, formatRenderStats } from './view/render-stats.js';
@@ -242,7 +244,13 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   const characterLoad = afterExtras(() => loadCharacterAssets({ baseUrl: `${options.assetBase}/tpp` }));
   const rifleLoad = afterExtras(() => loadRifleAsset({ baseUrl: `${options.assetBase}/m16`, textures }));
   // The animals' bodies. The soldier's body is made from the character and the rifle when both are in.
-  const animalBodiesLoad = afterExtras(() => loadFormBodies(forms, undefined, options.assetBase, textures));
+  // The scenery and the physics world are made later; a body asks them only once the game runs.
+  const animalBodiesLoad = afterExtras(() =>
+    loadFormBodies(forms, undefined, options.assetBase, textures, {
+      slamWater: (x, y, z, radius) => scenery?.slamAt(x, y, z, radius),
+      secondsToLanding: (feet, velocity, gravity, airAcceleration) => predictLanding(world, feet, velocity, gravity, airAcceleration)?.seconds,
+    }),
+  );
   const transformSkyLoad = afterExtras(() => createTransformSky(scene, downloadTransformSky(`${options.assetBase}/transform/panorama.jpeg`, textures), forms.transform.effectSeconds));
   const rifleOrNothing: Promise<RifleAsset | undefined> = rifleLoad.catch((cause: unknown) => {
     hud.addWarning(`Rifle model failed to load: ${String(cause)}`);
@@ -330,6 +338,8 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   const impacts = createImpactEffects();
   scene.add(impacts.root);
   const tracers = createShotTracers();
+  const landingMarker = createLandingMarker();
+  scene.add(landingMarker.root);
   scene.add(tracers.root);
 
   // First-person weapon. The game stays playable (without the weapon picture) if it cannot be loaded.
@@ -626,6 +636,16 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
 
   // Forms: the dive hit test, the chase camera, the blend between views and the HUD pieces that depend on the form.
   const diveAttack = createDiveAttack({ sim, registry: forms, actors: () => actors, selfId: mode.selfId });
+  // The same switch that keeps the dive from starting where form attacks are not allowed.
+  const slamAttack = createSlamAttack({ sim, registry: forms, actors: () => actors, selfId: mode.selfId, hurts: mode.formAttacks });
+  const SHAKE_SECONDS = 0.45;
+  const SHAKE_METRES = 0.2;
+  let shakeLeft = 0;
+  /** 0 to 1: how far the chase camera has risen to look over Kong at the ground ahead while a jump charges. */
+  let chargeLift = 0;
+  /** Kong's heading on the last frame of a charge, so the view turns with him when A or D aims the jump. */
+  let chargeYaw: number | undefined;
+  const CHARGE_LIFT_SECONDS = 0.25;
   const diveIndicator = createDiveIndicator(doc, deps.hudRoot);
   const chaseCamera = createChaseCamera(world);
   const viewBlend = createViewBlend(forms.transform.cameraBlendSeconds);
@@ -779,10 +799,19 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       for (const event of weaponStep.events) handleWeaponEvent(event, current);
       if (actors !== undefined) handleActorEvents(actors.step());
       diveAttack.step(previous, current);
+      if (slamAttack.step(current)) shakeLeft = SHAKE_SECONDS;
       const modeStep = mode.onFixedStep(current);
       controlsLocked = modeStep.controls === 'locked';
       pendingTransform = modeStep.transform === true;
-      if (spec.view === 'first-person') director.step({ previous, current, frame: stepInput, weaponEvents: weaponStep.events });
+      director.step({ previous, current, frame: stepInput, weaponEvents: weaponStep.events, form: sim.form, motion: sim.motion });
+    }
+    // While a jump charges, A and D turn Kong to aim it: the view turns with him, so the marker stays ahead.
+    if (sim.jumpCharge !== undefined && current.grounded) {
+      const yawNow = sim.facing.yaw;
+      if (chargeYaw !== undefined) rig.setYaw(rig.yaw + (yawNow - chargeYaw));
+      chargeYaw = yawNow;
+    } else {
+      chargeYaw = undefined;
     }
     const view = forms.spec(sim.form);
     const chase = view.view === 'chase' ? view.chase : undefined;
@@ -802,9 +831,23 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       rig.update(camera, feet, deltaSeconds);
       viewmodel?.update(deltaSeconds, { speed, sprinting, grounded: current.grounded, aiming });
     } else {
-      chaseCamera.update(camera, feet, rig.yaw, rig.pitch, deltaSeconds, chase, !current.grounded);
+      // While a jump charges on the ground the camera eases up and back and looks down more, to see the landing marker over Kong.
+      const charging = sim.jumpCharge !== undefined && current.grounded;
+      chargeLift += ((charging ? 1 : 0) - chargeLift) * (1 - Math.exp(-deltaSeconds / CHARGE_LIFT_SECONDS));
+      const lifted =
+        chargeLift < 0.001
+          ? chase
+          : { ...chase, groundHeight: chase.groundHeight + 2.2 * chargeLift, groundDistance: chase.groundDistance + 1.5 * chargeLift, groundMaxPitchDeg: chase.groundMaxPitchDeg - 15 * chargeLift };
+      chaseCamera.update(camera, feet, rig.yaw, rig.pitch, deltaSeconds, lifted, !current.grounded);
     }
     viewBlend.apply(camera, deltaSeconds);
+    if (shakeLeft > 0) {
+      // A slight shake that dies out; the chase camera sets its position fresh each frame, so the offset does not build up.
+      shakeLeft = Math.max(0, shakeLeft - deltaSeconds);
+      const amount = (SHAKE_METRES * shakeLeft) / SHAKE_SECONDS;
+      camera.position.y += amount * Math.sin(shakeLeft * 90);
+      camera.position.x += 0.5 * amount * Math.sin(shakeLeft * 70);
+    }
     // A test spot over the whole map puts the camera away from the eyes; the look angles still come from the rig.
     const routeEye = route?.eye;
     if (routeEye !== undefined) camera.position.set(routeEye.x, routeEye.y, routeEye.z);
@@ -826,6 +869,24 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     }
     rig.setLookScale(Math.tan((worldFov * Math.PI) / 360) / Math.tan((options.fovDeg * Math.PI) / 360));
     impacts.update(now / 1000);
+    // A charged jump shows where it will land: from the launch it would get now while charging, from the real arc in the air.
+    const jumpCharge = sim.jumpCharge;
+    if (jumpCharge === undefined) {
+      landingMarker.hide();
+    } else {
+      let velocity = current.velocity;
+      if (current.grounded) {
+        const launch = chargedLaunch(view, jumpCharge);
+        const yaw = sim.facing.yaw;
+        velocity = { x: -Math.sin(yaw) * launch.forwardSpeed, y: launch.upSpeed, z: -Math.cos(yaw) * launch.forwardSpeed };
+      }
+      const landing = predictLanding(world, current.position, velocity, view.ground.gravity, view.ground.airAcceleration);
+      // The arc lands on the solid ground, which under see-through water is the bed: the marker floats on the surface instead.
+      const surface = landing === null ? undefined : scenery?.waterSurfaceAt(landing.point.x, landing.point.z);
+      if (landing === null) landingMarker.hide();
+      else if (surface !== undefined && surface > landing.point.y) landingMarker.show({ x: landing.point.x, y: surface, z: landing.point.z }, { x: 0, y: 1, z: 0 });
+      else landingMarker.show(landing.point, landing.normal);
+    }
     tracers.update(now / 1000);
     actors?.update(plan.alpha, deltaSeconds);
     skyCenter.x = feet.x;

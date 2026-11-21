@@ -1,4 +1,5 @@
-import type { InputFrame, PlayerState } from '@game2/contracts';
+import type { FormId, InputFrame, PlayerState } from '@game2/contracts';
+import { SOLDIER_FORM } from '@game2/contracts';
 import { isSprinting } from '@game2/sim';
 import type { WeaponEvent } from '@game2/sim';
 import type { SoundPlayer } from './sound-player.js';
@@ -19,6 +20,9 @@ export interface SoundStep {
   readonly current: PlayerState;
   readonly frame: InputFrame;
   readonly weaponEvents: readonly WeaponEvent[];
+  /** The player's form after the step, and what its body is doing ('' when the form has no phases). */
+  readonly form: FormId;
+  readonly motion: string;
 }
 
 export interface SoundDirector {
@@ -40,6 +44,9 @@ const LANDING_MIN_FALL_SPEED = 3;
 /** Fall speed (m/s) at which the landing is at full volume, and the quietest landing that is played. */
 const LANDING_FULL_FALL_SPEED = 12;
 const LANDING_MIN_VOLUME = 0.4;
+const EAGLE_FORM: FormId = 'eagle';
+/** Plays the wing beats of the recording (0.687 s apart) as fast as the flap animation (0.8 s per beat). */
+const WINGS_RATE = 0.687 / 0.8;
 
 /** Turns what happens in the simulation into sounds. It reads the simulation and never changes it. */
 export function createSoundDirector(deps: SoundDirectorDeps): SoundDirector {
@@ -50,9 +57,20 @@ export function createSoundDirector(deps: SoundDirectorDeps): SoundDirector {
   let fallSpeed = 0;
   // The game starts and respawns in the air, and that first touchdown is not a landing the player caused.
   let ignoreLanding = true;
+  let lastForm: FormId | undefined;
+  let lastMotion = '';
 
   return {
-    step({ previous, current, frame, weaponEvents }): void {
+    step({ previous, current, frame, weaponEvents, form, motion }): void {
+      // The eagle cries when the player becomes one (not when the game starts as one) and when it starts a dive.
+      if (form === EAGLE_FORM && ((lastForm !== undefined && lastForm !== form) || (motion === 'dive' && lastMotion !== 'dive'))) player.playOneShot('eagleCry');
+      lastForm = form;
+      lastMotion = motion;
+      player.setLoop('wings', motion === 'takeoff' || motion === 'flap', WINGS_RATE);
+      player.setLoop('glide', motion === 'glide' || motion === 'dive');
+      // The jump, landing and step sounds are the soldier's.
+      const soldier = form === SOLDIER_FORM;
+
       for (const event of weaponEvents) {
         if (event === 'shot') {
           player.playOneShot('shot');
@@ -68,13 +86,13 @@ export function createSoundDirector(deps: SoundDirectorDeps): SoundDirector {
         ignoreLanding = true;
       }
 
-      if (previous.grounded && !current.grounded && current.velocity.y > 0) player.playOneShot('jump');
+      if (soldier && previous.grounded && !current.grounded && current.velocity.y > 0) player.playOneShot('jump');
 
       if (!current.grounded) {
         airSeconds += stepSeconds;
         fallSpeed = Math.max(fallSpeed, -current.velocity.y);
       } else if (!previous.grounded) {
-        if (!ignoreLanding && airSeconds >= LANDING_MIN_AIR_SECONDS && fallSpeed >= LANDING_MIN_FALL_SPEED) {
+        if (soldier && !ignoreLanding && airSeconds >= LANDING_MIN_AIR_SECONDS && fallSpeed >= LANDING_MIN_FALL_SPEED) {
           player.playOneShot('land', { volume: Math.min(1, Math.max(LANDING_MIN_VOLUME, fallSpeed / LANDING_FULL_FALL_SPEED)) });
         }
         ignoreLanding = false;
@@ -83,9 +101,9 @@ export function createSoundDirector(deps: SoundDirectorDeps): SoundDirector {
       }
 
       const speed = Math.hypot(current.velocity.x, current.velocity.z);
-      const sprinting = current.grounded && isSprinting(frame) && speed > SPRINT_MIN_SPEED;
+      const sprinting = soldier && current.grounded && isSprinting(frame) && speed > SPRINT_MIN_SPEED;
       player.setLoop('sprint', sprinting, stepRate(speed, sprintSpeed));
-      player.setLoop('walk', current.grounded && !sprinting && speed > WALK_MIN_SPEED, stepRate(speed, walkSpeed));
+      player.setLoop('walk', soldier && current.grounded && !sprinting && speed > WALK_MIN_SPEED, stepRate(speed, walkSpeed));
     },
   };
 }

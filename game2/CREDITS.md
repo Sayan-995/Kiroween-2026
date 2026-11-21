@@ -51,3 +51,10 @@ File: `assets/shooter/source/Stormtrooper shooting 1.glb`.
 - License: unknown, to be filled in before the game is shared
 
 The folder has no license file. The model looks like a Star Wars character, so check that its license allows your use before sharing the game.
+## Kong
+Files: `king-kong-2005/` (model `source/Kong.fbx`, its pictures, and the Mixamo clips in `animations/`), credit text in `config/kong-license.txt`.
+- Author: unknown, to be filled in before the game is shared
+- Source: unknown, to be filled in before the game is shared
+- License: unknown, to be filled in before the game is shared
+- Animations: Mixamo (Adobe). The left turn is the right turn mirrored in code.
+The model looks like King Kong (2005), which is film property, so check that its license allows your use before sharing the game.
