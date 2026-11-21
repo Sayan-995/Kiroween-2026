@@ -73,7 +73,8 @@ export function createHud(doc: Document, root: HTMLElement): Hud {
 
   const hint = styled(doc, 'div', 'position:absolute;bottom:24px;left:0;right:0;text-align:center;font:16px system-ui,sans-serif;');
   hint.id = 'hud-hint';
-  const warnings = styled(doc, 'div', 'position:absolute;top:8px;right:8px;max-width:40vw;font:12px monospace;color:#ffd27a;text-align:right;');
+  // Under the mini map, which takes the top right corner.
+  const warnings = styled(doc, 'div', 'position:absolute;top:200px;right:8px;max-width:40vw;font:12px monospace;color:#ffd27a;text-align:right;');
   warnings.id = 'hud-warnings';
   const fatalBox = styled(doc, 'div', 'position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(20,0,0,0.85);font:18px system-ui,sans-serif;padding:24px;text-align:center;');
   fatalBox.id = 'hud-fatal';

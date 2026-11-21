@@ -76,7 +76,7 @@ Other scripts: `pnpm lint`, `pnpm test` (no tests yet), `pnpm spike` (headless p
 | Space | Jump (one jump per press, no double jump). As the eagle on the ground: take off |
 | T | Change into the animal picked on the start screen (eagle or snake) and back, see Transformation. In a match the animal lasts 30 s |
 | Mouse | Look around (click the game first to lock the pointer, Esc releases it) |
-| Tab (hold) | Leaderboard (in a match) |
+| Tab (hold) | Leaderboard (in a match). The mini map in the top right corner shows the whole island from above (north up) with you as a yellow arrow that turns with your view; other players are not on it |
 | M | Mute or unmute all sound |
 | F3 | Show or hide the debug panel |
 | F4 | Show or hide the collision wireframe |
