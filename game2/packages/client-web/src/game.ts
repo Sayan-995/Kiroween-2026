@@ -76,6 +76,7 @@ import { loadViewmodel } from './view/viewmodel.js';
 import type { Viewmodel } from './view/viewmodel.js';
 import type { LoadReporter } from './hud/load-progress.js';
 import type { EntrancePanels } from './hud/panel-handle.js';
+import { stageNameAt } from './start/entrance-theme.js';
 
 export interface GameDeps {
   readonly win: Window;
@@ -191,7 +192,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     return undefined;
   }
 
-  deps.loader?.setProgress(0.12, 'INITIALIZING GRAPHICS & SHADER PIPELINE', 'Configuring WebGL 2.0 ACES tone mapping & postprocessing...');
+  deps.loader?.setProgress(0.12, stageNameAt(0.12), 'Configuring WebGL 2.0 ACES tone mapping & postprocessing...');
 
   // Renderer with two layers: the world, then the weapon on top (so it never clips into walls).
   const renderer = new WebGLRenderer({ canvas, antialias: true });
@@ -268,7 +269,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   });
 
   // Terrain (visual). Without it nothing starts.
-  deps.loader?.setProgress(0.28, 'DOWNLINKING ISLAND TOPOLOGY', 'Parsing 3D terrain glTF & KTX2 surface textures...');
+  deps.loader?.setProgress(0.28, stageNameAt(0.28), 'Parsing 3D terrain glTF & KTX2 surface textures...');
   let terrainView: Object3D;
   try {
     terrainView = await terrainLoad;
@@ -282,7 +283,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   }
 
   // Collision data and physics.
-  deps.loader?.setProgress(0.48, 'BUILDING RAPIER-3D COLLISION MESH', 'Generating spatial BVH trimesh (102,683 triangles)...');
+  deps.loader?.setProgress(0.48, stageNameAt(0.48), 'Generating spatial BVH trimesh (102,683 triangles)...');
   await yieldToPage();
   const file = await collisionLoad;
   if (!file.ok) {
@@ -315,7 +316,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   const weapon = createWeaponSim(weaponConfig);
 
   // Look of the world: sky, haze, sun and shadows, ground and foliage materials, scattered plants. The game plays without it.
-  deps.loader?.setProgress(0.66, 'CALIBRATING ATMOSPHERE & FOLIAGE BIOME', 'Generating dynamic atmospheric haze, sun shadows & flora...');
+  deps.loader?.setProgress(0.66, stageNameAt(0.66), 'Generating dynamic atmospheric haze, sun shadows & flora...');
   await yieldToPage();
   let scenery: Environment | undefined;
   try {
@@ -377,7 +378,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   menuCamera.start();
 
   // First-person weapon. The game stays playable (without the weapon picture) if it cannot be loaded.
-  deps.loader?.setProgress(0.82, 'ARMING WEAPON PLATFORMS', 'Loading first-person M16 weapon rig & CQB optics...');
+  deps.loader?.setProgress(0.82, stageNameAt(0.82), 'Loading first-person M16 weapon rig & CQB optics...');
   await yieldToPage();
   let viewmodel: Viewmodel | undefined;
   try {
@@ -389,7 +390,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
 
   // Other characters (an NPC, remote players), the animals, the transformation picture and the real trees: the game starts
   // with all of them in, so everything is drawn together from the first frame.
-  deps.loader?.setProgress(0.92, 'SYNCHRONIZING SQUAD, WILDLIFE & FOREST', 'Binding third-person characters, the eagle and the trees...');
+  deps.loader?.setProgress(0.92, stageNameAt(0.92), 'Binding third-person characters, the eagle and the trees...');
   await yieldToPage();
   // One body per form. A form whose body fails to load is left out of the game, with a warning.
   const bodies = new Map<FormId, BodyFactory>();
@@ -413,7 +414,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
 
   // The first change of form would otherwise compile the animal's and the orb's shaders and upload the panorama mid-game.
   // Do it now, while loading. A failure here only means the first change of form may stutter.
-  deps.loader?.setProgress(0.97, 'PRIMING SHADER CACHE', 'Compiling character, animal & transformation shaders...');
+  deps.loader?.setProgress(0.97, stageNameAt(0.97), 'Compiling character, animal & transformation shaders...');
   await yieldToPage();
   try {
     const sky = transformSky;
@@ -443,7 +444,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     console.warn(`The first frame could not be drawn ahead: ${String(cause)}`);
   }
   await yieldToPage();
-  deps.loader?.setProgress(1, 'ISLAND LOADED', 'Standing by for deployment...');
+  deps.loader?.setProgress(1, stageNameAt(1), 'Standing by for deployment...');
 
   // The island is loaded. The rest depends on how the player plays, which the start screen and the lobby decide.
   const mode = await deps.mode;

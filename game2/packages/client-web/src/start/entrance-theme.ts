@@ -262,16 +262,40 @@ export const ENTRANCE_CSS = `
   transition: transform var(--ent-slide) ease;
 }
 .ent-bar:hover .ent-bar-track, .ent-bar-active .ent-bar-track { transform: scaleY(1); }
+.ent-bar-inline {
+  position: static;
+  padding: 0;
+  background: none;
+}
+.ent-bar-inline .ent-bar-track { transform: none; }
+.ent-bar-percent { font-variant-numeric: tabular-nums; }
+.ent-bar-check { display: none; margin-right: 6px; color: #9cc08a; }
+.ent-bar-done .ent-bar-check { display: inline; }
+.ent-bar-note { min-height: 0; color: var(--ent-coral); font-weight: 500; }
+.ent-bar-note:empty { display: none; }
 .ent-bar-fill {
+  position: relative;
   height: 100%;
   width: 100%;
   background: repeating-linear-gradient(100deg, var(--ent-amber) 0 14px, #f0b85a 14px 20px);
-  transform: scaleX(0);
-  transform-origin: left center;
+  transform: translateX(-100%);
   transition: transform var(--ent-slide) ease;
 }
+.ent-bar-fill::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 22px;
+  background:
+    radial-gradient(circle at 100% 50%, rgba(244,239,226,0.85) 0 2px, transparent 7px) 0 0 / 22px 10px repeat-y,
+    linear-gradient(90deg, rgba(232,163,61,0), rgba(244,239,226,0.5));
+}
 .ent-bar-done .ent-bar-fill { background: #9cc08a; }
+.ent-bar-done .ent-bar-fill::after { display: none; }
 .ent-bar-failed .ent-bar-fill { background: var(--ent-coral); }
+.ent-bar-failed .ent-bar-fill::after { display: none; }
 
 .ent-lobby-row {
   display: flex;
