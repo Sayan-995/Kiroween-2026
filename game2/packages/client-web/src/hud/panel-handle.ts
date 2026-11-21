@@ -10,16 +10,3 @@ export interface EntrancePanels {
   readonly settings: PanelHandle;
   readonly credits: PanelHandle;
 }
-
-/**
- * The handle of a panel. A panel that does not offer one yet gets a handle that does nothing, so the entrance can be
- * wired before every panel returns its own.
- */
-export function panelHandleOf(panel: object | void): PanelHandle {
-  const source: Partial<PanelHandle> = panel ?? {};
-  return {
-    open: () => source.open?.(),
-    close: () => source.close?.(),
-    toggle: () => source.toggle?.(),
-  };
-}

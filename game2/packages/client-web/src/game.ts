@@ -75,7 +75,6 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { loadViewmodel } from './view/viewmodel.js';
 import type { Viewmodel } from './view/viewmodel.js';
 import type { LoadReporter } from './hud/load-progress.js';
-import { panelHandleOf } from './hud/panel-handle.js';
 import type { EntrancePanels } from './hud/panel-handle.js';
 
 export interface GameDeps {
@@ -225,7 +224,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     post.setBloomAllowed(quality.settings.bloom);
   });
   const settingsPanel = createSettingsPanel(doc, deps.hudRoot, quality, FIRST_RUN_RULE);
-  deps.onPanels?.({ settings: panelHandleOf(settingsPanel), credits: panelHandleOf(creditsPanel) });
+  deps.onPanels?.({ settings: settingsPanel, credits: creditsPanel });
   const resize = (): void => {
     renderer.setSize(win.innerWidth, win.innerHeight, false);
     post.resize(win.innerWidth, win.innerHeight);
