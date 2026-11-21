@@ -1,15 +1,36 @@
 import { DISPLAY_NAME_PATTERN } from '@game2/match-app';
 import { createLoadingBar } from '../hud/loading-bar.js';
+import type { LoadingBar } from '../hud/loading-bar.js';
 import type { ProgressView } from '../hud/load-progress.js';
+import { GAME_TITLE, THEME, installEntranceStyles, tipAt } from './entrance-theme.js';
 import { ROOM_CODE_LENGTH, ROOM_CODE_PATTERN, normalizeRoomCode } from './room-code.js';
 
 export type StartChoice = { readonly kind: 'offline' } | { readonly kind: 'create'; readonly name: string } | { readonly kind: 'join'; readonly code: string; readonly name: string };
+
+/** The screens of the entrance shell, one at a time. Settings and Credits are panels over `home`, not screens. */
+export type EntranceScreen = 'loading' | 'home' | 'rooms';
+
+/** Runs `callback` after `ms` milliseconds and returns a function that cancels it. Injected so tests can drive time. */
+export type Schedule = (ms: number, callback: () => void) => () => void;
+
+/** The handles the entrance uses to open the Settings and Credits panels (they come from the game through `onPanels`). */
+export interface EntrancePanelHandles {
+  open(which: 'settings' | 'credits'): void;
+}
 
 export interface StartScreenOptions {
   /** Name to put in the field, for example the one remembered from last time. */
   readonly name: string;
   /** Code to put in the field, for example from `?room=` in the address. */
   readonly code: string;
+  /** The visitor asked for less motion: screens change without waiting for a fade. Default: false. */
+  readonly reducedMotion?: boolean;
+  /** Opens Settings and Credits from Home. Default: none. */
+  readonly panels?: EntrancePanelHandles;
+  /** Timers for the tip rotation and the fades. Default: the page's `setTimeout`. */
+  readonly schedule?: Schedule;
+  /** The element that holds the in-game buttons. It gets the `entrance-active` class (the game removes it when the mode is chosen). */
+  readonly hudRoot?: HTMLElement;
 }
 
 /** The start screen also shows how far the island has loaded, since it loads from the moment the page opens. */
@@ -23,6 +44,13 @@ export interface StartScreen extends ProgressView {
   dispose(): void;
 }
 
+/** How long the full bar shows its done state before Home takes over. */
+export const DONE_HOLD_MS = 400;
+/** How often the tip line changes. */
+export const TIP_INTERVAL_MS = 5000;
+/** The fade between screens; it is the Theme's `fade` duration. */
+export const FADE_MS = Number.parseInt(THEME.motion.fade, 10);
+
 /** Checks a display name typed by the player. Returns the reason it is not valid, or undefined. */
 export function displayNameProblem(name: string): string | undefined {
   if (name.length === 0) return 'Type a name first.';
@@ -31,95 +59,249 @@ export function displayNameProblem(name: string): string | undefined {
   return undefined;
 }
 
-const PANEL_CSS =
-  'position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 40%,rgba(20,40,60,0.92),rgba(5,10,18,0.97));color:#fff;font:15px system-ui,sans-serif;';
-const CARD_CSS = 'width:min(420px,90vw);max-height:88vh;overflow-y:auto;padding:28px;border-radius:10px;background:rgba(0,0,0,0.45);box-shadow:0 8px 32px rgba(0,0,0,0.5);display:flex;flex-direction:column;gap:14px;';
-const INPUT_CSS = 'padding:10px 12px;border-radius:6px;border:1px solid #567;background:#0d1620;color:#fff;font:16px system-ui,sans-serif;';
-const BUTTON_CSS = 'padding:10px 14px;border-radius:6px;border:0;font:600 15px system-ui,sans-serif;cursor:pointer;';
+function el<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, className: string): HTMLElementTagNameMap[K] {
+  const element = doc.createElement(tag);
+  element.className = className;
+  return element;
+}
 
-/** The first page: a name, then create a room, join one with a code, or practise alone. Text only, never HTML. */
+function pageSchedule(doc: Document): Schedule {
+  const view = doc.defaultView;
+  return (ms, callback) => {
+    if (view === null) return () => undefined;
+    const handle = view.setTimeout(callback, ms);
+    return () => view.clearTimeout(handle);
+  };
+}
+
+/** What the shell needs from one built screen: its root, what to focus when it appears, and how to react to busy and message changes. */
+interface BuiltScreen {
+  readonly root: HTMLElement;
+  focus(): void;
+  setBusy(busy: boolean): void;
+  setMessage(text: string): void;
+}
+
+/**
+ * The entrance shell. It opens in `loading` (title, rotating tip, bottom loader, over a poster with fog), and moves to `home`
+ * about 400 ms after the progress reaches 1. Home and Room_Choice are built only when first shown, so no button exists while
+ * the island loads. Text only, never HTML.
+ */
 export function createStartScreen(doc: Document, options: StartScreenOptions): StartScreen {
-  const panel = doc.createElement('div');
-  panel.id = 'start-screen';
-  panel.style.cssText = PANEL_CSS;
-  const card = doc.createElement('div');
-  card.style.cssText = CARD_CSS;
-  panel.append(card);
+  installEntranceStyles(doc);
+  const reduced = options.reducedMotion ?? false;
+  const schedule = options.schedule ?? pageSchedule(doc);
+  options.hudRoot?.classList.add('entrance-active');
 
-  const title = doc.createElement('h1');
-  title.textContent = 'Battle on the island';
-  title.style.cssText = 'margin:0 0 4px;font:700 26px system-ui,sans-serif;';
+  // Poster: a gradient with two fog layers, under every screen.
+  const poster = el(doc, 'div', 'ent-poster');
+  poster.setAttribute('aria-hidden', 'true');
+  poster.append(el(doc, 'div', 'ent-fog ent-fog-a'), el(doc, 'div', 'ent-fog ent-fog-b'));
 
-  const label = (text: string): HTMLLabelElement => {
-    const element = doc.createElement('label');
+  // Loading screen: title, tip, Bottom_Loader. No controls.
+  const loadingRoot = el(doc, 'div', 'ent-root ent-loading');
+  loadingRoot.id = 'start-screen';
+  const loadingTitle = el(doc, 'h1', 'ent-title');
+  loadingTitle.textContent = GAME_TITLE;
+  const tip = el(doc, 'p', 'ent-tip');
+  tip.textContent = tipAt(0);
+  loadingRoot.append(loadingTitle, tip);
+  const loadBar: LoadingBar = createLoadingBar(doc, { id: 'start-load', label: 'Preparing the island', layout: 'bottom' });
+  doc.body.append(poster, loadingRoot, loadBar.element);
+
+  let screen: EntranceScreen = 'loading';
+  let disposed = false;
+  let failed = false;
+  let finished = false;
+  let busy = false;
+  let messageText = '';
+  let pending: ((choice: StartChoice) => void) | undefined;
+  let built: { readonly home?: BuiltScreen; readonly rooms?: BuiltScreen } = {};
+  const cancels = new Set<() => void>();
+
+  const later = (ms: number, callback: () => void): void => {
+    const cancel = schedule(ms, () => {
+      cancels.delete(cancel);
+      callback();
+    });
+    cancels.add(cancel);
+  };
+
+  let tipIndex = 0;
+  const rotateTip = (): void => {
+    if (screen !== 'loading') return;
+    tipIndex += 1;
+    tip.textContent = tipAt(tipIndex);
+    later(TIP_INTERVAL_MS, rotateTip);
+  };
+  later(TIP_INTERVAL_MS, rotateTip);
+
+  /** Hands the choice to whoever waits in `choose()`. */
+  const resolveChoice = (choice: StartChoice): void => {
+    if (busy || pending === undefined) return;
+    const resolve = pending;
+    pending = undefined;
+    resolve(choice);
+  };
+
+  /**
+   * Extension point for Home (task 4.3): the screen with Play, Practice Solo, Settings and Credits.
+   * Until then Home shows the room choice form, so the way into a room keeps working.
+   */
+  const buildHome = (): BuiltScreen => buildRooms();
+
+  /**
+   * Extension point for Room_Choice (task 4.4): the name, Create room, code and Join. Until then this is the existing form
+   * with its validation, and a button for practising alone.
+   */
+  const buildRooms = (): BuiltScreen => buildChoiceForm(doc, options, resolveChoice, () => busy);
+
+  const show = (next: 'home' | 'rooms'): void => {
+    const previous = screen;
+    screen = next;
+    let target = built[next];
+    if (target === undefined) {
+      target = next === 'home' ? buildHome() : buildRooms();
+      built = { ...built, [next]: target };
+      target.setMessage(messageText);
+      target.setBusy(busy);
+      target.root.classList.add('ent-fading');
+      doc.body.append(target.root);
+      void target.root.offsetWidth;
+    }
+    target.root.classList.remove('ent-fading', 'ent-hidden');
+    target.focus();
+    if (previous === 'loading') {
+      loadingRoot.classList.add('ent-fading');
+      loadBar.dispose();
+      later(reduced ? 0 : FADE_MS, () => loadingRoot.remove());
+    } else {
+      built[previous === 'home' ? 'home' : 'rooms']?.root.classList.add('ent-hidden');
+    }
+  };
+
+  return {
+    choose() {
+      return new Promise<StartChoice>((resolve) => {
+        pending = resolve;
+      });
+    },
+    setBusy(next, text) {
+      busy = next;
+      if (text !== undefined) messageText = text;
+      for (const target of [built.home, built.rooms]) {
+        target?.setBusy(busy);
+        if (text !== undefined) target?.setMessage(text);
+      }
+    },
+    showMessage(text) {
+      messageText = text;
+      for (const target of [built.home, built.rooms]) target?.setMessage(text);
+    },
+    setProgress(progress, stage) {
+      if (disposed || failed || finished || screen !== 'loading') return;
+      if (progress >= 1) {
+        finished = true;
+        loadBar.setDone('Island ready');
+        later(DONE_HOLD_MS, () => {
+          if (!disposed && !failed && screen === 'loading') show('home');
+        });
+      } else {
+        loadBar.setProgress(progress, stage);
+      }
+    },
+    setLoadFailed() {
+      if (disposed || finished || screen !== 'loading') return;
+      failed = true;
+      loadBar.setFailed('The island could not be loaded. Reload the page to try again.');
+    },
+    dispose() {
+      disposed = true;
+      pending = undefined;
+      for (const cancel of cancels) cancel();
+      cancels.clear();
+      loadBar.dispose();
+      loadingRoot.remove();
+      built.home?.root.remove();
+      built.rooms?.root.remove();
+      poster.remove();
+    },
+  };
+}
+
+/**
+ * The name, create, join-by-code and practise form that the entrance has had so far, in the Theme.
+ * Validation, busy state and messages are the same as before.
+ */
+function buildChoiceForm(doc: Document, options: StartScreenOptions, onChoice: (choice: StartChoice) => void, isBusy: () => boolean): BuiltScreen {
+  const root = el(doc, 'div', 'ent-root ent-rooms');
+  root.id = 'start-choice';
+  const card = el(doc, 'div', 'ent-plate');
+  root.append(card);
+
+  const title = el(doc, 'h1', 'ent-title');
+  title.style.fontSize = 'clamp(28px, 5vw, 44px)';
+  title.textContent = GAME_TITLE;
+
+  const label = (text: string, forId: string): HTMLLabelElement => {
+    const element = el(doc, 'label', 'ent-label');
     element.textContent = text;
-    element.style.cssText = 'font:600 13px system-ui,sans-serif;color:#9bb;';
+    element.htmlFor = forId;
     return element;
   };
-  const button = (text: string, background: string): HTMLButtonElement => {
-    const element = doc.createElement('button');
+  const button = (text: string, id: string, primary: boolean): HTMLButtonElement => {
+    const element = el(doc, 'button', primary ? 'ent-button ent-button-primary' : 'ent-button');
     element.type = 'button';
+    element.id = id;
     element.textContent = text;
-    element.style.cssText = `${BUTTON_CSS}background:${background};color:#fff;`;
     return element;
   };
 
-  const nameInput = doc.createElement('input');
+  const nameInput = el(doc, 'input', 'ent-input');
   nameInput.id = 'start-name';
   nameInput.maxLength = 16;
   nameInput.autocomplete = 'off';
   nameInput.placeholder = 'Your name';
   nameInput.value = options.name;
-  nameInput.style.cssText = INPUT_CSS;
-  const nameProblem = doc.createElement('div');
-  nameProblem.style.cssText = 'min-height:18px;color:#ff8080;font-size:13px;';
+  const nameProblem = el(doc, 'div', 'ent-problem');
+  nameProblem.setAttribute('aria-live', 'polite');
 
-  const createButton = button('Create room', '#2f7d4f');
-  createButton.id = 'start-create';
+  const createButton = button('Create room', 'start-create', true);
 
-  const codeRow = doc.createElement('div');
-  codeRow.style.cssText = 'display:flex;gap:8px;';
-  const codeInput = doc.createElement('input');
+  const codeRow = el(doc, 'div', 'ent-row');
+  const codeInput = el(doc, 'input', 'ent-input');
   codeInput.id = 'start-code';
   codeInput.maxLength = ROOM_CODE_LENGTH + 4;
   codeInput.placeholder = 'Room code';
   codeInput.autocomplete = 'off';
   codeInput.spellcheck = false;
   codeInput.value = normalizeRoomCode(options.code);
-  codeInput.style.cssText = `${INPUT_CSS}flex:1;letter-spacing:4px;text-transform:uppercase;`;
-  const joinButton = button('Join', '#2f5f9d');
-  joinButton.id = 'start-join';
+  codeInput.style.letterSpacing = '4px';
+  codeInput.style.textTransform = 'uppercase';
+  const joinButton = button('Join', 'start-join', false);
   codeRow.append(codeInput, joinButton);
 
-  const offlineButton = button('Practice offline', '#444c55');
-  offlineButton.id = 'start-offline';
+  const offlineButton = button('Practice offline', 'start-offline', false);
 
-  const message = doc.createElement('div');
+  const message = el(doc, 'div', 'ent-message');
   message.id = 'start-message';
-  message.style.cssText = 'min-height:20px;color:#ffcc66;font-size:14px;white-space:pre-wrap;';
+  message.setAttribute('aria-live', 'polite');
 
-  const loadBar = createLoadingBar(doc, { id: 'start-load', label: 'Preparing the island' });
-  loadBar.element.style.cssText = 'margin-top:4px;padding-top:14px;border-top:1px solid rgba(0,240,255,0.15);';
-
-  card.append(title, label('Name'), nameInput, nameProblem, createButton, label('Join a friend'), codeRow, offlineButton, message, loadBar.element);
-  doc.body.append(panel);
-
-  let busy = false;
-  let pending: ((choice: StartChoice) => void) | undefined;
+  card.append(title, label('Name', 'start-name'), nameInput, nameProblem, createButton, label('Join a friend', 'start-code'), codeRow, offlineButton, message);
 
   const typedName = (): string => nameInput.value.trim();
   const typedCode = (): string => normalizeRoomCode(codeInput.value);
 
   const refresh = (): void => {
+    const busy = isBusy();
     createButton.disabled = busy;
     offlineButton.disabled = busy;
     joinButton.disabled = busy || !ROOM_CODE_PATTERN.test(typedCode());
-    for (const element of [createButton, joinButton, offlineButton]) element.style.opacity = element.disabled ? '0.5' : '1';
   };
 
-  /** Hands the choice to whoever waits in `choose()`, after checking the name for the two online choices. */
+  /** Checks the name for the two online choices, then passes the choice on. */
   const pick = (choice: StartChoice): void => {
-    if (busy || pending === undefined) return;
+    if (isBusy()) return;
     if (choice.kind !== 'offline') {
       const problem = displayNameProblem(typedName());
       nameProblem.textContent = problem ?? '';
@@ -128,9 +310,7 @@ export function createStartScreen(doc: Document, options: StartScreenOptions): S
         return;
       }
     }
-    const resolve = pending;
-    pending = undefined;
-    resolve(choice);
+    onChoice(choice);
   };
 
   nameInput.addEventListener('input', () => {
@@ -149,33 +329,12 @@ export function createStartScreen(doc: Document, options: StartScreenOptions): S
   offlineButton.addEventListener('click', () => pick({ kind: 'offline' }));
 
   refresh();
-  (options.name === '' ? nameInput : codeInput).focus();
-
   return {
-    choose() {
-      return new Promise<StartChoice>((resolve) => {
-        pending = resolve;
-      });
-    },
-    setBusy(next, text) {
-      busy = next;
-      if (text !== undefined) message.textContent = text;
-      refresh();
-    },
-    showMessage(text) {
+    root,
+    focus: () => (options.name === '' ? nameInput : codeInput).focus(),
+    setBusy: () => refresh(),
+    setMessage: (text) => {
       message.textContent = text;
-    },
-    setProgress(progress, stage) {
-      if (progress >= 1) loadBar.setDone('Island ready, no wait in the match');
-      else loadBar.setProgress(progress, stage);
-    },
-    setLoadFailed() {
-      loadBar.setFailed('The island could not be loaded. Reload the page to try again.');
-    },
-    dispose() {
-      pending = undefined;
-      loadBar.dispose();
-      panel.remove();
     },
   };
 }
