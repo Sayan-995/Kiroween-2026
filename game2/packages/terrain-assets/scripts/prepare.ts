@@ -67,6 +67,25 @@ function readGltfJson(path: string): unknown {
   return JSON.parse(bytes.subarray(20, 20 + jsonLength).toString('utf8'));
 }
 
+/** Pale omnitrix green of the wheel glyphs, matching the brighter fill of the lit wedge in the client. */
+const UI_ICON_COLOR = '#d6ffe4';
+
+/**
+ * Turns a game-icons.net SVG (a white shape over a black background square) into a wheel glyph: the opaque black
+ * background rectangle is dropped and every shape is filled with the pale green, so the icon is a transparent glyph
+ * the client can fade and glow. Keeps the viewBox and paths; only fills and the background rect change.
+ */
+function greenGlyphSvg(svg: string): string {
+  return svg
+    // Drop the full-size black background rectangle game-icons.net adds (the path that draws the 0,0 to width,height box).
+    .replace(/<path d="M0 0h512v512H0z"[^>]*><\/path>/i, '')
+    // Any explicit black fill becomes transparent; white (the shape) and any other fill becomes the pale green.
+    .replace(/fill="#000"/gi, 'fill="none"')
+    .replace(/fill="#fff"/gi, `fill="${UI_ICON_COLOR}"`)
+    // A stray fill-opacity on the (now removed) background is harmless; leave the shape's own attributes alone.
+    .replace(/<svg([^>]*)style="[^"]*"/i, '<svg$1');
+}
+
 const configPath = join(game2, 'config', 'collision-set.json');
 const configParsed = collisionSetSchema.safeParse(JSON.parse(readFileSync(configPath, 'utf8')));
 if (!configParsed.success) fail(`invalid ${configPath}: ${configParsed.error.message}`);
@@ -119,12 +138,14 @@ interface AnimalCopy {
   readonly files: readonly string[];
 }
 const animalCopies: AnimalCopy[] = [];
+/** Form icons for the transform wheel, recoloured to a pale green transparent glyph under public/assets/ui. */
+const uiIcons: { readonly id: string; readonly source: string }[] = [];
 if (existsSync(formsManifest)) {
   const formsParsed = z
     .object({
       forms: z.record(
         z.string(),
-        z.object({ asset: z.object({ folder: z.string().min(1), model: z.string().min(1), files: z.record(z.string(), z.string().min(1)).optional() }).optional() }).passthrough(),
+        z.object({ asset: z.object({ folder: z.string().min(1), model: z.string().min(1), icon: z.string().min(1).optional(), files: z.record(z.string(), z.string().min(1)).optional() }).optional() }).passthrough(),
       ),
     })
     .passthrough()
@@ -135,6 +156,12 @@ if (existsSync(formsManifest)) {
     const from = join(assetsRoot, form.asset.folder);
     const modelPath = join(from, form.asset.model);
     if (!existsSync(modelPath)) fail(`missing model file ${modelPath} (form ${formId})`);
+    // The wheel icon of the form (optional). Its source SVG is recoloured to a pale green glyph on a transparent background.
+    if (form.asset.icon !== undefined) {
+      const iconSource = join(from, form.asset.icon);
+      if (!existsSync(iconSource)) fail(`missing icon file ${iconSource} (form ${formId})`);
+      uiIcons.push({ id: formId, source: iconSource });
+    }
     const gltf = readGltfJson(modelPath) as { buffers?: { uri?: string }[]; images?: { uri?: string }[] };
     const referenced = [...(gltf.buffers ?? []), ...(gltf.images ?? [])].flatMap((entry) => (entry.uri === undefined || entry.uri.startsWith('data:') ? [] : [decodeURIComponent(entry.uri)]));
     // The extra files the body loads itself (skin pictures and the like), named in the form's `asset.files`.
@@ -205,6 +232,15 @@ rmSync(transformTarget, { recursive: true, force: true });
 mkdirSync(transformTarget, { recursive: true });
 cpSync(transformTexture, join(transformTarget, 'panorama.jpeg'));
 cpSync(join(game2, 'config', 'spawn.json'), join(publicAssets, 'spawn.json'));
+
+// Wheel icons: one pale-green transparent glyph per form that names an icon, written as /assets/ui/<formId>.svg.
+const uiTarget = join(publicAssets, 'ui');
+rmSync(uiTarget, { recursive: true, force: true });
+if (uiIcons.length > 0) {
+  mkdirSync(uiTarget, { recursive: true });
+  for (const icon of uiIcons) writeFileSync(join(uiTarget, `${icon.id}.svg`), greenGlyphSvg(readFileSync(icon.source, 'utf8')));
+}
+
 writeFileSync(join(terrainTarget, 'terrain.collision.json'), built.value.manifestText);
 writeFileSync(join(terrainTarget, 'terrain.collision.bin'), built.value.binary);
 
@@ -249,6 +285,7 @@ console.log(`First-person weapon copied to ${fppTarget}`);
 console.log(`Third-person character (${tppFiles.length} files) copied to ${tppTarget}`);
 console.log(`Rifle copied to ${rifleTarget}`);
 console.log(`${animalCopies.length} animal model folder(s) copied to ${join(publicAssets, 'animals')}`);
+if (uiIcons.length > 0) console.log(`${uiIcons.length} wheel icon(s) recoloured to ${uiTarget}`);
 for (const line of describeLoadAssets(audioReports, groundReport)) console.log(line);
 for (const line of describeTextures(textureLines)) console.log(line);
 for (const line of describeMeshes(meshReports, publicAssets)) console.log(line);

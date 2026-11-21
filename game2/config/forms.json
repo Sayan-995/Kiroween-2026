@@ -9,7 +9,7 @@
       "locomotion": "flier",
       "keyHint": "WASD move  Shift glide  Space take off  LMB dive",
       "posture": { "standPitchDeg": 30, "walkPitchDeg": 28, "runPitchDeg": 16, "stanceSplayDeg": 6 },
-      "asset": { "folder": "animals/Eagle", "model": "scene.gltf" },
+      "asset": { "folder": "animals/Eagle", "model": "scene.gltf", "icon": "eagle-head.svg" },
       "hitbox": { "bodyRadius": 0.32, "bodyBottom": 0.1, "bodyTop": 0.6, "headCenter": 0.7, "headRadius": 0.14 },
       "ground": {
         "moveSpeed": 4,
@@ -76,6 +76,7 @@
       "asset": {
         "folder": "animals/Snake",
         "model": "exported-model.glb",
+        "icon": "snake.svg",
         "files": { "skin": "textures/snake_body_texture.webp", "eye": "textures/snake_eye_texture.webp" }
       },
       "hitbox": { "bodyRadius": 0.35, "bodyBottom": 0, "bodyTop": 0.45, "headCenter": 0.62, "headRadius": 0.14 },

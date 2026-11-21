@@ -17,12 +17,6 @@ export function wheelSegmentAt(point: WheelPoint, count: number, deadZone: numbe
   return Math.round(angle / step) % count;
 }
 
-/** The middle of segment `index` as a point on a circle of `radius` around the middle of the wheel. */
-export function wheelSegmentCentre(index: number, count: number, radius: number): WheelPoint {
-  const angle = (index * Math.PI * 2) / count;
-  return { x: Math.sin(angle) * radius, y: -Math.cos(angle) * radius };
-}
-
 /** Keeps `point` inside the circle of `radius`, so the pointer cannot wander away from the wheel. */
 export function limitToRadius(point: WheelPoint, radius: number): WheelPoint {
   const length = Math.hypot(point.x, point.y);

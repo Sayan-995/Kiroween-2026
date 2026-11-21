@@ -1,16 +1,20 @@
 import type { FormId } from '@game2/contracts';
 import type { AnimalOption } from '../forms/animal-choice.js';
-import { wheelSegmentCentre } from '../forms/wheel-select.js';
 import type { WheelPoint } from '../forms/wheel-select.js';
 
-/** Distance in pixels from the middle of the wheel to the middle of an animal. */
-export const WHEEL_RADIUS_PX = 120;
-const ITEM_SIZE_PX = 104;
+/** Distance in pixels from the middle to the far edge of the ring; the mouse is kept inside this. */
+export const WHEEL_RADIUS_PX = 190;
+/** Radius of the hollow, always-transparent inner circle. */
+const INNER_RADIUS_PX = 74;
+const SVG_NS = 'http://www.w3.org/2000/svg';
+/** The pale omnitrix green of the wheel. */
+const GREEN = '#9fe8b8';
+const GREEN_BRIGHT = '#caffdd';
 
 export interface AnimalWheelView {
   /** Shows the wheel with these animals, `selected` lit. */
   show(options: readonly AnimalOption[], selected: FormId): void;
-  /** Lights one animal. */
+  /** Lights one animal's wedge. */
   select(id: FormId): void;
   /** Moves the dot that stands for the mouse; `point` is the distance from the middle in pixels. */
   moveCursor(point: WheelPoint): void;
@@ -18,84 +22,155 @@ export interface AnimalWheelView {
   dispose(): void;
 }
 
-const ROOT_CSS =
-  'position:absolute;inset:0;z-index:15;display:none;align-items:center;justify-content:center;pointer-events:none;background:radial-gradient(circle at 50% 50%,rgba(0,0,0,0.55),rgba(0,0,0,0.15) 60%,rgba(0,0,0,0) 80%);font:600 15px system-ui,sans-serif;color:#fff;text-shadow:0 1px 3px #000;';
-const ITEM_BASE_CSS = `position:absolute;left:50%;top:50%;width:${ITEM_SIZE_PX}px;height:${ITEM_SIZE_PX}px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-align:center;box-sizing:border-box;transition:background 0.08s,border-color 0.08s,transform 0.08s;`;
+/** A point on a circle of `radius` at `angle` (0 points up, grows clockwise), in the SVG's own coordinates. */
+function onCircle(cx: number, cy: number, radius: number, angle: number): { x: number; y: number } {
+  return { x: cx + Math.sin(angle) * radius, y: cy - Math.cos(angle) * radius };
+}
 
-/** The ring of animals that opens while T is held. Text only; the player points with the mouse and lets go of T to choose. */
+/**
+ * The path of one ring-band wedge (a donut slice): the outer arc from `start` to `end`, a line in to the inner circle,
+ * the inner arc back, and a line out. Only this band is filled; the hollow middle inside the inner circle is never drawn.
+ */
+function bandWedgePath(cx: number, cy: number, inner: number, outer: number, start: number, end: number): string {
+  const large = end - start > Math.PI ? 1 : 0;
+  const o1 = onCircle(cx, cy, outer, start);
+  const o2 = onCircle(cx, cy, outer, end);
+  const i2 = onCircle(cx, cy, inner, end);
+  const i1 = onCircle(cx, cy, inner, start);
+  // SVG sweep flag 1 goes clockwise for the outer arc; 0 comes back the other way for the inner arc.
+  return [
+    `M ${o1.x.toFixed(2)} ${o1.y.toFixed(2)}`,
+    `A ${outer} ${outer} 0 ${large} 1 ${o2.x.toFixed(2)} ${o2.y.toFixed(2)}`,
+    `L ${i2.x.toFixed(2)} ${i2.y.toFixed(2)}`,
+    `A ${inner} ${inner} 0 ${large} 0 ${i1.x.toFixed(2)} ${i1.y.toFixed(2)}`,
+    'Z',
+  ].join(' ');
+}
+
+/** The ring of animals that opens while T is held: a donut split into equal wedges, the band of the picked one lit green. */
 export function createAnimalWheelView(doc: Document, parent: HTMLElement): AnimalWheelView {
+  const size = WHEEL_RADIUS_PX * 2 + 24;
+  const cx = size / 2;
+  const cy = size / 2;
+
   const root = doc.createElement('div');
   root.id = 'hud-animal-wheel';
-  root.style.cssText = ROOT_CSS;
+  root.style.cssText =
+    'position:absolute;inset:0;z-index:15;display:none;align-items:center;justify-content:center;pointer-events:none;background:radial-gradient(circle at 50% 50%,rgba(8,26,16,0.45),rgba(8,26,16,0.12) 55%,rgba(8,26,16,0) 75%);';
 
-  const stage = doc.createElement('div');
-  stage.style.cssText = `position:relative;width:${WHEEL_RADIUS_PX * 2 + ITEM_SIZE_PX}px;height:${WHEEL_RADIUS_PX * 2 + ITEM_SIZE_PX}px;`;
+  const svg = doc.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${size} ${size}`);
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.style.cssText = 'overflow:visible;';
 
-  const ring = doc.createElement('div');
-  ring.style.cssText = `position:absolute;left:50%;top:50%;width:${WHEEL_RADIUS_PX * 2}px;height:${WHEEL_RADIUS_PX * 2}px;transform:translate(-50%,-50%);border-radius:50%;border:2px solid rgba(255,255,255,0.18);box-sizing:border-box;`;
+  const defs = doc.createElementNS(SVG_NS, 'defs');
+  const glow = doc.createElementNS(SVG_NS, 'filter');
+  glow.setAttribute('id', 'wheel-glow');
+  glow.setAttribute('x', '-50%');
+  glow.setAttribute('y', '-50%');
+  glow.setAttribute('width', '200%');
+  glow.setAttribute('height', '200%');
+  const blur = doc.createElementNS(SVG_NS, 'feGaussianBlur');
+  blur.setAttribute('stdDeviation', '4');
+  blur.setAttribute('result', 'b');
+  const merge = doc.createElementNS(SVG_NS, 'feMerge');
+  const m1 = doc.createElementNS(SVG_NS, 'feMergeNode');
+  m1.setAttribute('in', 'b');
+  const m2 = doc.createElementNS(SVG_NS, 'feMergeNode');
+  m2.setAttribute('in', 'SourceGraphic');
+  merge.append(m1, m2);
+  glow.append(blur, merge);
+  defs.append(glow);
+  svg.append(defs);
 
-  const centre = doc.createElement('div');
-  centre.style.cssText = 'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;width:150px;';
-  const centreTitle = doc.createElement('div');
-  centreTitle.style.cssText = 'font:600 12px system-ui,sans-serif;letter-spacing:2px;text-transform:uppercase;color:#cfd8df;';
-  centreTitle.textContent = 'Transform into';
-  const centreName = doc.createElement('div');
-  centreName.style.cssText = 'font:700 22px system-ui,sans-serif;margin-top:2px;';
-  centre.append(centreTitle, centreName);
+  // The two outlines: outer rim and the transparent inner circle. Neither is ever filled.
+  const outer = doc.createElementNS(SVG_NS, 'circle');
+  outer.setAttribute('cx', String(cx));
+  outer.setAttribute('cy', String(cy));
+  outer.setAttribute('r', String(WHEEL_RADIUS_PX));
+  outer.setAttribute('fill', 'none');
+  outer.setAttribute('stroke', 'rgba(150,230,175,0.4)');
+  outer.setAttribute('stroke-width', '2');
+  const inner = doc.createElementNS(SVG_NS, 'circle');
+  inner.setAttribute('cx', String(cx));
+  inner.setAttribute('cy', String(cy));
+  inner.setAttribute('r', String(INNER_RADIUS_PX));
+  inner.setAttribute('fill', 'none');
+  inner.setAttribute('stroke', 'rgba(150,230,175,0.45)');
+  inner.setAttribute('stroke-width', '2');
 
-  const cursor = doc.createElement('div');
-  cursor.style.cssText = 'position:absolute;left:50%;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:#ffd66b;box-shadow:0 0 6px #000;';
+  const wedgeLayer = doc.createElementNS(SVG_NS, 'g');
+  const iconLayer = doc.createElementNS(SVG_NS, 'g');
 
-  const hint = doc.createElement('div');
-  hint.style.cssText = 'position:absolute;left:0;right:0;bottom:-34px;text-align:center;font:500 13px system-ui,sans-serif;color:#cfd8df;';
-  hint.textContent = 'Move the mouse, let go of T to change';
-
-  stage.append(ring, centre, cursor, hint);
-  root.append(stage);
+  svg.append(wedgeLayer, iconLayer, outer, inner);
+  root.append(svg);
   parent.append(root);
 
-  let items = new Map<FormId, { readonly element: HTMLElement; readonly label: string }>();
+  interface Wedge {
+    readonly path: SVGPathElement;
+    readonly label: string;
+  }
+  let wedges = new Map<FormId, Wedge>();
 
   const light = (selected: FormId): void => {
-    for (const [id, item] of items) {
+    for (const [id, wedge] of wedges) {
       const on = id === selected;
-      item.element.style.background = on ? 'rgba(122,92,30,0.95)' : 'rgba(20,30,40,0.8)';
-      item.element.style.border = on ? '3px solid #ffd66b' : '2px solid rgba(255,255,255,0.25)';
-      item.element.style.transform = `${item.element.dataset['place'] ?? ''} scale(${on ? 1.12 : 1})`;
-      if (on) centreName.textContent = item.label;
+      wedge.path.setAttribute('fill', on ? 'rgba(70,205,125,0.30)' : 'rgba(60,130,80,0.08)');
+      wedge.path.setAttribute('stroke', on ? GREEN_BRIGHT : 'rgba(150,210,170,0.3)');
+      wedge.path.setAttribute('stroke-width', on ? '2.5' : '1.5');
+      if (on) wedge.path.setAttribute('filter', 'url(#wheel-glow)');
+      else wedge.path.removeAttribute('filter');
     }
   };
 
   return {
     show(options, selected) {
-      for (const item of items.values()) item.element.remove();
-      items = new Map();
+      wedgeLayer.replaceChildren();
+      iconLayer.replaceChildren();
+      wedges = new Map();
+      const count = Math.max(1, options.length);
+      const step = (Math.PI * 2) / count;
+      const midRadius = (INNER_RADIUS_PX + WHEEL_RADIUS_PX) / 2;
+      const iconSize = Math.min(72, step * midRadius * 0.7);
       options.forEach((option, index) => {
-        const element = doc.createElement('div');
-        element.style.cssText = ITEM_BASE_CSS;
-        const at = wheelSegmentCentre(index, options.length, WHEEL_RADIUS_PX);
-        // A single animal sits at the top like the first of many.
-        element.dataset['place'] = `translate(calc(-50% + ${at.x.toFixed(1)}px),calc(-50% + ${at.y.toFixed(1)}px))`;
-        const name = doc.createElement('div');
-        name.textContent = option.label;
-        name.style.cssText = 'font:700 17px system-ui,sans-serif;';
-        const detail = doc.createElement('div');
-        detail.textContent = option.detail;
-        detail.style.cssText = 'font:400 11px system-ui,sans-serif;color:#cfd8df;padding:0 8px;';
-        element.append(name, detail);
-        stage.append(element);
-        items.set(option.id, { element, label: option.label });
+        const centreAngle = index * step;
+        const start = centreAngle - step / 2;
+        const end = centreAngle + step / 2;
+        const path = doc.createElementNS(SVG_NS, 'path');
+        path.setAttribute('d', bandWedgePath(cx, cy, INNER_RADIUS_PX, WHEEL_RADIUS_PX, start, end));
+        wedgeLayer.append(path);
+        wedges.set(option.id, { path, label: option.label });
+
+        const at = onCircle(cx, cy, midRadius, centreAngle);
+        if (option.icon !== undefined) {
+          const image = doc.createElementNS(SVG_NS, 'image');
+          image.setAttribute('href', option.icon);
+          image.setAttribute('x', (at.x - iconSize / 2).toFixed(1));
+          image.setAttribute('y', (at.y - iconSize / 2).toFixed(1));
+          image.setAttribute('width', String(iconSize));
+          image.setAttribute('height', String(iconSize));
+          iconLayer.append(image);
+        } else {
+          // Fallback for a form with no icon yet: its first letter, in the wheel green.
+          const text = doc.createElementNS(SVG_NS, 'text');
+          text.setAttribute('x', at.x.toFixed(1));
+          text.setAttribute('y', (at.y + 10).toFixed(1));
+          text.setAttribute('text-anchor', 'middle');
+          text.setAttribute('fill', GREEN);
+          text.setAttribute('font', '700 28px system-ui, sans-serif');
+          text.textContent = option.label.charAt(0).toUpperCase();
+          iconLayer.append(text);
+        }
       });
       light(selected);
-      cursor.style.transform = 'translate(0px,0px)';
       root.style.display = 'flex';
     },
     select(id) {
       light(id);
     },
-    moveCursor(point) {
-      cursor.style.transform = `translate(${point.x.toFixed(1)}px,${point.y.toFixed(1)}px)`;
-    },
+    // The pointer itself is not drawn; the mouse direction still lights the wedge it points at (see select).
+    moveCursor() {},
     hide() {
       root.style.display = 'none';
     },

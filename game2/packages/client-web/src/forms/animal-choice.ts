@@ -9,6 +9,8 @@ export interface AnimalOption {
   readonly label: string;
   /** One line about how it moves. */
   readonly detail: string;
+  /** URL of the form's wheel glyph (a green transparent SVG), or undefined when the form has no icon. */
+  readonly icon: string | undefined;
 }
 
 const capital = (name: string): string => name.charAt(0).toUpperCase() + name.slice(1);
@@ -17,11 +19,17 @@ const capital = (name: string): string => name.charAt(0).toUpperCase() + name.sl
  * The animals of `config/forms.json` that have a model in the assets, in the file's order. Adding an animal folder
  * under `assets/animals` and its entry in that file (and a body in `form-bodies.ts`) puts it in this list.
  */
-export function animalOptions(registry: FormRegistry): readonly AnimalOption[] {
+export function animalOptions(registry: FormRegistry, assetBase = '/assets'): readonly AnimalOption[] {
   return registry
     .ids()
     .filter((id) => id !== SOLDIER_FORM && registry.spec(id).asset !== undefined)
-    .map((id) => ({ id, label: capital(id), detail: registry.spec(id).locomotion === 'flier' ? 'Flies over the island' : 'Moves along the ground' }));
+    .map((id) => ({
+      id,
+      label: capital(id),
+      detail: registry.spec(id).locomotion === 'flier' ? 'Flies over the island' : 'Moves along the ground',
+      // The icon is recoloured to /assets/ui/<id>.svg by `pnpm assets:prepare` when the form names one.
+      icon: registry.spec(id).asset?.icon === undefined ? undefined : `${assetBase}/ui/${id}.svg`,
+    }));
 }
 
 /**

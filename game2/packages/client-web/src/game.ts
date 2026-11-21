@@ -28,10 +28,13 @@ import { createFppCamera } from './camera/fpp-camera.js';
 import { createViewBlend } from './camera/view-blend.js';
 import { DEFAULT_CLIENT_OPTIONS, validateClientOptions } from './client-options.js';
 import type { ClientOptions } from './client-options.js';
+import { animalOptions } from './forms/animal-choice.js';
+import { createAnimalWheel } from './forms/animal-wheel.js';
 import { characterObstacles } from './forms/character-obstacles.js';
 import { createDiveAttack } from './forms/dive-attack.js';
 import { loadFormBodies } from './forms/form-bodies.js';
 import { loadForms } from './forms/forms-config.js';
+import { WHEEL_RADIUS_PX, createAnimalWheelView } from './hud/animal-wheel.js';
 import { createCreditsPanel } from './hud/credits-panel.js';
 import { createDiveIndicator } from './hud/dive-indicator.js';
 import { createHud } from './hud/hud.js';
@@ -664,6 +667,27 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   let controlsLocked = false;
   /** A change of form the mode asked for, fed to the simulation on the next step. */
   let pendingTransform = false;
+  /** The animal the wheel picked, turned into on the next step. Only used when the T key changes the form here (offline). */
+  let pickedTransform = false;
+  // T as the soldier opens a ring of animals; letting go of T changes into the lit one. The view stays still while it is open.
+  const wheelView = createAnimalWheelView(doc, deps.hudRoot);
+  const wheel = createAnimalWheel({
+    win,
+    doc,
+    options: () => animalOptions(forms, options.assetBase).filter((option) => sim.enabledForms.includes(option.id) && (mode.allowedAnimals?.includes(option.id) ?? true)),
+    canOpen: () => mode.formsEnabled && !controlsLocked && sim.form === SOLDIER_FORM && !sim.transforming,
+    onPick: (id) => {
+      if (!mode.selectAnimal(id)) {
+        hud.showNotice(`The ${id} is not available`, 2);
+        return;
+      }
+      if (mode.transformsBy === 'mode') mode.onTransformKey();
+      else pickedTransform = true;
+    },
+    onOpenChange: (open) => rig.setLookFrozen(open),
+    view: wheelView,
+    radius: WHEEL_RADIUS_PX,
+  });
   let moveFov = options.fovDeg;
   let last = clock.nowMs();
   let fps = 60;
@@ -721,7 +745,11 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     for (let i = 0; i < plan.steps; i += 1) {
       const stepSpec = forms.spec(sim.form);
       // A form seen from behind aims at the point under the screen centre, a first-person form along its view.
-      const sampled = input.sample(rig.yaw, stepSpec.view === 'chase' ? chaseAimPitch(current.position) : rig.pitch);
+      const raw = input.sample(rig.yaw, stepSpec.view === 'chase' ? chaseAimPitch(current.position) : rig.pitch);
+      // The T press that opened the wheel belongs to the wheel; the animal it picked asks for the change of form instead.
+      const openedWheel = raw.transform && wheel.takeOpeningPress();
+      const sampled: InputFrame = { ...raw, transform: (raw.transform && !openedWheel) || pickedTransform, fire: raw.fire && !wheel.isOpen };
+      pickedTransform = false;
       // In a match the T key is a request to the room; the form changes when the mode says so.
       const modeDecides = mode.transformsBy === 'mode';
       if (modeDecides && sampled.transform) mode.onTransformKey();
@@ -859,6 +887,8 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       settingsPanel.dispose();
       mode.dispose();
       diveIndicator.dispose();
+      wheel.dispose();
+      wheelView.dispose();
       transformSky?.dispose();
       actors?.dispose();
       doc.removeEventListener('visibilitychange', onVisibility);
