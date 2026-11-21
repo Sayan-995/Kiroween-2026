@@ -221,6 +221,7 @@ export function createKongBodyFactory(model: KongModel, spec: FormSpec): BodyFac
   // Time in the air of the form's jump: up and down at `gravity`, to `jumpHeight`.
   const airSeconds = 2 * Math.sqrt((2 * ground.jumpHeight) / ground.gravity);
   const airRate = (JUMP_CLIP.touchdown - JUMP_CLIP.takeoff) / airSeconds;
+  const windupSeconds = spec.jumpWindupSeconds ?? 0;
   // The turn clip plays at the pace the simulation turns the body.
   const turnClipScale = (spec.turnRateDegPerSec ?? TURN_CLIP_DEGREES / model.clips.turnRight.duration) / (TURN_CLIP_DEGREES / model.clips.turnRight.duration);
   return (): ActorBody => {
@@ -249,6 +250,7 @@ export function createKongBodyFactory(model: KongModel, spec: FormSpec): BodyFac
     /** Clip time of the leap while airborne or standing up after it; undefined on the ground otherwise. */
     let leapTime: number | undefined;
     let wasGrounded = true;
+    let crouching = false;
     return {
       root,
       update({ current, deltaSeconds }: BodyFrame): void {
@@ -259,9 +261,13 @@ export function createKongBodyFactory(model: KongModel, spec: FormSpec): BodyFac
         }
         const speed = Math.hypot(current.velocity.x, current.velocity.z);
         let chosen = chooseKongClip({ speed, grounded: current.grounded, motion: current.motion, runFrom });
-        if (!current.grounded) {
+        if (current.motion === 'windup') {
+          // The crouch plays at the clip's pace and ends at take-off as the simulation jumps.
+          chosen = 'jump';
+          leapTime = crouching && leapTime !== undefined ? Math.min(JUMP_CLIP.takeoff, leapTime + deltaSeconds) : Math.max(0, JUMP_CLIP.takeoff - windupSeconds);
+        } else if (!current.grounded) {
           // A jump starts the leap at take-off; a fall off a ledge holds the way down.
-          if (wasGrounded) leapTime = current.velocity.y > 0 ? JUMP_CLIP.takeoff : FALL_POSE;
+          if (wasGrounded) leapTime = current.velocity.y > 0 ? Math.max(leapTime ?? 0, JUMP_CLIP.takeoff) : FALL_POSE;
           else if (leapTime !== undefined && leapTime < JUMP_CLIP.touchdown) leapTime = Math.min(JUMP_CLIP.touchdown, leapTime + deltaSeconds * airRate);
         } else if (leapTime !== undefined) {
           if (!wasGrounded) leapTime = JUMP_CLIP.touchdown;
@@ -271,6 +277,7 @@ export function createKongBodyFactory(model: KongModel, spec: FormSpec): BodyFac
           else chosen = 'jump';
         }
         wasGrounded = current.grounded;
+        crouching = current.motion === 'windup';
         if (leapTime !== undefined) actions.jump.time = leapTime;
         const step = BLEND_RATE * deltaSeconds;
         for (const id of CLIP_IDS) {

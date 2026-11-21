@@ -137,6 +137,8 @@ export interface FormSpec {
   readonly jumpForwardSpeed?: number;
   /** After landing from a jump the animal stays put this long (seconds), the keys ignored: its landing plays. */
   readonly jumpLandSeconds?: number;
+  /** The jump key first crouches the animal this long (seconds) on the spot, the keys ignored; then it leaves the ground. */
+  readonly jumpWindupSeconds?: number;
   readonly flight?: FlightConfig;
   readonly dive?: DiveConfig;
   readonly chase?: ChaseConfig;
@@ -248,6 +250,7 @@ const formSchema = z
     turnInPlaceAboveDeg: z.number().min(1).max(180).optional(),
     jumpForwardSpeed: z.number().min(0).max(50).optional(),
     jumpLandSeconds: z.number().min(0).max(5).optional(),
+    jumpWindupSeconds: z.number().min(0).max(2).optional(),
     asset: z.strictObject({ folder: z.string().min(1), model: z.string().min(1) }).optional(),
     posture: z
       .strictObject({
@@ -328,6 +331,7 @@ export function resolveFormsConfig(raw: unknown, soldierGround: MovementConfig):
         ...(data.turnInPlaceAboveDeg === undefined ? {} : { turnInPlaceAboveDeg: data.turnInPlaceAboveDeg }),
         ...(data.jumpForwardSpeed === undefined ? {} : { jumpForwardSpeed: data.jumpForwardSpeed }),
         ...(data.jumpLandSeconds === undefined ? {} : { jumpLandSeconds: data.jumpLandSeconds }),
+        ...(data.jumpWindupSeconds === undefined ? {} : { jumpWindupSeconds: data.jumpWindupSeconds }),
         ...(data.flight ? { flight: Object.freeze({ ...data.flight }) } : {}),
         ...(data.dive ? { dive: Object.freeze({ ...data.dive }) } : {}),
         ...(data.chase ? { chase: Object.freeze({ ...data.chase }) } : {}),

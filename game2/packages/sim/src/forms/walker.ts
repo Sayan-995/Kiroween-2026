@@ -33,7 +33,8 @@ function wishYaw(input: InputFrame): number | undefined {
  * Ground movement with the standard player simulation and the capsule of the form.
  * The soldier faces where it aims. An animal (`turnsToMove`) faces where it walks and keeps its heading when it stands.
  * With `turnInPlaceAboveDeg` a standing animal turns on the spot before it walks off in a new direction, and with
- * `jumpForwardSpeed` its jump carries it forward. With `jumpLandSeconds` it stays put after landing from a jump.
+ * `jumpForwardSpeed` its jump carries it forward. With `jumpWindupSeconds` it crouches before
+ * a jump, and with `jumpLandSeconds` it stays put after landing from one.
  */
 export function createWalker(deps: LocomotionDeps): Locomotion {
   const { spec } = deps;
@@ -46,6 +47,9 @@ export function createWalker(deps: LocomotionDeps): Locomotion {
   let jumping = false;
   /** Steps left of the landing, in which the keys are ignored. */
   let landLeft = 0;
+  const windupTicks = Math.round((spec.jumpWindupSeconds ?? 0) * spec.ground.fixedStepHz);
+  /** Steps left of the crouch before a jump, in which the keys are ignored. */
+  let windupLeft = 0;
   let yaw = 0;
   let pitch = 0;
   /** +1 while turning on the spot to the left (yaw grows), -1 to the right, 0 otherwise. */
@@ -59,6 +63,7 @@ export function createWalker(deps: LocomotionDeps): Locomotion {
     },
     get motion(): string {
       if (!spec.turnsToMove) return '';
+      if (windupLeft > 0) return 'windup';
       if (landLeft > 0) return 'land';
       if (turning !== 0) return turning > 0 ? 'turnLeft' : 'turnRight';
       return running ? 'run' : walking ? 'walk' : 'stand';
@@ -71,7 +76,12 @@ export function createWalker(deps: LocomotionDeps): Locomotion {
     step(input: InputFrame): PlayerState {
       const before = sim.state;
       let frame = input;
-      if (landLeft > 0) {
+      if (windupLeft === 0 && windupTicks > 0 && input.jump && before.grounded && landLeft === 0) windupLeft = windupTicks + 1;
+      if (windupLeft > 0) {
+        // Crouching: stand still, and jump on the last step of the crouch.
+        windupLeft -= 1;
+        frame = { ...input, moveX: 0, moveZ: 0, jump: windupLeft === 0 };
+      } else if (landLeft > 0) {
         landLeft -= 1;
         frame = { ...input, moveX: 0, moveZ: 0, jump: false };
       } else if (spec.turnsToMove && turnFirst !== undefined) {
@@ -117,6 +127,7 @@ export function createWalker(deps: LocomotionDeps): Locomotion {
       turning = 0;
       jumping = false;
       landLeft = 0;
+      windupLeft = 0;
       walking = false;
       running = false;
       return sim.placeAt(feet);
@@ -126,6 +137,7 @@ export function createWalker(deps: LocomotionDeps): Locomotion {
       turning = 0;
       jumping = false;
       landLeft = 0;
+      windupLeft = 0;
       walking = false;
       running = false;
       return sim.respawn();
@@ -134,6 +146,7 @@ export function createWalker(deps: LocomotionDeps): Locomotion {
       turning = 0;
       jumping = false;
       landLeft = 0;
+      windupLeft = 0;
       walking = false;
       running = false;
       return sim.respawnAt(feet);

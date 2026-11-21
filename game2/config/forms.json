@@ -98,6 +98,7 @@
       "turnInPlaceAboveDeg": 45,
       "jumpForwardSpeed": 8,
       "jumpLandSeconds": 1.1,
+      "jumpWindupSeconds": 0.45,
       "asset": { "folder": "kong", "model": "Kong.fbx" },
       "hitbox": { "bodyRadius": 0.55, "bodyBottom": 0, "bodyTop": 1.7, "headCenter": 1.95, "headRadius": 0.28 },
       "ground": {

@@ -103,6 +103,19 @@ describe('walker', () => {
     expect(Math.abs(walker.state.position.x)).toBeLessThan(0.01);
   });
 
+  it('crouches on the spot before it leaves the ground', () => {
+    const walker = walkerOf({ jumpForwardSpeed: 8, jumpWindupSeconds: 0.5 });
+    walker.step(frame(0, 1, true));
+    expect(walker.motion).toBe('windup');
+    for (let i = 0; i < 28; i += 1) walker.step(frame(0, 1));
+    expect(walker.motion).toBe('windup');
+    expect(walker.state.grounded).toBe(true);
+    expect(Math.abs(walker.state.position.z)).toBeLessThan(0.01);
+    for (let i = 0; i < 3; i += 1) walker.step(frame(0, 1));
+    expect(walker.state.grounded).toBe(false);
+    expect(walker.state.velocity.z).toBeLessThan(-7);
+  });
+
   it('holds still for the landing, keys ignored', () => {
     const walker = walkerOf({ jumpForwardSpeed: 8, jumpLandSeconds: 1 });
     walker.step(frame(0, 0, true));
