@@ -86,6 +86,26 @@
         "snapToGroundDistance": 0.25
       },
       "chase": { "distance": 3.2, "height": 1.1, "groundDistance": 3, "groundHeight": 1, "groundMaxPitchDeg": -14, "followSeconds": 0.12, "lagSeconds": 0.12 }
+    },
+    "kong": {
+      "heightMeters": 2.2,
+      "view": "chase",
+      "canFire": false,
+      "aimHeightRatio": 0.6,
+      "locomotion": "walker",
+      "keyHint": "WASD move  Shift run  Space jump",
+      "asset": { "folder": "kong", "model": "Kong.fbx" },
+      "hitbox": { "bodyRadius": 0.55, "bodyBottom": 0, "bodyTop": 1.7, "headCenter": 1.95, "headRadius": 0.28 },
+      "ground": {
+        "moveSpeed": 3,
+        "sprintSpeed": 5,
+        "aimSpeed": 2,
+        "capsuleRadius": 0.5,
+        "capsuleHeight": 2,
+        "maxStepHeight": 0.4,
+        "snapToGroundDistance": 0.3
+      },
+      "chase": { "distance": 5, "height": 1.2, "groundDistance": 4, "groundHeight": 1.3, "groundMaxPitchDeg": -10, "followSeconds": 0.12, "lagSeconds": 0.12 }
     }
   }
 }

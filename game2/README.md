@@ -74,7 +74,7 @@ Other scripts: `pnpm lint`, `pnpm test` (no tests yet), `pnpm spike` (headless p
 | Left mouse button | Fire (hold for automatic fire, 10 rounds per second) |
 | R | Reload (30-round magazine, 90 in reserve, 3.75 s) |
 | Space | Jump (one jump per press, no double jump). As the eagle on the ground: take off |
-| T | Change into the animal picked on the start screen (eagle or snake) and back, see Transformation. In a match the animal lasts 30 s |
+| T | Change into the animal picked on the start screen (eagle, snake or Kong) and back, see Transformation. In a match the animal lasts 30 s |
 | Mouse | Look around (click the game first to lock the pointer, Esc releases it) |
 | M | Mute or unmute all sound |
 | F3 | Show or hide the debug panel |
@@ -170,10 +170,11 @@ Register it with `actors.add(feed)` in `game.ts`; nothing in the views changes. 
 
 Press **T** and the soldier becomes the animal you picked; press **T** again to change back (spec: `.kiro/specs/transformation/`). Health is one value for both forms. An animal is drawn from behind (third person).
 
-**Pick the animal on the start screen** under "Transform into": one button per animal in `config/forms.json` that has a model (today the **eagle** and the **snake**). The pick holds for Create room, Join and Practice offline, and the page remembers it (also for a refresh into a room and for `?mode=offline`). In a match the pick must also be in `animalForms` of `config/match.json`; otherwise the first allowed animal is used and the HUD says so.
+**Pick the animal on the start screen** under "Transform into": one button per animal in `config/forms.json` that has a model (today the **eagle**, the **snake** and **Kong**). The pick holds for Create room, Join and Practice offline, and the page remembers it (also for a refresh into a room and for `?mode=offline`). In a match the pick must also be in `animalForms` of `config/match.json`; otherwise the first allowed animal is used and the HUD says so.
 
 - **Eagle**: flies, uses the animations of `creatures/`.
 - **Snake** (`assets/animals/Snake/exported-model.glb`): moves on the ground. It rears up with its head raised while it stands (the model's `Idle` clip) and slithers while it moves (`Side_winding`, played faster with the speed). The model is about 4 units long; the game scales it so the raised head is at `heightMeters` (0.8 m, so the snake is about 2.5 m long), puts its head over the movement capsule and its belly on the ground, and turns it to face where it goes. Its numbers (speed 3 m/s, Shift 5 m/s, a small hop on Space, a movement capsule 0.5 m tall and 0.4 m wide, the hit volumes and the camera) are the `snake` entry in `config/forms.json`. The body is `packages/client-web/src/view/character/snake-body.ts`.
+- **Kong** (`king-kong-2005/source/Kong.fbx`, copied to `public/assets/kong` by `pnpm assets:prepare`): for now he only stands, playing the Mixamo idle `animations/Orc Idle.fbx` (walk and run clips come later, so he slides in the idle pose when he moves). The FBX wires its materials wrongly, so the body builds them from the pictures in `source/` (skin, fur cards with alpha, eyes), brightened a little because the pictures are dark. He is scaled so the idle pose is `heightMeters` tall (2.2 m) with his feet on the ground. His numbers are the `kong` entry in `config/forms.json`; the body is `packages/client-web/src/view/character/kong-body.ts`.
 
 **In a match** (spec: `.kiro/specs/match-transformation/`) the room decides, so the rules hold for everyone:
 

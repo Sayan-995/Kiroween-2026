@@ -3,6 +3,7 @@ import type { FormId } from '@game2/contracts';
 import type { FormRegistry, FormSpec } from '@game2/sim';
 import type { BodyFactory } from '../view/character/actor-body.js';
 import { createEagleBodyFactory, loadEagleModel } from '../view/character/eagle-body.js';
+import { createKongBodyFactory, loadKongModel } from '../view/character/kong-body.js';
 import { createSnakeBodyFactory, loadSnakeModel } from '../view/character/snake-body.js';
 import type { TextureSource } from '../view/texture-source.js';
 
@@ -27,6 +28,7 @@ const modelUrl = (spec: FormSpec, assetBase: string): string => {
 const BODY_LOADERS: Readonly<Record<FormId, BodyLoader>> = {
   eagle: async ({ spec, assetBase, textures }) => createEagleBodyFactory(await loadEagleModel(modelUrl(spec, assetBase), textures), spec.posture),
   snake: async ({ spec, assetBase }) => createSnakeBodyFactory(await loadSnakeModel(modelUrl(spec, assetBase))),
+  kong: async ({ spec, assetBase, textures }) => createKongBodyFactory(await loadKongModel(spec, assetBase, textures)),
 };
 
 export interface FormBodies {
