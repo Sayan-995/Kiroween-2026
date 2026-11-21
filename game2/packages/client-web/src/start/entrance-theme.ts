@@ -319,6 +319,13 @@ export const ENTRANCE_CSS = `
   filter: var(--ent-glow);
 }
 .ent-button:hover { transform: translateX(3px); }
+/* While the pointer is on a button, only that button is lit: the focused or primary one goes dark until the pointer leaves. */
+.ent-menu:has(.ent-button:hover) .ent-button:not(:hover), .ent-plate:has(.ent-button:not(.ent-segment):hover) .ent-button:not(:hover):not(.ent-segment) {
+  --ent-btn-edge: var(--ent-edge);
+  --ent-btn-fill: linear-gradient(180deg, rgba(20,44,38,0.92), rgba(10,26,22,0.92));
+  color: var(--ent-bone);
+  filter: none;
+}
 .ent-button:focus-visible { outline: none; }
 .ent-button:focus-visible .ent-button-text { text-decoration: underline; text-underline-offset: 4px; }
 .ent-button:disabled { opacity: 0.5; cursor: default; transform: none; filter: none; }
