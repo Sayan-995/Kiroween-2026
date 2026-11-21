@@ -15,9 +15,15 @@
       "files": []
     },
     {
+      "name": "character",
+      "background": false,
+      "folders": ["tpp"],
+      "files": []
+    },
+    {
       "name": "extras",
       "background": false,
-      "folders": ["tpp", "m16", "trees", "animals", "transform"],
+      "folders": ["m16", "trees", "animals", "transform"],
       "files": []
     }
   ]
