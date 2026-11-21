@@ -144,11 +144,18 @@ export function createStartScreen(doc: Document, options: StartScreenOptions): S
     resolve(choice);
   };
 
-  /**
-   * Extension point for Home (task 4.3): the screen with Play, Practice Solo, Settings and Credits.
-   * Until then Home shows the room choice form, so the way into a room keeps working.
-   */
-  const buildHome = (): BuiltScreen => buildRooms();
+  /** Home: the title and the four buttons. Play opens the room choice, Practice Solo resolves `offline`, the others open panels. */
+  const buildHome = (): BuiltScreen =>
+    buildHomeMenu(
+      doc,
+      {
+        play: () => show('rooms'),
+        practice: () => resolveChoice({ kind: 'offline' }),
+        settings: () => options.panels?.open('settings'),
+        credits: () => options.panels?.open('credits'),
+      },
+      () => busy,
+    );
 
   /**
    * Extension point for Room_Choice (task 4.4): the name, Create room, code and Join. Until then this is the existing form
@@ -225,6 +232,91 @@ export function createStartScreen(doc: Document, options: StartScreenOptions): S
       built.home?.root.remove();
       built.rooms?.root.remove();
       poster.remove();
+    },
+  };
+}
+
+interface HomeActions {
+  play(): void;
+  practice(): void;
+  settings(): void;
+  credits(): void;
+}
+
+/**
+ * Home: the game title and four buttons in a column (Play is primary). Tab and Shift+Tab move through them as in any page;
+ * Up and Down arrows do the same and wrap, Home and End jump to the ends, and Enter or Space press the focused button.
+ * While busy (a room request is running) the buttons are disabled.
+ */
+function buildHomeMenu(doc: Document, actions: HomeActions, isBusy: () => boolean): BuiltScreen {
+  const root = el(doc, 'div', 'ent-root ent-home');
+  root.id = 'start-home';
+  const title = el(doc, 'h1', 'ent-title');
+  title.textContent = GAME_TITLE;
+  const menu = el(doc, 'div', 'ent-menu');
+  menu.setAttribute('role', 'group');
+  menu.setAttribute('aria-label', GAME_TITLE);
+
+  const entries: ReadonlyArray<readonly [string, string, boolean, () => void]> = [
+    ['Play', 'home-play', true, actions.play],
+    ['Practice Solo', 'home-practice', false, actions.practice],
+    ['Settings', 'home-settings', false, actions.settings],
+    ['Credits', 'home-credits', false, actions.credits],
+  ];
+  const buttons = entries.map(([text, id, primary, run]) => {
+    const button = el(doc, 'button', primary ? 'ent-button ent-button-primary' : 'ent-button');
+    button.type = 'button';
+    button.id = id;
+    button.textContent = text;
+    button.addEventListener('click', () => {
+      if (!isBusy()) run();
+    });
+    return button;
+  });
+
+  const message = el(doc, 'div', 'ent-message');
+  message.id = 'home-message';
+  message.setAttribute('aria-live', 'polite');
+  menu.append(...buttons);
+  root.append(title, menu, message);
+
+  menu.addEventListener('keydown', (event) => {
+    const enabled = buttons.filter((button) => !button.disabled);
+    if (enabled.length === 0) return;
+    const at = enabled.findIndex((button) => button === doc.activeElement);
+    let next: number;
+    switch (event.key) {
+      case 'ArrowDown':
+        next = at < 0 ? 0 : (at + 1) % enabled.length;
+        break;
+      case 'ArrowUp':
+        next = at < 0 ? enabled.length - 1 : (at - 1 + enabled.length) % enabled.length;
+        break;
+      case 'Home':
+        next = 0;
+        break;
+      case 'End':
+        next = enabled.length - 1;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    enabled[next]?.focus();
+  });
+
+  const refresh = (): void => {
+    const busy = isBusy();
+    for (const button of buttons) button.disabled = busy;
+  };
+  refresh();
+
+  return {
+    root,
+    focus: () => buttons[0]?.focus(),
+    setBusy: () => refresh(),
+    setMessage: (text) => {
+      message.textContent = text;
     },
   };
 }
