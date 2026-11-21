@@ -157,11 +157,8 @@ export function createStartScreen(doc: Document, options: StartScreenOptions): S
       () => busy,
     );
 
-  /**
-   * Extension point for Room_Choice (task 4.4): the name, Create room, code and Join. Until then this is the existing form
-   * with its validation, and a button for practising alone.
-   */
-  const buildRooms = (): BuiltScreen => buildChoiceForm(doc, options, resolveChoice, () => busy);
+  /** Room_Choice: the name, Create room, a "Have a code?" reveal with the code and Join, and Back. */
+  const buildRooms = (): BuiltScreen => buildChoiceForm(doc, options, resolveChoice, () => busy, () => show('home'));
 
   const show = (next: 'home' | 'rooms'): void => {
     const previous = screen;
@@ -322,10 +319,16 @@ function buildHomeMenu(doc: Document, actions: HomeActions, isBusy: () => boolea
 }
 
 /**
- * The name, create, join-by-code and practise form that the entrance has had so far, in the Theme.
- * Validation, busy state and messages are the same as before.
+ * Room_Choice: name, Create room, and a "Have a code?" link that reveals the code field and Join. Back and Esc call `onBack`.
+ * The code starts revealed when the page was opened with a code. Validation, busy state and messages are as before.
  */
-function buildChoiceForm(doc: Document, options: StartScreenOptions, onChoice: (choice: StartChoice) => void, isBusy: () => boolean): BuiltScreen {
+function buildChoiceForm(
+  doc: Document,
+  options: StartScreenOptions,
+  onChoice: (choice: StartChoice) => void,
+  isBusy: () => boolean,
+  onBack: () => void,
+): BuiltScreen {
   const root = el(doc, 'div', 'ent-root ent-rooms');
   root.id = 'start-choice';
   const card = el(doc, 'div', 'ent-plate');
@@ -373,13 +376,30 @@ function buildChoiceForm(doc: Document, options: StartScreenOptions, onChoice: (
   const joinButton = button('Join', 'start-join', false);
   codeRow.append(codeInput, joinButton);
 
-  const offlineButton = button('Practice offline', 'start-offline', false);
+  const codeLabel = label('Room code', 'start-code');
+  const codeGroup = el(doc, 'div', 'ent-code');
+  codeGroup.id = 'start-code-group';
+  codeGroup.append(codeLabel, codeRow);
+
+  const codeLink = el(doc, 'button', 'ent-link');
+  codeLink.type = 'button';
+  codeLink.id = 'start-have-code';
+  codeLink.textContent = 'Have a code?';
+  codeLink.setAttribute('aria-controls', codeGroup.id);
+
+  const backButton = button('Back', 'start-back', false);
 
   const message = el(doc, 'div', 'ent-message');
   message.id = 'start-message';
   message.setAttribute('aria-live', 'polite');
 
-  card.append(title, label('Name', 'start-name'), nameInput, nameProblem, createButton, label('Join a friend', 'start-code'), codeRow, offlineButton, message);
+  card.append(title, label('Name', 'start-name'), nameInput, nameProblem, createButton, codeLink, codeGroup, backButton, message);
+
+  const setRevealed = (revealed: boolean): void => {
+    codeGroup.classList.toggle('ent-hidden', !revealed);
+    codeLink.setAttribute('aria-expanded', String(revealed));
+  };
+  setRevealed(codeInput.value !== '');
 
   const typedName = (): string => nameInput.value.trim();
   const typedCode = (): string => normalizeRoomCode(codeInput.value);
@@ -387,7 +407,8 @@ function buildChoiceForm(doc: Document, options: StartScreenOptions, onChoice: (
   const refresh = (): void => {
     const busy = isBusy();
     createButton.disabled = busy;
-    offlineButton.disabled = busy;
+    backButton.disabled = busy;
+    codeLink.disabled = busy;
     joinButton.disabled = busy || !ROOM_CODE_PATTERN.test(typedCode());
   };
 
@@ -418,12 +439,24 @@ function buildChoiceForm(doc: Document, options: StartScreenOptions, onChoice: (
   });
   createButton.addEventListener('click', () => pick({ kind: 'create', name: typedName() }));
   joinButton.addEventListener('click', () => pick({ kind: 'join', code: typedCode(), name: typedName() }));
-  offlineButton.addEventListener('click', () => pick({ kind: 'offline' }));
+  codeLink.addEventListener('click', () => {
+    if (isBusy()) return;
+    setRevealed(true);
+    codeInput.focus();
+  });
+  backButton.addEventListener('click', () => {
+    if (!isBusy()) onBack();
+  });
+  root.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || isBusy()) return;
+    event.preventDefault();
+    onBack();
+  });
 
   refresh();
   return {
     root,
-    focus: () => (options.name === '' ? nameInput : codeInput).focus(),
+    focus: () => (options.name === '' ? nameInput : codeInput.value !== '' ? codeInput : createButton).focus(),
     setBusy: () => refresh(),
     setMessage: (text) => {
       message.textContent = text;

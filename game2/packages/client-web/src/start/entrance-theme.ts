@@ -195,6 +195,18 @@ export const ENTRANCE_CSS = `
 .ent-input:focus-visible { outline: 2px solid var(--ent-amber); outline-offset: 1px; }
 .ent-row { display: flex; gap: 8px; }
 .ent-row > .ent-input { flex: 1; }
+.ent-link {
+  align-self: flex-start;
+  background: none;
+  border: 0;
+  padding: 4px 0;
+  color: var(--ent-amber);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.ent-link:focus-visible { outline: 2px solid var(--ent-amber); outline-offset: 2px; }
+.ent-link:disabled { opacity: 0.5; cursor: default; }
 .ent-message { min-height: 1.4em; color: var(--ent-amber); white-space: pre-wrap; }
 .ent-message:empty { min-height: 0; }
 .ent-problem { color: var(--ent-coral); font-size: 0.85em; }
