@@ -128,6 +128,13 @@ export interface FormSpec {
   readonly keyHint: string;
   /** How fast a chase-view animal turns to face where it walks on the ground (degrees per second). Default 540. */
   readonly turnRateDegPerSec?: number;
+  /**
+   * A standing animal asked to walk more than this many degrees away from where it faces first turns on the spot
+   * (at `turnRateDegPerSec`, without moving), then walks. Without it, it turns while it walks.
+   */
+  readonly turnInPlaceAboveDeg?: number;
+  /** A jump also pushes the animal forward, where it faces, at least this fast (m/s). Keep `airAcceleration` low so it carries. */
+  readonly jumpForwardSpeed?: number;
   readonly flight?: FlightConfig;
   readonly dive?: DiveConfig;
   readonly chase?: ChaseConfig;
@@ -236,6 +243,8 @@ const formSchema = z
     locomotion: z.enum(['walker', 'flier']),
     keyHint: z.string().max(120).default(''),
     turnRateDegPerSec: z.number().min(10).max(1080).optional(),
+    turnInPlaceAboveDeg: z.number().min(1).max(180).optional(),
+    jumpForwardSpeed: z.number().min(0).max(50).optional(),
     asset: z.strictObject({ folder: z.string().min(1), model: z.string().min(1) }).optional(),
     posture: z
       .strictObject({
@@ -313,6 +322,8 @@ export function resolveFormsConfig(raw: unknown, soldierGround: MovementConfig):
         turnsToMove: data.locomotion === 'flier' || data.view === 'chase',
         keyHint: data.keyHint,
         ...(data.turnRateDegPerSec === undefined ? {} : { turnRateDegPerSec: data.turnRateDegPerSec }),
+        ...(data.turnInPlaceAboveDeg === undefined ? {} : { turnInPlaceAboveDeg: data.turnInPlaceAboveDeg }),
+        ...(data.jumpForwardSpeed === undefined ? {} : { jumpForwardSpeed: data.jumpForwardSpeed }),
         ...(data.flight ? { flight: Object.freeze({ ...data.flight }) } : {}),
         ...(data.dive ? { dive: Object.freeze({ ...data.dive }) } : {}),
         ...(data.chase ? { chase: Object.freeze({ ...data.chase }) } : {}),

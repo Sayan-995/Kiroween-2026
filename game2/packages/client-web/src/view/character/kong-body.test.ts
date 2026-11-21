@@ -83,13 +83,13 @@ describe('Kong clips', () => {
 });
 
 describe('chooseKongClip', () => {
-  const base = { speed: 0, grounded: true, turnRate: 0, runFrom: 3.5 };
+  const base = { speed: 0, grounded: true, motion: 'stand', runFrom: 3.5 };
   it('picks by air, turning and speed', () => {
     expect(chooseKongClip({ ...base, grounded: false })).toBe('jump');
     expect(chooseKongClip(base)).toBe('idle');
-    expect(chooseKongClip({ ...base, turnRate: 120 })).toBe('turnLeft');
-    expect(chooseKongClip({ ...base, turnRate: -120 })).toBe('turnRight');
-    expect(chooseKongClip({ ...base, speed: 2, turnRate: 120 })).toBe('walk');
+    expect(chooseKongClip({ ...base, motion: 'turnLeft' })).toBe('turnLeft');
+    expect(chooseKongClip({ ...base, motion: 'turnRight' })).toBe('turnRight');
+    expect(chooseKongClip({ ...base, speed: 2, motion: 'walk' })).toBe('walk');
     expect(chooseKongClip({ ...base, speed: 4 })).toBe('run');
   });
 });

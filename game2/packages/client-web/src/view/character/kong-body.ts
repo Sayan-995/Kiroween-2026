@@ -24,14 +24,8 @@ export const JUMP_CLIP = Object.freeze({ takeoff: 0.45, touchdown: 1.63, standin
 const FALL_POSE = 1.35;
 /** Degrees the turn clip turns over its length. */
 const TURN_CLIP_DEGREES = 90;
-/** The body turns faster than this (degrees per second) for the turn clip to play. */
-const TURN_MIN_DEG = 40;
-/** Seconds over which the turn rate is smoothed, so one jerky frame does not start a turn. */
-const TURN_SMOOTHING = 0.1;
 /** Below this ground speed (m/s) Kong stands. */
 const STAND_BELOW = 0.3;
-/** Below this ground speed (m/s) a turning body steps round on the spot instead of walking. */
-const TURN_BELOW = 1.2;
 const MIN_RATE = 0.5;
 const MAX_RATE = 2.5;
 /** How fast clips blend into each other, per second. */
@@ -202,8 +196,8 @@ export async function loadKongModel(spec: FormSpec, assetBase: string, textures:
 export interface KongClipInput {
   readonly speed: number;
   readonly grounded: boolean;
-  /** Smoothed turn of the body, degrees per second; positive turns left. */
-  readonly turnRate: number;
+  /** What the simulation says the body does: `turnLeft` and `turnRight` while it turns on the spot. */
+  readonly motion: string;
   /** Ground speed from which Kong runs. */
   readonly runFrom: number;
 }
@@ -211,13 +205,13 @@ export interface KongClipInput {
 /** Which clip the frame shows, before the leap's own timing: airborne leaps, turns on the spot, then idle, walk or run by speed. */
 export function chooseKongClip(input: KongClipInput): KongClipId {
   if (!input.grounded) return 'jump';
-  if (input.speed < TURN_BELOW && Math.abs(input.turnRate) > TURN_MIN_DEG) return input.turnRate > 0 ? 'turnLeft' : 'turnRight';
+  if (input.motion === 'turnLeft' || input.motion === 'turnRight') return input.motion;
   if (input.speed < STAND_BELOW) return 'idle';
   return input.speed < input.runFrom ? 'walk' : 'run';
 }
 
 /**
- * Kong: idle, walk or run by ground speed, a turn on the spot while the body turns at low speed, and the leap clip while
+ * Kong: idle, walk or run by ground speed, a turn on the spot while the simulation turns him in place, and the leap clip while
  * he is in the air. The air part of the leap is stretched over the simulation's time in the air; after landing, the
  * leap's stand-up plays while he stays still.
  */
@@ -227,7 +221,8 @@ export function createKongBodyFactory(model: KongModel, spec: FormSpec): BodyFac
   // Time in the air of the form's jump: up and down at `gravity`, to `jumpHeight`.
   const airSeconds = 2 * Math.sqrt((2 * ground.jumpHeight) / ground.gravity);
   const airRate = (JUMP_CLIP.touchdown - JUMP_CLIP.takeoff) / airSeconds;
-  const turnClipRate = TURN_CLIP_DEGREES / model.clips.turnRight.duration;
+  // The turn clip plays at the pace the simulation turns the body.
+  const turnClipScale = (spec.turnRateDegPerSec ?? TURN_CLIP_DEGREES / model.clips.turnRight.duration) / (TURN_CLIP_DEGREES / model.clips.turnRight.duration);
   return (): ActorBody => {
     const clone = cloneSkinned(model.template);
     const holder = new Group();
@@ -251,28 +246,19 @@ export function createKongBodyFactory(model: KongModel, spec: FormSpec): BodyFac
       actions[id] = action;
     }
     let scale = Number.NaN;
-    let lastYaw = Number.NaN;
-    let turnRate = 0;
     /** Clip time of the leap while airborne or standing up after it; undefined on the ground otherwise. */
     let leapTime: number | undefined;
     let wasGrounded = true;
     return {
       root,
-      update({ current, yaw, deltaSeconds }: BodyFrame): void {
+      update({ current, deltaSeconds }: BodyFrame): void {
         const bodyScale = current.height / model.height;
         if (bodyScale !== scale) {
           scale = bodyScale;
           holder.scale.setScalar(bodyScale);
         }
         const speed = Math.hypot(current.velocity.x, current.velocity.z);
-        if (deltaSeconds > 0 && !Number.isNaN(lastYaw)) {
-          let delta = (yaw - lastYaw) % (Math.PI * 2);
-          if (delta > Math.PI) delta -= Math.PI * 2;
-          else if (delta < -Math.PI) delta += Math.PI * 2;
-          turnRate += ((delta * 180) / Math.PI / deltaSeconds - turnRate) * (1 - Math.exp(-deltaSeconds / TURN_SMOOTHING));
-        }
-        lastYaw = yaw;
-        let chosen = chooseKongClip({ speed, grounded: current.grounded, turnRate, runFrom });
+        let chosen = chooseKongClip({ speed, grounded: current.grounded, motion: current.motion, runFrom });
         if (!current.grounded) {
           // A jump starts the leap at take-off; a fall off a ledge holds the way down.
           if (wasGrounded) leapTime = current.velocity.y > 0 ? JUMP_CLIP.takeoff : FALL_POSE;
@@ -294,7 +280,7 @@ export function createKongBodyFactory(model: KongModel, spec: FormSpec): BodyFac
         const rate = (natural: number): number => (natural > 0 ? Math.min(MAX_RATE, Math.max(MIN_RATE, natural)) : 1);
         actions.walk.timeScale = rate(speed / (model.walkSpeed * bodyScale));
         actions.run.timeScale = rate(speed / (model.runSpeed * bodyScale));
-        actions.turnLeft.timeScale = actions.turnRight.timeScale = rate(Math.abs(turnRate) / turnClipRate);
+        actions.turnLeft.timeScale = actions.turnRight.timeScale = rate(turnClipScale);
         mixer.update(deltaSeconds);
       },
       onShot(): void {},
