@@ -75,6 +75,8 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { loadViewmodel } from './view/viewmodel.js';
 import type { Viewmodel } from './view/viewmodel.js';
 import type { LoadReporter } from './hud/load-progress.js';
+import { panelHandleOf } from './hud/panel-handle.js';
+import type { EntrancePanels } from './hud/panel-handle.js';
 
 export interface GameDeps {
   readonly win: Window;
@@ -111,6 +113,8 @@ export interface GameDeps {
   readonly reducedMotion?: boolean;
   /** Called once, when the menu camera has drawn its first frame of the island. */
   readonly onBackdropReady?: () => void;
+  /** Called once, when the Settings and Credits panels exist, so the entrance can open them. */
+  readonly onPanels?: (panels: EntrancePanels) => void;
 }
 
 export interface GameHandle {
@@ -169,7 +173,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     const asset = forms.spec(id).asset;
     return asset === undefined ? [] : [{ label: id, url: `${options.assetBase}/${asset.folder}/license.txt` }];
   });
-  createCreditsPanel(doc, deps.hudRoot, [
+  const creditsPanel = createCreditsPanel(doc, deps.hudRoot, [
     { label: 'Terrain', url: `${options.assetBase}/terrain/license.txt` },
     { label: 'First-person weapon', url: `${options.assetBase}/fpp/license.txt` },
     { label: 'Third-person character', url: `${options.assetBase}/tpp/license.txt` },
@@ -221,6 +225,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     post.setBloomAllowed(quality.settings.bloom);
   });
   const settingsPanel = createSettingsPanel(doc, deps.hudRoot, quality, FIRST_RUN_RULE);
+  deps.onPanels?.({ settings: panelHandleOf(settingsPanel), credits: panelHandleOf(creditsPanel) });
   const resize = (): void => {
     renderer.setSize(win.innerWidth, win.innerHeight, false);
     post.resize(win.innerWidth, win.innerHeight);
@@ -444,6 +449,8 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   // The island is loaded. The rest depends on how the player plays, which the start screen and the lobby decide.
   const mode = await deps.mode;
   menuCamera.stop();
+  // The entrance is over: the corner buttons come back.
+  deps.hudRoot.classList.remove('entrance-active');
   await yieldToPage();
   if (mode === undefined) {
     // Nothing to play: the start screen or the address had a problem, which is shown already.
