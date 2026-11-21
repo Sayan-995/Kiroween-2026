@@ -107,6 +107,8 @@ export interface FormAsset {
   /** Folder under `assets/`, and under `public/assets/` after `pnpm assets:prepare`. */
   readonly folder: string;
   readonly model: string;
+  /** Source icon file in the folder (a game-icons.net SVG). `assets:prepare` recolours it to `/assets/ui/<formId>.svg` for the transform wheel. */
+  readonly icon?: string;
   /** Further files the body uses (for example skin pictures), by role, as paths inside the folder. Copied with the model. */
   readonly files?: Readonly<Record<string, string>>;
 }
@@ -239,6 +241,7 @@ const formSchema = z
       .strictObject({
         folder: z.string().min(1),
         model: z.string().min(1),
+        icon: z.string().min(1).optional(),
         files: z.record(z.string().regex(/^[a-z][a-zA-Z0-9-]{0,31}$/), z.string().min(1).regex(/^[^.][^:]*$/, 'a path inside the folder')).optional(),
       })
       .optional(),
@@ -325,6 +328,7 @@ export function resolveFormsConfig(raw: unknown, soldierGround: MovementConfig):
               asset: Object.freeze({
                 folder: data.asset.folder,
                 model: data.asset.model,
+                ...(data.asset.icon === undefined ? {} : { icon: data.asset.icon }),
                 ...(data.asset.files === undefined ? {} : { files: Object.freeze({ ...data.asset.files }) }),
               }),
             }

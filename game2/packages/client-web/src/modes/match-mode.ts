@@ -35,8 +35,6 @@ export interface MatchModeDeps {
   readonly weapons: WeaponRegistry;
   /** The waiting room, shown until the match starts. Undefined when the page opened after the start. */
   readonly lobby?: LobbyScreen | undefined;
-  /** The animal that T turns the player into, picked on the start screen. Undefined: the first one the rules allow. */
-  readonly animal?: FormId | undefined;
   /** The button on the final screen: leave the room and go back to the start screen. */
   readonly onLeave?: () => void;
 }
@@ -189,7 +187,7 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
     }
   };
 
-  /** The animal this player asks the room for: the one picked on the start screen when the rules allow it and it loaded. */
+  /** The animal this player asks the room for: the one picked in the T wheel, at first the first one the rules allow. */
   let animal: FormId | undefined;
 
   /** True when the local body must change form to match the room. Never while a change is still running. */
@@ -242,6 +240,7 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
     formsEnabled: true,
     transformsBy: 'mode',
     formAttacks: false,
+    allowedAnimals: session.rules.animalForms,
 
     attach(context) {
       ctx = context;
@@ -249,10 +248,7 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
       if (context.registry === undefined) hud.addWarning('Other players cannot be drawn: the character models did not load.');
       // The local player is drawn like the others, so an animal is seen from behind. As the soldier it is not drawn.
       context.registry?.add(createLocalPlayerFeed({ id: session.selfId, sim: context.sim, registry: context.forms }));
-      animal = applyAnimalChoice(context.sim, deps.animal, session.rules.animalForms);
-      if (deps.animal !== undefined && animal !== deps.animal) {
-        hud.addWarning(`The ${deps.animal} is not available in this match${animal === undefined ? '' : `, T turns you into the ${animal}`}.`);
-      }
+      animal = applyAnimalChoice(context.sim, undefined, session.rules.animalForms);
 
       panel = createPlayerPanel(doc, hudRoot);
       chip = createRoomChip(doc, hudRoot);
@@ -292,10 +288,17 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
 
       // The weapon picture: drawn once from the model, or taken from a file.
       const weapon = deps.weapons.current();
-      let icon: string | undefined;
-      if (weapon.icon.kind === 'file') icon = weapon.icon.url;
-      else if (weapon.model === 'm16' && context.rifle !== undefined) icon = renderWeaponIcon(doc, context.rifle.instantiate().root, weapon.icon);
-      panel.setWeapon(weapon.name, icon);
+      if (weapon.icon.kind === 'file') panel.setWeapon(weapon.name, weapon.icon.url);
+      else {
+        panel.setWeapon(weapon.name, undefined);
+        const iconSpec = weapon.icon;
+        // The rifle model comes with the background download; its picture is drawn once it is in.
+        if (weapon.model === 'm16') {
+          void context.rifle.then((rifle) => {
+            if (rifle !== undefined && panel !== undefined) panel.setWeapon(weapon.name, renderWeaponIcon(doc, rifle.instantiate().root, iconSpec));
+          });
+        }
+      }
 
       cleanups.push(
         session.onStatus((status) => {
@@ -399,6 +402,12 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
       return { controls: 'enabled', transform };
     },
 
+    selectAnimal(id) {
+      if (ctx === undefined || !session.rules.animalForms.includes(id) || !ctx.sim.chooseAnimal(id)) return false;
+      animal = id;
+      return true;
+    },
+
     onTransformKey() {
       const context = ctx;
       if (context === undefined) return;
@@ -437,7 +446,7 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
 
     keyHint(spec) {
       if (spec.id !== SOLDIER_FORM) return `${spec.keyHint.replace(/\s*LMB dive/, '')}  T soldier  Tab scores`;
-      return animal === undefined ? `${spec.keyHint}  Tab scores` : `${spec.keyHint}  T ${animal}  Tab scores`;
+      return `${spec.keyHint}  Hold T animals  Tab scores`;
     },
 
     onActorEvents() {

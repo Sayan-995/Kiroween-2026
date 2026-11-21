@@ -2,5 +2,7 @@ node_modules/
 dist/
 *.tsbuildinfo
 packages/client-web/public/assets/
+# The pack list made by `pnpm assets:packs` (the packs themselves are in public/assets/packs).
+packages/client-web/public/asset-packs.json
 # Prepared copies of the assets: made by `pnpm assets:prepare` and `pnpm assets:trees` (the tree file is already covered above).
 *.log

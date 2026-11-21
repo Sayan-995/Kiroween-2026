@@ -1,5 +1,5 @@
-import { Box3, Group, Matrix4, Mesh, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector3 } from 'three';
-import type { BufferGeometry, IUniform, Texture } from 'three';
+import { Box3, Group, Matrix4, Mesh, Vector3 } from 'three';
+import type { BufferGeometry, IUniform } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { createSeaMaterial } from './terrain-materials.js';
@@ -21,26 +21,11 @@ export interface SeaOptions {
 export interface SeaPack {
   /** The slab's meshes, in the model's own world space, or empty when the model could not be read. */
   readonly geometries: readonly BufferGeometry[];
-  readonly color: Texture | null;
-  readonly roughness: Texture | null;
 }
 
 export interface Sea {
   readonly root: Group;
   dispose(): void;
-}
-
-async function loadPicture(url: string, anisotropy: number, srgb: boolean): Promise<Texture | null> {
-  try {
-    const texture = await new TextureLoader().loadAsync(url);
-    texture.wrapS = RepeatWrapping;
-    texture.wrapT = RepeatWrapping;
-    texture.anisotropy = anisotropy;
-    if (srgb) texture.colorSpace = SRGBColorSpace;
-    return texture;
-  } catch {
-    return null;
-  }
 }
 
 /** The slab's meshes with their node transforms baked in. The meshopt copy first, then the plain file. */
@@ -66,16 +51,11 @@ async function loadSlab(assetBase: string): Promise<BufferGeometry[]> {
 }
 
 /**
- * The water pack, copied to assets/water by `pnpm assets:prepare`: the slab and its two pictures. Never fails: a part that
- * cannot be read is left out (no slab means no sea; no picture means a plain colour or an even gloss).
+ * The water pack, copied to assets/water by `pnpm assets:prepare`: just the slab shape. The sea is drawn with a plain
+ * tinted, see-through water shader (no photo texture), so the pack's pictures are not loaded. No slab means no sea.
  */
-export async function loadSeaPack(assetBase: string, anisotropy: number): Promise<SeaPack> {
-  const [geometries, color, roughness] = await Promise.all([
-    loadSlab(assetBase),
-    loadPicture(`${assetBase}/water/water-color.jpeg`, anisotropy, true),
-    loadPicture(`${assetBase}/water/water-roughness.png`, anisotropy, false),
-  ]);
-  return { geometries, color, roughness };
+export async function loadSeaPack(assetBase: string): Promise<SeaPack> {
+  return { geometries: await loadSlab(assetBase) };
 }
 
 /**
@@ -97,7 +77,7 @@ export function createSea(options: SeaOptions): Sea | undefined {
     .makeTranslation((bounds.minX + bounds.maxX) / 2, options.level, (bounds.minZ + bounds.maxZ) / 2)
     .multiply(new Matrix4().makeScale((bounds.maxX - bounds.minX + 2 * EDGE_MARGIN_M) / size.x, 1, (bounds.maxZ - bounds.minZ + 2 * EDGE_MARGIN_M) / size.z))
     .multiply(new Matrix4().makeTranslation(-(box.min.x + box.max.x) / 2, -box.max.y, -(box.min.z + box.max.z) / 2));
-  const material = createSeaMaterial(options.inputs, { color: pack.color, roughness: pack.roughness }, options.waterSimple);
+  const material = createSeaMaterial(options.inputs, options.waterSimple);
   const root = new Group();
   root.name = 'sea';
   const geometries = pack.geometries.map((geometry) => {
@@ -118,8 +98,6 @@ export function createSea(options: SeaOptions): Sea | undefined {
       root.removeFromParent();
       for (const geometry of geometries) geometry.dispose();
       material.dispose();
-      pack.color?.dispose();
-      pack.roughness?.dispose();
     },
   };
 }
