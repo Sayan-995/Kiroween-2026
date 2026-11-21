@@ -13,6 +13,7 @@ export interface SettingsPanel {
  */
 export function createSettingsPanel(doc: Document, root: HTMLElement, quality: QualityController, firstRunRule: string): SettingsPanel {
   const button = doc.createElement('button');
+  button.className = 'corner-button';
   button.textContent = 'Settings';
   button.style.cssText = 'position:absolute;bottom:8px;right:84px;font:12px system-ui,sans-serif;padding:4px 10px;';
 

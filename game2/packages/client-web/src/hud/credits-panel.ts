@@ -6,6 +6,7 @@ export interface LicenseSource {
 /** A Credits button and a panel that shows each license text exactly as it is in its `license.txt`. */
 export function createCreditsPanel(doc: Document, root: HTMLElement, sources: readonly LicenseSource[]): void {
   const button = doc.createElement('button');
+  button.className = 'corner-button';
   button.textContent = 'Credits';
   button.style.cssText = 'position:absolute;bottom:8px;right:8px;font:12px system-ui,sans-serif;padding:4px 10px;';
   const panel = doc.createElement('pre');
