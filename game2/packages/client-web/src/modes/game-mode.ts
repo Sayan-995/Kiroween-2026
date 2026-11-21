@@ -96,3 +96,12 @@ export interface GameMode {
   onFrame(feet: Vec3, deltaSeconds: number): void;
   dispose(): void;
 }
+
+/** A mode the player picked, and how it ends. The page goes back to Home when `left` resolves. */
+export interface ChosenMode {
+  readonly mode: GameMode;
+  /** Resolves once, when the player leaves (the lobby's Leave, the final screen, or Leave in Settings). */
+  readonly left: Promise<void>;
+  /** Leaves now. Safe to call more than once. */
+  leave(): void;
+}

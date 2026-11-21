@@ -27,7 +27,9 @@ const RATE_EPSILON = 0.01;
 export function createWebSoundPlayer(deps: WebSoundPlayerDeps): SoundPlayer {
   const { context, random, warn } = deps;
   const master = context.createGain();
-  master.gain.value = deps.masterVolume;
+  let volume = deps.masterVolume;
+  let muted = false;
+  master.gain.value = volume;
   master.connect(context.destination);
 
   const buffers = new Map<string, AudioBuffer>();
@@ -122,8 +124,13 @@ export function createWebSoundPlayer(deps: WebSoundPlayerDeps): SoundPlayer {
         stopLoop(id);
       }
     },
-    setMuted(muted): void {
-      master.gain.value = muted ? 0 : deps.masterVolume;
+    setMuted(next): void {
+      muted = next;
+      master.gain.value = muted ? 0 : volume;
+    },
+    setVolume(next): void {
+      volume = Math.min(1, Math.max(0, next));
+      if (!muted) master.gain.setTargetAtTime(volume, context.currentTime, FADE_SECONDS);
     },
     resume(): void {
       context.resume().catch(() => undefined);

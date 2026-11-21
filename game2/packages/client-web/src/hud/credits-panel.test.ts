@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createCreditsPanel } from './credits-panel.js';
 
-type Listener = (event: { key: string }) => void;
+type KeyEvent = { key: string; defaultPrevented?: boolean; preventDefault?: () => void };
+type Listener = (event: KeyEvent) => void;
 
 class FakeElement {
   id = '';
@@ -16,6 +17,8 @@ class FakeElement {
   }
   remove(): void {}
   blur(): void {}
+  focus(): void {}
+  title = '';
   setAttribute(): void {}
   addEventListener(type: string, listener: Listener): void {
     this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
@@ -23,7 +26,7 @@ class FakeElement {
   removeEventListener(type: string, listener: Listener): void {
     this.listeners.set(type, (this.listeners.get(type) ?? []).filter((item) => item !== listener));
   }
-  fire(type: string, event: { key: string } = { key: '' }): void {
+  fire(type: string, event: KeyEvent = { key: '' }): void {
     for (const listener of this.listeners.get(type) ?? []) listener(event);
   }
 }
@@ -36,6 +39,9 @@ class FakeDocument extends FakeElement {
     return null;
   }
   createElement(): FakeElement {
+    return new FakeElement();
+  }
+  createElementNS(): FakeElement {
     return new FakeElement();
   }
 }

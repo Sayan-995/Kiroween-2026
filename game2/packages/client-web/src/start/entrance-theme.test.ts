@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ENTRANCE_CSS, STAGE_NAMES, TIPS, installEntranceStyles, stageNameAt, tipAt } from './entrance-theme.js';
+import { ENTRANCE_CSS, ICONS, LOGO_URL, STAGE_NAMES, installEntranceStyles, stageNameAt } from './entrance-theme.js';
 
 interface FakeStyle {
   id: string;
@@ -52,11 +52,10 @@ describe('stageNameAt', () => {
   });
 });
 
-describe('tipAt', () => {
-  it('wraps around the list in both directions', () => {
-    expect(tipAt(0)).toBe(TIPS[0]);
-    expect(tipAt(TIPS.length)).toBe(TIPS[0]);
-    expect(tipAt(-1)).toBe(TIPS[TIPS.length - 1]);
+describe('the logo and the icons', () => {
+  it('serves the logo from the brand folder, and every icon is plain path data', () => {
+    expect(LOGO_URL).toBe('/brand/feral-isle-logo.png');
+    for (const path of Object.values(ICONS)) expect(path).toMatch(/^[MmLlHhVvCcSsQqTtAaZz0-9 .,-]+$/);
   });
 });
 
@@ -74,5 +73,8 @@ describe('installEntranceStyles', () => {
   it('turns motion down under prefers-reduced-motion and hides the corner buttons in the entrance', () => {
     expect(ENTRANCE_CSS).toContain('@media (prefers-reduced-motion: reduce)');
     expect(ENTRANCE_CSS).toContain('.entrance-active .corner-button { display: none; }');
+    // The plates and buttons are flex boxes, so the hidden attribute needs its own rule to win.
+    expect(ENTRANCE_CSS).toContain('.ent-panel[hidden], .ent-button[hidden]');
+    expect(ENTRANCE_CSS).toContain('.entrance-active > [id^="hud-"]:not(#hud-fatal) { visibility: hidden; }');
   });
 });

@@ -1,6 +1,6 @@
 import type { MatchSession } from '@game2/contracts';
 import { secondsLeft } from '../modes/match-phase.js';
-import { installEntranceStyles } from '../start/entrance-theme.js';
+import { createIconButton, installEntranceStyles } from '../start/entrance-theme.js';
 import { createLoadingBar } from './loading-bar.js';
 import type { ProgressView } from './load-progress.js';
 
@@ -10,7 +10,7 @@ export interface LobbyScreenDeps {
   readonly every: (ms: number, callback: () => void) => () => void;
   /** Copies text to the clipboard. */
   readonly copy: (text: string) => Promise<void>;
-  /** The Leave button was pressed. */
+  /** The Leave button was pressed: back to Home. */
   readonly onLeave: () => void;
 }
 
@@ -75,11 +75,7 @@ export function createLobbyScreen(doc: Document, deps: LobbyScreenDeps): LobbySc
   list.id = 'lobby-players';
   list.style.cssText = 'margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;max-height:40vh;overflow:auto;';
 
-  const leaveButton = doc.createElement('button');
-  leaveButton.type = 'button';
-  leaveButton.id = 'lobby-leave';
-  leaveButton.textContent = 'Leave';
-  leaveButton.className = 'ent-button';
+  const leaveButton = createIconButton(doc, { text: 'Leave', icon: 'back', id: 'lobby-leave', className: 'ent-button-small' });
 
   const startButton = doc.createElement('button');
   startButton.type = 'button';
@@ -192,7 +188,10 @@ export function createLobbyScreen(doc: Document, deps: LobbyScreenDeps): LobbySc
       },
     );
   });
-  leaveButton.addEventListener('click', () => deps.onLeave());
+  leaveButton.addEventListener('click', () => {
+    leaveButton.disabled = true;
+    deps.onLeave();
+  });
   startButton.addEventListener('click', () => {
     startRequested = true;
     notice.textContent = '';

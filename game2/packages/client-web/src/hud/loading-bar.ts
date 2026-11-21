@@ -1,10 +1,10 @@
 import { installEntranceStyles } from '../start/entrance-theme.js';
 
 /**
- * A bar that shows how far the island has loaded: an amber fill with a soft wave edge, a stage line and a counter that
- * counts up. Done turns it sand-green with a check mark, failed turns it coral with the reason.
+ * A bar that shows how far the island has loaded: a gold fill with a bright head in a gold frame, the stage name in a tab
+ * on the left and a counter that counts up on the right. Done adds a check mark, failed turns it coral with the reason.
  *
- * The `bottom` layout is full width and fixed to the bottom edge of the page (the entrance). The `inline` layout sits in the
+ * The `bottom` layout is centred in the lower part of the page (the loading screen). The `inline` layout sits in the
  * flow of its parent (the lobby). The fill moves with `transform` only. Text is always set as text, never HTML.
  */
 export interface LoadingBar {
@@ -23,7 +23,7 @@ export interface LoadingBarOptions {
   readonly label: string;
   /** Id of the root element, for tests and page checks. */
   readonly id?: string;
-  /** `bottom`: full width, fixed to the bottom edge. `inline`: in the flow of the parent. Default `inline`. */
+  /** `bottom`: centred in the lower part of the page. `inline`: in the flow of the parent. Default `inline`. */
   readonly layout?: 'bottom' | 'inline';
 }
 
@@ -58,8 +58,12 @@ export function createLoadingBar(doc: Document, options: LoadingBarOptions): Loa
   line.append(stageText, percent);
 
   const track = el(doc, 'div', 'ent-bar-track');
-  const fill = el(doc, 'div', 'ent-bar-fill');
-  track.append(fill);
+  const inner = el(doc, 'div', 'ent-bar-inner');
+  const lane = el(doc, 'div', 'ent-bar-fill');
+  const fill = el(doc, 'div', 'ent-bar-fill-inner');
+  lane.append(fill);
+  inner.append(lane);
+  track.append(inner);
   const note = el(doc, 'div', 'ent-bar-note');
   root.append(line, track, note);
 
@@ -89,7 +93,6 @@ export function createLoadingBar(doc: Document, options: LoadingBarOptions): Loa
     target = Math.max(target, Math.min(1, Math.max(0, progress)));
     fill.style.transform = `translateX(${(target - 1) * 100}%)`;
     root.setAttribute('aria-valuenow', String(Math.round(target * 100)));
-    root.classList.toggle('ent-bar-active', target > 0 && target < 1);
     if (view === null) {
       shown = target;
       digits.textContent = String(Math.floor(shown * 100));

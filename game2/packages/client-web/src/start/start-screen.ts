@@ -2,7 +2,8 @@ import { DISPLAY_NAME_PATTERN } from '@game2/match-app';
 import { createLoadingBar } from '../hud/loading-bar.js';
 import type { LoadingBar } from '../hud/loading-bar.js';
 import type { ProgressView } from '../hud/load-progress.js';
-import { GAME_TITLE, THEME, installEntranceStyles, tipAt } from './entrance-theme.js';
+import { GAME_TITLE, THEME, createCloseButton, createFrame, createIcon, createIconButton, createLogo, installEntranceStyles } from './entrance-theme.js';
+import type { IconName } from './entrance-theme.js';
 import { ROOM_CODE_LENGTH, ROOM_CODE_PATTERN, normalizeRoomCode } from './room-code.js';
 
 export type StartChoice = { readonly kind: 'offline' } | { readonly kind: 'create'; readonly name: string } | { readonly kind: 'join'; readonly code: string; readonly name: string };
@@ -15,7 +16,8 @@ export type Schedule = (ms: number, callback: () => void) => () => void;
 
 /** The handles the entrance uses to open the Settings and Credits panels (they come from the game through `onPanels`). */
 export interface EntrancePanelHandles {
-  open(which: 'settings' | 'credits'): void;
+  /** Opens the panel. `onClose` is called once, when it closes again. */
+  open(which: 'settings' | 'credits', onClose?: () => void): void;
 }
 
 export interface StartScreenOptions {
@@ -27,10 +29,15 @@ export interface StartScreenOptions {
   readonly reducedMotion?: boolean;
   /** Opens Settings and Credits from Home. Default: none. */
   readonly panels?: EntrancePanelHandles;
-  /** Timers for the tip rotation and the fades. Default: the page's `setTimeout`. */
+  /** Timers for the fades. Default: the page's `setTimeout`. */
   readonly schedule?: Schedule;
   /** The element that holds the in-game buttons. It gets the `entrance-active` class (the game removes it when the mode is chosen). */
   readonly hudRoot?: HTMLElement;
+  /**
+   * `loading` (the first visit): the loading screen until the island is in, then Home. `home` (back from a game): Home at
+   * once, over the island that is drawn already. Default: `loading`.
+   */
+  readonly startAt?: 'loading' | 'home';
 }
 
 /** The start screen also shows how far the island has loaded, since it loads from the moment the page opens. */
@@ -41,7 +48,7 @@ export interface StartScreen extends ProgressView {
   setBusy(busy: boolean, text?: string): void;
   /** Shows a problem, for example a refusal from the server. */
   showMessage(text: string): void;
-  /** The island is drawn on the canvas: the poster fades out and is removed. Safe to call twice. */
+  /** The island is drawn on the canvas. Once the loading screen has gone, the plain backdrop fades out. Safe to call twice. */
   backdropReady(): void;
   /** Fades the screen to black (200 ms) when a mode that will start has been chosen. Safe to call twice. */
   raiseDip(): void;
@@ -52,11 +59,9 @@ export interface StartScreen extends ProgressView {
 
 /** How long the full bar shows its done state before Home takes over. */
 export const DONE_HOLD_MS = 400;
-/** How often the tip line changes. */
-export const TIP_INTERVAL_MS = 5000;
 /** The fade between screens; it is the Theme's `fade` duration. */
 export const FADE_MS = Number.parseInt(THEME.motion.fade, 10);
-/** The poster's fade into the canvas (the `.ent-poster` transition in the Theme). */
+/** The backdrop's fade into the canvas (the `.ent-poster` transition in the Theme). */
 export const POSTER_FADE_MS = 800;
 /** Each half of the black dip when a mode is chosen (the `.ent-black` transition in the Theme). */
 export const DIP_MS = 200;
@@ -91,39 +96,41 @@ interface BuiltScreen {
   setBusy(busy: boolean): void;
   setMessage(text: string): void;
 }
-
 /**
- * The entrance shell. It opens in `loading` (title, rotating tip, bottom loader, over a poster with fog), and moves to `home`
- * about 400 ms after the progress reaches 1. Home and Room_Choice are built only when first shown, so no button exists while
- * the island loads. Text only, never HTML.
+ * The entrance shell. It opens in `loading` (the logo and the loading bar over a plain dark backdrop) and moves to `home`
+ * about 400 ms after the progress reaches 1; the island then shows through. Home and Room_Choice are built only when
+ * first shown, so no button exists while the island loads. Text only, never HTML.
  */
 export function createStartScreen(doc: Document, options: StartScreenOptions): StartScreen {
   installEntranceStyles(doc);
   const reduced = options.reducedMotion ?? false;
   const schedule = options.schedule ?? pageSchedule(doc);
+  const startAtHome = options.startAt === 'home';
   options.hudRoot?.classList.add('entrance-active');
 
-  // Poster: a gradient with two fog layers, under every screen.
+  // The plain backdrop under the loading screen. The island is not shown until Home.
   const poster = el(doc, 'div', 'ent-poster');
   poster.setAttribute('aria-hidden', 'true');
   poster.append(el(doc, 'div', 'ent-fog ent-fog-a'), el(doc, 'div', 'ent-fog ent-fog-b'));
+  // A soft shade over the island behind the menus, so their text stays readable.
+  const veil = el(doc, 'div', 'ent-veil');
+  veil.setAttribute('aria-hidden', 'true');
+  const frame = createFrame(doc);
 
-  // Loading screen: title, tip, Bottom_Loader. No controls.
+  // Loading screen: the logo and the loading bar. No controls.
   const loadingRoot = el(doc, 'div', 'ent-root ent-loading');
   loadingRoot.id = 'start-screen';
-  const loadingTitle = el(doc, 'h1', 'ent-title');
-  loadingTitle.textContent = GAME_TITLE;
-  const tip = el(doc, 'p', 'ent-tip');
-  tip.textContent = tipAt(0);
-  loadingRoot.append(loadingTitle, tip);
+  loadingRoot.append(createLogo(doc, 'ent-logo-loading'));
   const loadBar: LoadingBar = createLoadingBar(doc, { id: 'start-load', label: 'Preparing the island', layout: 'bottom' });
-  doc.body.append(poster, loadingRoot, loadBar.element);
+  if (startAtHome) doc.body.append(veil, frame);
+  else doc.body.append(poster, veil, loadingRoot, loadBar.element, frame);
 
-  let screen: EntranceScreen = 'loading';
+  let screen: EntranceScreen = startAtHome ? 'home' : 'loading';
   let disposed = false;
   let failed = false;
   let finished = false;
   let busy = false;
+  let backdrop = startAtHome;
   let messageText = '';
   let pending: ((choice: StartChoice) => void) | undefined;
   let built: { readonly home?: BuiltScreen; readonly rooms?: BuiltScreen } = {};
@@ -137,14 +144,12 @@ export function createStartScreen(doc: Document, options: StartScreenOptions): S
     cancels.add(cancel);
   };
 
-  let tipIndex = 0;
-  const rotateTip = (): void => {
-    if (screen !== 'loading') return;
-    tipIndex += 1;
-    tip.textContent = tipAt(tipIndex);
-    later(TIP_INTERVAL_MS, rotateTip);
+  /** The plain backdrop goes once the island is drawn and the loading screen has gone. */
+  const revealIsland = (): void => {
+    if (disposed || !backdrop || screen === 'loading' || !poster.isConnected || poster.classList.contains('ent-fading')) return;
+    poster.classList.add('ent-fading');
+    later(reduced ? 0 : POSTER_FADE_MS, () => poster.remove());
   };
-  later(TIP_INTERVAL_MS, rotateTip);
 
   /** Hands the choice to whoever waits in `choose()`. */
   const resolveChoice = (choice: StartChoice): void => {
@@ -154,20 +159,20 @@ export function createStartScreen(doc: Document, options: StartScreenOptions): S
     resolve(choice);
   };
 
-  /** Home: the title and the four buttons. Play opens the room choice, Practice Solo resolves `offline`, the others open panels. */
+  /** Home: the logo and the four buttons. Play opens the room choice, Practice Solo resolves `offline`, the others open panels. */
   const buildHome = (): BuiltScreen =>
     buildHomeMenu(
       doc,
       {
         play: () => show('rooms'),
         practice: () => resolveChoice({ kind: 'offline' }),
-        settings: () => options.panels?.open('settings'),
-        credits: () => options.panels?.open('credits'),
+        settings: (done) => options.panels?.open('settings', done),
+        credits: (done) => options.panels?.open('credits', done),
       },
       () => busy,
     );
 
-  /** Room_Choice: the name, Create room, a "Have a code?" reveal with the code and Join, and Back. */
+  /** Room_Choice: the name, Create room, the code and Join, Back and the close button. */
   const buildRooms = (): BuiltScreen => buildChoiceForm(doc, options, resolveChoice, () => busy, () => show('home'));
 
   const show = (next: 'home' | 'rooms'): void => {
@@ -189,10 +194,12 @@ export function createStartScreen(doc: Document, options: StartScreenOptions): S
       loadingRoot.classList.add('ent-fading');
       loadBar.dispose();
       later(reduced ? 0 : FADE_MS, () => loadingRoot.remove());
-    } else {
+      revealIsland();
+    } else if (previous !== next) {
       built[previous === 'home' ? 'home' : 'rooms']?.root.classList.add('ent-hidden');
     }
   };
+  if (startAtHome) show('home');
 
   // The dip belongs to the page, not to the shell: the shell is disposed when the mode starts, and the dip must outlive it
   // until the first real frame.
@@ -200,9 +207,8 @@ export function createStartScreen(doc: Document, options: StartScreenOptions): S
 
   return {
     backdropReady() {
-      if (disposed || poster.classList.contains('ent-fading')) return;
-      poster.classList.add('ent-fading');
-      later(reduced ? 0 : POSTER_FADE_MS, () => poster.remove());
+      backdrop = true;
+      revealIsland();
     },
     raiseDip() {
       if (dip === undefined) {
@@ -264,50 +270,60 @@ export function createStartScreen(doc: Document, options: StartScreenOptions): S
       built.home?.root.remove();
       built.rooms?.root.remove();
       poster.remove();
+      veil.remove();
+      frame.remove();
     },
   };
 }
-
 interface HomeActions {
   play(): void;
   practice(): void;
-  settings(): void;
-  credits(): void;
+  /** Opens Settings; `done` is called when it closes. */
+  settings(done: () => void): void;
+  credits(done: () => void): void;
 }
 
 /**
- * Home: the game title and four buttons in a column (Play is primary). Tab and Shift+Tab move through them as in any page;
- * Up and Down arrows do the same and wrap, Home and End jump to the ends, and Enter or Space press the focused button.
- * While busy (a room request is running) the buttons are disabled.
+ * Home: the logo and four buttons in a column. Tab and Shift+Tab move through them as in any page; Up and Down arrows do
+ * the same and wrap, Home and End jump to the ends, and Enter or Space press the focused button. The button of an open
+ * panel stays lit, and gets the focus back when the panel closes. While busy the buttons are disabled.
  */
 function buildHomeMenu(doc: Document, actions: HomeActions, isBusy: () => boolean): BuiltScreen {
   const root = el(doc, 'div', 'ent-root ent-home');
   root.id = 'start-home';
-  const title = el(doc, 'h1', 'ent-title');
-  title.textContent = GAME_TITLE;
+  const title = el(doc, 'h1', '');
+  title.style.margin = '0';
+  title.append(createLogo(doc, 'ent-logo-home'));
   const menu = el(doc, 'div', 'ent-menu');
   menu.setAttribute('role', 'group');
   menu.setAttribute('aria-label', GAME_TITLE);
 
-  const entries: ReadonlyArray<readonly [string, string, boolean, () => void]> = [
-    ['Play', 'home-play', true, actions.play],
-    ['Practice Solo', 'home-practice', false, actions.practice],
-    ['Settings', 'home-settings', false, actions.settings],
-    ['Credits', 'home-credits', false, actions.credits],
+  const withPanel =
+    (open: (done: () => void) => void) =>
+    (button: HTMLButtonElement): void => {
+      button.classList.add('ent-current');
+      open(() => {
+        button.classList.remove('ent-current');
+        button.focus();
+      });
+    };
+  const entries: ReadonlyArray<readonly [string, string, IconName, (button: HTMLButtonElement) => void]> = [
+    ['Play', 'home-play', 'play', () => actions.play()],
+    ['Practice Solo', 'home-practice', 'target', () => actions.practice()],
+    ['Settings', 'home-settings', 'gear', withPanel((done) => actions.settings(done))],
+    ['Credits', 'home-credits', 'exit', withPanel((done) => actions.credits(done))],
   ];
-  const buttons = entries.map(([text, id, primary, run]) => {
-    const button = el(doc, 'button', primary ? 'ent-button ent-button-primary' : 'ent-button');
-    button.type = 'button';
-    button.id = id;
-    button.textContent = text;
+  const buttons = entries.map(([text, id, icon, run]) => {
+    const button = createIconButton(doc, { text, icon, id });
     button.addEventListener('click', () => {
-      if (!isBusy()) run();
+      if (!isBusy()) run(button);
     });
     return button;
   });
 
   const message = el(doc, 'div', 'ent-message');
   message.id = 'home-message';
+  message.style.textAlign = 'left';
   message.setAttribute('aria-live', 'polite');
   menu.append(...buttons);
   root.append(title, menu, message);
@@ -353,9 +369,16 @@ function buildHomeMenu(doc: Document, actions: HomeActions, isBusy: () => boolea
   };
 }
 
+/** A labelled row with an icon on the left, as in the Room_Choice card. */
+function field(doc: Document, icon: IconName, label: HTMLElement, ...content: HTMLElement[]): HTMLElement {
+  const row = el(doc, 'div', 'ent-field');
+  row.append(createIcon(doc, icon, 'ent-icon ent-field-icon'), label, ...content);
+  return row;
+}
+
 /**
- * Room_Choice: name, Create room, and a "Have a code?" link that reveals the code field and Join. Back and Esc call `onBack`.
- * The code starts revealed when the page was opened with a code. Validation, busy state and messages are as before.
+ * Room_Choice: the logo over a gold-framed card with the name, Create room, the code with Join, and Back. Back, the close
+ * button and Esc call `onBack`. Enter in the code field joins. Validation, busy state and messages are as before.
  */
 function buildChoiceForm(
   doc: Document,
@@ -366,12 +389,14 @@ function buildChoiceForm(
 ): BuiltScreen {
   const root = el(doc, 'div', 'ent-root ent-rooms');
   root.id = 'start-choice';
+  const wrap = el(doc, 'div', 'ent-card-wrap');
   const card = el(doc, 'div', 'ent-plate');
-  root.append(card);
-
-  const title = el(doc, 'h1', 'ent-title');
-  title.style.fontSize = 'clamp(28px, 5vw, 44px)';
-  title.textContent = GAME_TITLE;
+  card.setAttribute('role', 'group');
+  card.setAttribute('aria-label', 'Play online');
+  const close = createCloseButton(doc, 'start-close', 'Back');
+  close.classList.add('ent-card-close');
+  wrap.append(createLogo(doc, 'ent-logo-card'), card, close);
+  root.append(wrap);
 
   const label = (text: string, forId: string): HTMLLabelElement => {
     const element = el(doc, 'label', 'ent-label');
@@ -379,10 +404,8 @@ function buildChoiceForm(
     element.htmlFor = forId;
     return element;
   };
-  const button = (text: string, id: string, primary: boolean): HTMLButtonElement => {
-    const element = el(doc, 'button', primary ? 'ent-button ent-button-primary' : 'ent-button');
-    element.type = 'button';
-    element.id = id;
+  const caption = (text: string): HTMLElement => {
+    const element = el(doc, 'div', 'ent-label');
     element.textContent = text;
     return element;
   };
@@ -395,46 +418,43 @@ function buildChoiceForm(
   nameInput.value = options.name;
   const nameProblem = el(doc, 'div', 'ent-problem');
   nameProblem.setAttribute('aria-live', 'polite');
+  const nameBox = el(doc, 'div', '');
+  nameBox.style.cssText = 'display:flex;flex-direction:column;gap:6px;';
+  nameBox.append(nameInput, nameProblem);
 
-  const createButton = button('Create room', 'start-create', true);
+  const createButton = createIconButton(doc, { text: 'Create room', icon: 'play', id: 'start-create', primary: true, className: 'ent-button-big ent-button-center' });
 
-  const codeRow = el(doc, 'div', 'ent-row');
   const codeInput = el(doc, 'input', 'ent-input');
   codeInput.id = 'start-code';
   codeInput.maxLength = ROOM_CODE_LENGTH + 4;
-  codeInput.placeholder = 'Room code';
+  codeInput.placeholder = 'Enter room code...';
   codeInput.autocomplete = 'off';
   codeInput.spellcheck = false;
   codeInput.value = normalizeRoomCode(options.code);
-  codeInput.style.letterSpacing = '4px';
   codeInput.style.textTransform = 'uppercase';
-  const joinButton = button('Join', 'start-join', false);
+  const joinButton = createIconButton(doc, { text: 'Join', id: 'start-join', className: 'ent-button-small ent-button-center' });
+  const codeRow = el(doc, 'div', 'ent-row');
   codeRow.append(codeInput, joinButton);
 
-  const codeLabel = label('Room code', 'start-code');
-  const codeGroup = el(doc, 'div', 'ent-code');
-  codeGroup.id = 'start-code-group';
-  codeGroup.append(codeLabel, codeRow);
+  const divider = el(doc, 'div', 'ent-divider');
+  divider.textContent = 'Have a code?';
 
-  const codeLink = el(doc, 'button', 'ent-link');
-  codeLink.type = 'button';
-  codeLink.id = 'start-have-code';
-  codeLink.textContent = 'Have a code?';
-  codeLink.setAttribute('aria-controls', codeGroup.id);
-
-  const backButton = button('Back', 'start-back', false);
+  const backButton = createIconButton(doc, { text: 'Back', icon: 'back', id: 'start-back', className: 'ent-button-small ent-button-center' });
+  backButton.style.alignSelf = 'center';
+  backButton.style.minWidth = '10em';
 
   const message = el(doc, 'div', 'ent-message');
   message.id = 'start-message';
   message.setAttribute('aria-live', 'polite');
 
-  card.append(title, label('Name', 'start-name'), nameInput, nameProblem, createButton, codeLink, codeGroup, backButton, message);
-
-  const setRevealed = (revealed: boolean): void => {
-    codeGroup.classList.toggle('ent-hidden', !revealed);
-    codeLink.setAttribute('aria-expanded', String(revealed));
-  };
-  setRevealed(codeInput.value !== '');
+  card.append(
+    field(doc, 'user', label('Your name', 'start-name'), nameBox),
+    field(doc, 'door', caption('Create room'), createButton),
+    divider,
+    field(doc, 'key', label('Enter code', 'start-code'), codeRow),
+    message,
+    backButton,
+  );
 
   const typedName = (): string => nameInput.value.trim();
   const typedCode = (): string => normalizeRoomCode(codeInput.value);
@@ -443,7 +463,7 @@ function buildChoiceForm(
     const busy = isBusy();
     createButton.disabled = busy;
     backButton.disabled = busy;
-    codeLink.disabled = busy;
+    close.disabled = busy;
     joinButton.disabled = busy || !ROOM_CODE_PATTERN.test(typedCode());
   };
 
@@ -460,6 +480,9 @@ function buildChoiceForm(
     }
     onChoice(choice);
   };
+  const back = (): void => {
+    if (!isBusy()) onBack();
+  };
 
   nameInput.addEventListener('input', () => {
     nameProblem.textContent = '';
@@ -474,14 +497,8 @@ function buildChoiceForm(
   });
   createButton.addEventListener('click', () => pick({ kind: 'create', name: typedName() }));
   joinButton.addEventListener('click', () => pick({ kind: 'join', code: typedCode(), name: typedName() }));
-  codeLink.addEventListener('click', () => {
-    if (isBusy()) return;
-    setRevealed(true);
-    codeInput.focus();
-  });
-  backButton.addEventListener('click', () => {
-    if (!isBusy()) onBack();
-  });
+  backButton.addEventListener('click', back);
+  close.addEventListener('click', back);
   root.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape' || isBusy()) return;
     event.preventDefault();

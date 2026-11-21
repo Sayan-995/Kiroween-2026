@@ -16,6 +16,8 @@ export interface SoundPlayer {
    */
   setLoop(id: LoopId, active: boolean, rate?: number): void;
   setMuted(muted: boolean): void;
+  /** Loudness of everything, from 0 to 1. Kept while muted, and used again when the sound comes back. */
+  setVolume(volume: number): void;
   /** Browsers only allow sound after a click or key press, so call this from one. */
   resume(): void;
   suspend(): void;

@@ -39,10 +39,10 @@ import { createCreditsPanel } from './hud/credits-panel.js';
 import { createDiveIndicator } from './hud/dive-indicator.js';
 import { createHud } from './hud/hud.js';
 import { createSettingsPanel } from './hud/settings-panel.js';
-import { FIRST_RUN_RULE } from './quality/quality-preferences.js';
+import { FIRST_RUN_PRESET } from './quality/quality-preferences.js';
 import type { QualityController } from './quality/quality-controller.js';
 import { createPlayerInput } from './input/player-input.js';
-import type { GameMode, ModeContext } from './modes/game-mode.js';
+import type { ModeContext } from './modes/game-mode.js';
 import { createCollisionOverlay } from './view/collision-overlay.js';
 import type { BodyFactory } from './view/character/actor-body.js';
 import { loadCharacterAssets } from './view/character/character-assets.js';
@@ -51,6 +51,7 @@ import { loadRifleAsset } from './view/character/rifle-asset.js';
 import type { RifleAsset } from './view/character/rifle-asset.js';
 import { createEnvironment, startEnvironmentDownloads } from './view/environment/environment.js';
 import type { Environment } from './view/environment/environment.js';
+import { SEA_LEVEL_M } from './view/environment/terrain-materials.js';
 import { createImpactEffects } from './view/impact-effects.js';
 import { createMenuCamera } from './view/menu-camera.js';
 import type { MenuCamera } from './view/menu-camera.js';
@@ -76,6 +77,10 @@ import { loadViewmodel } from './view/viewmodel.js';
 import type { Viewmodel } from './view/viewmodel.js';
 import type { LoadReporter } from './hud/load-progress.js';
 import type { EntrancePanels } from './hud/panel-handle.js';
+import type { ChosenMode } from './modes/game-mode.js';
+import type { VolumeControl } from './audio/volume.js';
+import { createVolumeControl } from './audio/volume.js';
+import type { QualityPresetName } from './quality/quality-config.js';
 import { stageNameAt } from './start/entrance-theme.js';
 
 export interface GameDeps {
@@ -93,7 +98,13 @@ export interface GameDeps {
    * Offline (the NPC) or match (other players). Everything else in the loop is shared. The island loads while the
    * player is still choosing (start screen, lobby), and the game starts once both are done. Undefined: nothing to play.
    */
-  readonly mode: Promise<GameMode | undefined>;
+  readonly mode: Promise<ChosenMode | undefined>;
+  /** Picks the next mode once the player has left one and is back on Home. Without it, leaving leaves the island on screen. */
+  readonly nextMode?: () => Promise<ChosenMode | undefined>;
+  /** The loudness chosen in Settings. Without it the client options' master volume is used and does not change. */
+  readonly volume?: VolumeControl;
+  /** What Reset to defaults in Settings puts back. Default: Medium and the client options' master volume. */
+  readonly settingsDefaults?: { readonly preset: QualityPresetName; readonly volume: number };
   /** Makes the sound player. `warn` shows a non-fatal problem, such as a sound file that failed to load. */
   readonly createSoundPlayer: (settings: { readonly masterVolume: number; readonly warn: (message: string) => void }) => SoundPlayer;
   readonly options?: ClientOptions;
@@ -220,13 +231,16 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   const camera = new PerspectiveCamera(options.fovDeg, 1, 0.05, 2500);
   const viewCamera = new PerspectiveCamera(options.viewmodelFovDeg, 1, 0.005, 10);
   const quality = deps.quality;
+  // The menu shows the island at its best: High at full render scale until a mode is chosen. The player's choice is kept.
+  let releaseMenuQuality = quality.hold('high', 1);
   // The world is drawn at a fraction of the canvas size and scaled up; the HUD is DOM on top of the canvas and the weapon is drawn after the world, both at full size.
   const post = createPostProcessing(renderer, scene, camera, win.innerWidth, win.innerHeight, quality.renderScale, quality.settings.bloom);
   const stopQuality = quality.subscribe(() => {
     post.setRenderScale(quality.renderScale);
     post.setBloomAllowed(quality.settings.bloom);
   });
-  const settingsPanel = createSettingsPanel(doc, deps.hudRoot, quality, FIRST_RUN_RULE);
+  const volume = deps.volume ?? createVolumeControl(options.masterVolume);
+  const settingsPanel = createSettingsPanel(doc, deps.hudRoot, { quality, volume, defaults: deps.settingsDefaults ?? { preset: FIRST_RUN_PRESET, volume: options.masterVolume } });
   deps.onPanels?.({ settings: settingsPanel, credits: creditsPanel });
   const resize = (): void => {
     renderer.setSize(win.innerWidth, win.innerHeight, false);
@@ -372,7 +386,9 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       minZ: mesh.bounds.min.z,
       maxZ: mesh.bounds.max.z,
       centerGroundY: groundAtCenter(world, mesh.bounds),
+      floorY: SEA_LEVEL_M,
     },
+    view: () => ({ vFovDeg: camera.fov, aspect: camera.aspect }),
     reducedMotion: deps.reducedMotion ?? false,
     onFirstFrame: () => deps.onBackdropReady?.(),
     onError: (cause) => console.warn(`The menu view of the island could not be drawn: ${String(cause)}`),
@@ -449,12 +465,11 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   deps.loader?.setProgress(1, stageNameAt(1), 'Standing by for deployment...');
 
   // The island is loaded. The rest depends on how the player plays, which the start screen and the lobby decide.
-  const mode = await deps.mode;
-  menuCamera.stop();
-  // The entrance is over: the corner buttons come back.
-  deps.hudRoot.classList.remove('entrance-active');
-  await yieldToPage();
-  if (mode === undefined) {
+  const first = await deps.mode;
+  if (first === undefined) {
+    menuCamera.stop();
+    releaseMenuQuality();
+    deps.hudRoot.classList.remove('entrance-active');
     // Nothing to play: the start screen or the address had a problem, which is shown already.
     win.removeEventListener('resize', resize);
     stopQuality();
@@ -470,504 +485,573 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     return undefined;
   }
 
-  const actors: ActorRegistry | undefined = createActorRegistry(bodies, { showHealthBar: mode.showHealthBars, effectSeconds: forms.transform.effectSeconds, localId: mode.selfId });
-  scene.add(actors.root);
-  // The player may change into every form that can be drawn, when the mode allows it at all. Asked at each change of
-  // form, so an animal becomes available as soon as its body has loaded.
-  const enabledForms = (): readonly FormId[] => (mode.formsEnabled ? forms.ids().filter((id) => id === SOLDIER_FORM || bodies.has(id)) : [SOLDIER_FORM]);
-  const sim: FormedPlayerSim = createFormedPlayerSim({ world, bounds: mesh.bounds, spawn: spawn.value, registry: forms, enabledForms, owner: mode.selfId });
-  // Characters cannot walk through each other: before every step the physics gets the bodies of all living characters.
-  // The local player's own body is in the list too (the NPC must not walk through it); each character passes through its own.
-  const updateObstacles = (): void => {
-    const all = actors?.snapshots() ?? [];
-    world.setObstacles(characterObstacles(all, forms, (snapshot) => snapshot.id === mode.selfId || actors?.shown(snapshot.id) === true));
-  };
-  // Sound. The files load in the background, and the browser starts the sound after the first click or key press.
-  const sound = deps.createSoundPlayer({ masterVolume: options.masterVolume, warn: (message) => hud.addWarning(message) });
-  const director = createSoundDirector({
-    player: sound,
-    stepSeconds: 1 / movementConfig.fixedStepHz,
-    reloadSeconds: weaponConfig.reloadTicks / movementConfig.fixedStepHz,
-    walkSpeed: movementConfig.moveSpeed,
-    sprintSpeed: movementConfig.sprintSpeed,
-  });
-  sound.setLoop('ambience', true);
-  let muted = false;
-  const unlockSound = (): void => {
-    sound.resume();
-    win.removeEventListener('pointerdown', unlockSound);
-    win.removeEventListener('keydown', unlockSound);
-  };
-  win.addEventListener('pointerdown', unlockSound);
-  win.addEventListener('keydown', unlockSound);
-
-  // Cost per group (debug panel). The terrain model is split by material; the other groups are found by their names.
-  const stats = createRenderStats();
-  const materialNameOf = (object: Object3D): string => {
-    const material = (object as Mesh).material;
-    return (Array.isArray(material) ? material[0]?.name : material.name) ?? '';
-  };
-  const MODEL_TREE_MATERIALS: readonly string[] = ['Leaves2', 'Bark2', 'Leaves.001', 'Bark'];
-  const KNOWN_TERRAIN_MATERIALS: readonly string[] = ['TerrainShader', 'Rock', ...MODEL_TREE_MATERIALS];
-  stats.track('terrain ground and water', terrainView, (m) => materialNameOf(m) === 'TerrainShader');
-  stats.track('terrain rocks', terrainView, (m) => materialNameOf(m) === 'Rock');
-  stats.track('terrain model trees (unused)', terrainView, (m) => MODEL_TREE_MATERIALS.includes(materialNameOf(m)));
-  stats.track('terrain other props', terrainView, (m) => !KNOWN_TERRAIN_MATERIALS.includes(materialNameOf(m)));
-  const trackNamed = (label: string, name: string): void => {
-    const root = scene.getObjectByName(name);
-    if (root !== undefined) stats.track(label, root);
-  };
-  trackNamed('sky', 'sky-dome');
-  trackNamed('trees', 'forest');
-  trackNamed('grass, plants, stones', 'vegetation');
-  trackNamed('light shafts and pollen', 'atmosphere');
-  trackNamed('water effects', 'water-effects');
-  trackNamed('impact marks', 'impact-marks');
-  trackNamed('shot tracers', 'shot-tracers');
-  trackNamed('transformation sky', 'transform-sky');
-  stats.track('collision overlay', overlay);
-  if (actors !== undefined) stats.track('characters', actors.root);
-  if (viewmodel !== undefined) stats.track('first-person weapon', viewmodel.root);
-  let breakdown = '';
-  // GPU time (timer query when the browser has it), CPU time and the 1% low frame rate.
-  const frameTimer = createFrameTimer({ clock, gl: renderer.getContext() as unknown as TimerGl });
-  let timingText = '';
-
-  // Input and camera.
-  const input = createPlayerInput(win, doc, canvas);
-  const rig = createFppCamera(canvas, doc, options, {
-    onLockChange: (locked) => hud.setHint(locked ? '' : 'Click the game to look around'),
-    onLockError: () => hud.setHint('Click the game to look around'),
-  });
-  input.attach();
-  rig.attach();
-  hud.setHint('Click the game to look around');
-
-  // Test route: fixed views (spawn, dense forest, open water, the whole map) that F9 jumps to. It moves the player, so it is for offline play only.
-  let route: TestRoute | undefined;
-  if (deps.testRoute !== undefined && mode.name === 'offline') {
-    const probe: GroundSample = { height: 0, normalY: 1, r: 0, g: 0, b: 0, blocked: false, nearRock: false, water: 0 };
-    const ground = scenery?.ground;
-    const resolved = resolveTestSpots(
-      deps.testRoute,
-      {
-        bounds: { minX: mesh.bounds.min.x, maxX: mesh.bounds.max.x, minZ: mesh.bounds.min.z, maxZ: mesh.bounds.max.z },
-        feetAt: (x, z) => {
-          const found = resolveSpawn(world, mesh.bounds, { x, z }, movementConfig);
-          return found.ok ? found.value : undefined;
-        },
-        isClear: (x, z) => ground === undefined || (ground.sample(x, z, probe) && !probe.blocked),
-        inLargeWater: (x, z) => ground !== undefined && ground.inLargeWater(x, z),
-        treeSites: scenery?.treeSites ?? [],
-      },
-      deps.spawnPoint,
-    );
-    for (const problem of resolved.problems) hud.addWarning(problem);
-    route = createTestRoute(resolved.spots, (spot: TestSpot) => {
-      const placed = sim.placeAt(spot.feet);
-      // Both ends of the interpolation are the new place, so the view does not sweep across the map.
-      previous = placed;
-      current = placed;
-      rig.setYaw(spot.yaw);
-      rig.setPitch(spot.pitch);
+  /**
+   * One mode from its start until the player leaves it: the characters, the input, the sound and the loop. The island,
+   * the renderer and the scenery stay, so going back to Home and into another game needs no reload.
+   * Returns the function that ends it.
+   */
+  const runSession = async (chosen: ChosenMode): Promise<() => void> => {
+    const mode = chosen.mode;
+    const actors: ActorRegistry | undefined = createActorRegistry(bodies, { showHealthBar: mode.showHealthBars, effectSeconds: forms.transform.effectSeconds, localId: mode.selfId });
+    scene.add(actors.root);
+    // The player may change into every form that can be drawn, when the mode allows it at all. Asked at each change of
+    // form, so an animal becomes available as soon as its body has loaded.
+    const enabledForms = (): readonly FormId[] => (mode.formsEnabled ? forms.ids().filter((id) => id === SOLDIER_FORM || bodies.has(id)) : [SOLDIER_FORM]);
+    const sim: FormedPlayerSim = createFormedPlayerSim({ world, bounds: mesh.bounds, spawn: spawn.value, registry: forms, enabledForms, owner: mode.selfId });
+    // Characters cannot walk through each other: before every step the physics gets the bodies of all living characters.
+    // The local player's own body is in the list too (the NPC must not walk through it); each character passes through its own.
+    const updateObstacles = (): void => {
+      const all = actors?.snapshots() ?? [];
+      world.setObstacles(characterObstacles(all, forms, (snapshot) => snapshot.id === mode.selfId || actors?.shown(snapshot.id) === true));
+    };
+    // Sound. The files load in the background, and the browser starts the sound after the first click or key press.
+    const sound = deps.createSoundPlayer({ masterVolume: volume.volume, warn: (message) => hud.addWarning(message) });
+    const stopVolume = volume.subscribe((next) => sound.setVolume(next));
+    const director = createSoundDirector({
+      player: sound,
+      stepSeconds: 1 / movementConfig.fixedStepHz,
+      reloadSeconds: weaponConfig.reloadTicks / movementConfig.fixedStepHz,
+      walkSpeed: movementConfig.moveSpeed,
+      sprintSpeed: movementConfig.sprintSpeed,
     });
-  }
+    sound.setLoop('ambience', true);
+    let muted = false;
+    const unlockSound = (): void => {
+      sound.resume();
+      win.removeEventListener('pointerdown', unlockSound);
+      win.removeEventListener('keydown', unlockSound);
+    };
+    win.addEventListener('pointerdown', unlockSound);
+    win.addEventListener('keydown', unlockSound);
 
-  const onFunctionKey = (event: KeyboardEvent): void => {
-    if (event.code === 'F3') {
-      event.preventDefault();
-      hud.toggle();
-    } else if (event.code === 'F4') {
-      event.preventDefault();
-      overlay.visible = !overlay.visible;
-    } else if (event.code === 'F2') {
-      event.preventDefault();
-      quality.cycle();
-    } else if (event.code === 'F8') {
-      event.preventDefault();
-      post.cycleQuality();
-    } else if (event.code === 'F9') {
-      event.preventDefault();
-      route?.next();
-    } else if (event.code === 'F6') {
-      event.preventDefault();
-      scenery?.toggleTrees();
-    } else if (event.code === 'F7') {
-      event.preventDefault();
-      scenery?.toggleTreeShadows();
-    } else if (event.code === 'KeyM') {
-      muted = !muted;
-      sound.setMuted(muted);
-    }
-  };
-  win.addEventListener('keydown', onFunctionKey);
+    // Cost per group (debug panel). The terrain model is split by material; the other groups are found by their names.
+    const stats = createRenderStats();
+    const materialNameOf = (object: Object3D): string => {
+      const material = (object as Mesh).material;
+      return (Array.isArray(material) ? material[0]?.name : material.name) ?? '';
+    };
+    const MODEL_TREE_MATERIALS: readonly string[] = ['Leaves2', 'Bark2', 'Leaves.001', 'Bark'];
+    const KNOWN_TERRAIN_MATERIALS: readonly string[] = ['TerrainShader', 'Rock', ...MODEL_TREE_MATERIALS];
+    stats.track('terrain ground and water', terrainView, (m) => materialNameOf(m) === 'TerrainShader');
+    stats.track('terrain rocks', terrainView, (m) => materialNameOf(m) === 'Rock');
+    stats.track('terrain model trees (unused)', terrainView, (m) => MODEL_TREE_MATERIALS.includes(materialNameOf(m)));
+    stats.track('terrain other props', terrainView, (m) => !KNOWN_TERRAIN_MATERIALS.includes(materialNameOf(m)));
+    const trackNamed = (label: string, name: string): void => {
+      const root = scene.getObjectByName(name);
+      if (root !== undefined) stats.track(label, root);
+    };
+    trackNamed('sky', 'sky-dome');
+    trackNamed('trees', 'forest');
+    trackNamed('grass, plants, stones', 'vegetation');
+    trackNamed('light shafts and pollen', 'atmosphere');
+    trackNamed('water effects', 'water-effects');
+    trackNamed('impact marks', 'impact-marks');
+    trackNamed('shot tracers', 'shot-tracers');
+    trackNamed('transformation sky', 'transform-sky');
+    stats.track('collision overlay', overlay);
+    if (actors !== undefined) stats.track('characters', actors.root);
+    if (viewmodel !== undefined) stats.track('first-person weapon', viewmodel.root);
+    let breakdown = '';
+    // GPU time (timer query when the browser has it), CPU time and the 1% low frame rate.
+    const frameTimer = createFrameTimer({ clock, gl: renderer.getContext() as unknown as TimerGl });
+    let timingText = '';
 
-  // Puts a bullet mark on the surface a shot reached.
-  // Reused every frame or shot, so the effects cause no garbage.
-  const skyCenter = { x: 0, y: 0, z: 0 };
-  const impactNormal = { x: 0, y: 0, z: 0 };
-  const markImpact = (hit: RayHit, direction: Vec3): void => {
-    const facing = hit.normal.x * direction.x + hit.normal.y * direction.y + hit.normal.z * direction.z > 0 ? -1 : 1;
-    scenery?.impactAt(hit.point.x, hit.point.y, hit.point.z);
-    impactNormal.x = hit.normal.x * facing;
-    impactNormal.y = hit.normal.y * facing;
-    impactNormal.z = hit.normal.z * facing;
-    impacts.spawn(hit.point, impactNormal, clock.nowMs() / 1000);
-  };
+    // Input and camera.
+    const input = createPlayerInput(win, doc, canvas);
+    const rig = createFppCamera(canvas, doc, options, {
+      onLockChange: (locked) => hud.setHint(locked ? '' : 'Click the game to look around'),
+      onLockError: () => hud.setHint('Click the game to look around'),
+    });
+    input.attach();
+    rig.attach();
+    hud.setHint('Click the game to look around');
 
-  // A shot is a ray from the eyes along the view direction. It hits a character or the terrain, whichever is nearer.
-  const fireShot = (from: PlayerState): void => {
-    const cosPitch = Math.cos(rig.pitch);
-    const direction: Vec3 = { x: -Math.sin(rig.yaw) * cosPitch, y: Math.sin(rig.pitch), z: -Math.cos(rig.yaw) * cosPitch };
-    const eye: Vec3 = { x: from.position.x, y: from.position.y + options.eyeHeight, z: from.position.z };
-    const worldHit = world.raycast(eye, direction, options.shotRange);
-    const reach = worldHit === null ? options.shotRange : worldHit.distance;
-    // The local player's own body is not a target.
-    const actorHit =
-      actors === undefined
-        ? null
-        : findActorHit(
-            eye,
-            direction,
-            reach,
-            actors
-              .snapshots()
-              .filter((snapshot) => snapshot.id !== mode.selfId)
-              .map((snapshot) => ({ id: snapshot.id, position: snapshot.position, alive: snapshot.alive, height: snapshot.height, hitbox: forms.hitboxFor(snapshot.form) })),
-          );
-    const along = (distance: number): Vec3 => ({ x: eye.x + direction.x * distance, y: eye.y + direction.y * distance, z: eye.z + direction.z * distance });
-    if (actors !== undefined && actorHit !== null) {
-      const head = actorHit.part === 'head';
-      // Less damage from farther away, and never more than the cap. In a match the room works it out the same way.
-      const damage = hitDamage(DEFAULT_RULE_NUMBERS, actorHit.part, Math.round(actorHit.distance * 100));
-      const answer = actors.feed(actorHit.id)?.reportHit({ shooter: mode.selfId, target: actorHit.id, part: actorHit.part, damage, distanceMeters: actorHit.distance });
-      // The marker shows once the actor says the hit counted: at once for the NPC, after the room's answer for a remote player.
-      void Promise.resolve(answer).then((result) => {
-        if (result?.accepted === true) hud.flashHit(head);
+    // Test route: fixed views (spawn, dense forest, open water, the whole map) that F9 jumps to. It moves the player, so it is for offline play only.
+    let route: TestRoute | undefined;
+    if (deps.testRoute !== undefined && mode.name === 'offline') {
+      const probe: GroundSample = { height: 0, normalY: 1, r: 0, g: 0, b: 0, blocked: false, nearRock: false, water: 0 };
+      const ground = scenery?.ground;
+      const resolved = resolveTestSpots(
+        deps.testRoute,
+        {
+          bounds: { minX: mesh.bounds.min.x, maxX: mesh.bounds.max.x, minZ: mesh.bounds.min.z, maxZ: mesh.bounds.max.z },
+          feetAt: (x, z) => {
+            const found = resolveSpawn(world, mesh.bounds, { x, z }, movementConfig);
+            return found.ok ? found.value : undefined;
+          },
+          isClear: (x, z) => ground === undefined || (ground.sample(x, z, probe) && !probe.blocked),
+          inLargeWater: (x, z) => ground !== undefined && ground.inLargeWater(x, z),
+          treeSites: scenery?.treeSites ?? [],
+        },
+        deps.spawnPoint,
+      );
+      for (const problem of resolved.problems) hud.addWarning(problem);
+      route = createTestRoute(resolved.spots, (spot: TestSpot) => {
+        const placed = sim.placeAt(spot.feet);
+        // Both ends of the interpolation are the new place, so the view does not sweep across the map.
+        previous = placed;
+        current = placed;
+        rig.setYaw(spot.yaw);
+        rig.setPitch(spot.pitch);
       });
-      mode.onLocalShot({ origin: eye, end: actorHit.point, surfaceNormal: null });
-      return;
     }
-    if (worldHit !== null) markImpact(worldHit, direction);
-    mode.onLocalShot({ origin: eye, end: worldHit === null ? along(options.shotRange) : worldHit.point, surfaceNormal: worldHit === null ? null : facingNormal(worldHit, direction) });
-  };
 
-  // Shots of other characters: a short streak from the barrel and a bullet mark on the terrain.
-  const muzzle = new Vector3();
-  const handleActorEvents = (events: readonly ActorEvent[]): void => {
-    for (const event of events) {
-      if (event.kind !== 'shot') continue;
-      const from = actors?.muzzleWorld(event.actor, muzzle);
-      tracers.spawn(from ?? event.origin, event.end, clock.nowMs() / 1000);
-      if (!event.hitTarget && event.worldHit !== null) markImpact(event.worldHit, event.direction);
-    }
-    mode.onActorEvents(events);
-  };
+    const onFunctionKey = (event: KeyboardEvent): void => {
+      if (event.code === 'F3') {
+        event.preventDefault();
+        hud.toggle();
+      } else if (event.code === 'F4') {
+        event.preventDefault();
+        overlay.visible = !overlay.visible;
+      } else if (event.code === 'F2') {
+        event.preventDefault();
+        quality.cycle();
+      } else if (event.code === 'F8') {
+        event.preventDefault();
+        post.cycleQuality();
+      } else if (event.code === 'F9') {
+        event.preventDefault();
+        route?.next();
+      } else if (event.code === 'F6') {
+        event.preventDefault();
+        scenery?.toggleTrees();
+      } else if (event.code === 'F7') {
+        event.preventDefault();
+        scenery?.toggleTreeShadows();
+      } else if (event.code === 'KeyM') {
+        muted = !muted;
+        sound.setMuted(muted);
+      }
+    };
+    win.addEventListener('keydown', onFunctionKey);
+    // Esc while the pointer is free opens Settings (the first Esc frees the pointer). A panel that closed on this press says so.
+    const onEscape = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape' || event.defaultPrevented || doc.pointerLockElement !== null || wheel.isOpen) return;
+      event.preventDefault();
+      settingsPanel.open();
+    };
+    win.addEventListener('keydown', onEscape);
 
-  const handleWeaponEvent = (event: WeaponEvent, from: PlayerState): void => {
-    if (event === 'shot') {
-      viewmodel?.onShot();
-      rig.kick(options.recoilPitchRad);
-      fireShot(from);
-    } else if (event === 'reload-start') {
-      viewmodel?.startReload(weaponConfig.reloadTicks / movementConfig.fixedStepHz);
-    }
-  };
+    // Puts a bullet mark on the surface a shot reached.
+    // Reused every frame or shot, so the effects cause no garbage.
+    const skyCenter = { x: 0, y: 0, z: 0 };
+    const impactNormal = { x: 0, y: 0, z: 0 };
+    const markImpact = (hit: RayHit, direction: Vec3): void => {
+      const facing = hit.normal.x * direction.x + hit.normal.y * direction.y + hit.normal.z * direction.z > 0 ? -1 : 1;
+      scenery?.impactAt(hit.point.x, hit.point.y, hit.point.z);
+      impactNormal.x = hit.normal.x * facing;
+      impactNormal.y = hit.normal.y * facing;
+      impactNormal.z = hit.normal.z * facing;
+      impacts.spawn(hit.point, impactNormal, clock.nowMs() / 1000);
+    };
 
-  // Forms: the dive hit test, the chase camera, the blend between views and the HUD pieces that depend on the form.
-  const diveAttack = createDiveAttack({ sim, registry: forms, actors: () => actors, selfId: mode.selfId });
-  const diveIndicator = createDiveIndicator(doc, deps.hudRoot);
-  const chaseCamera = createChaseCamera(world);
-  const viewBlend = createViewBlend(forms.transform.cameraBlendSeconds);
-  const applyFormUi = (id: string): void => {
-    const spec = forms.spec(id);
-    hud.setAmmoVisible(spec.canFire);
-    // The crosshair and the hit marker belong to the rifle: a form that cannot fire has neither.
-    hud.setCrosshairVisible(spec.canFire);
-    hud.setKeyHint(mode.keyHint(spec));
-  };
-  const onTransform = (result: TransformResult): void => {
-    mode.onTransformResult(result);
-    if (!result.ok) return;
-    // The orb belongs to the change into an animal: the way back to the soldier has none.
-    if (result.to !== SOLDIER_FORM) transformSky?.play();
-    viewBlend.begin(camera);
-    chaseCamera.reset();
-    applyFormUi(result.to);
-  };
-  const diveTopSpeed = (): number => forms.dive()?.speed ?? 0;
-  const DIVE_FOV_BONUS_DEG = 12;
-  const AIM_RANGE = 150;
-  /** Pitch from the middle of the body to the point under the screen centre, which is where a dive is aimed. */
-  const chaseAimPitch = (position: Vec3): number => {
-    const cosPitch = Math.cos(rig.pitch);
-    const direction: Vec3 = { x: -Math.sin(rig.yaw) * cosPitch, y: Math.sin(rig.pitch), z: -Math.cos(rig.yaw) * cosPitch };
-    const origin: Vec3 = { x: camera.position.x, y: camera.position.y, z: camera.position.z };
-    const hit = world.raycast(origin, direction, AIM_RANGE);
-    const point: Vec3 = hit === null ? { x: origin.x + direction.x * AIM_RANGE, y: origin.y + direction.y * AIM_RANGE, z: origin.z + direction.z * AIM_RANGE } : hit.point;
-    const centre = position.y + 0.4 * forms.spec(sim.form).heightMeters;
-    return Math.atan2(point.y - centre, Math.max(1e-6, Math.hypot(point.x - position.x, point.z - position.z)));
-  };
-
-  // Fixed-step loop with interpolated drawing.
-  const accumulator = createStepAccumulator(1 / movementConfig.fixedStepHz, movementConfig.maxStepsPerFrame);
-  let previous: PlayerState = sim.state;
-  let current: PlayerState = sim.state;
-  let weaponState: WeaponState = weapon.state;
-  let lastFrame: InputFrame | undefined;
-  let controlsLocked = false;
-  /** A change of form the mode asked for, fed to the simulation on the next step. */
-  let pendingTransform = false;
-  /** The animal the wheel picked, turned into on the next step. Only used when the T key changes the form here (offline). */
-  let pickedTransform = false;
-  // T as the soldier opens a ring of animals; letting go of T changes into the lit one. The view stays still while it is open.
-  const wheelView = createAnimalWheelView(doc, deps.hudRoot);
-  const wheel = createAnimalWheel({
-    win,
-    doc,
-    options: () => animalOptions(forms, options.assetBase).filter((option) => sim.enabledForms.includes(option.id) && (mode.allowedAnimals?.includes(option.id) ?? true)),
-    canOpen: () => mode.formsEnabled && !controlsLocked && sim.form === SOLDIER_FORM && !sim.transforming,
-    onPick: (id) => {
-      if (!mode.selectAnimal(id)) {
-        hud.showNotice(`The ${id} is not available`, 2);
+    // A shot is a ray from the eyes along the view direction. It hits a character or the terrain, whichever is nearer.
+    const fireShot = (from: PlayerState): void => {
+      const cosPitch = Math.cos(rig.pitch);
+      const direction: Vec3 = { x: -Math.sin(rig.yaw) * cosPitch, y: Math.sin(rig.pitch), z: -Math.cos(rig.yaw) * cosPitch };
+      const eye: Vec3 = { x: from.position.x, y: from.position.y + options.eyeHeight, z: from.position.z };
+      const worldHit = world.raycast(eye, direction, options.shotRange);
+      const reach = worldHit === null ? options.shotRange : worldHit.distance;
+      // The local player's own body is not a target.
+      const actorHit =
+        actors === undefined
+          ? null
+          : findActorHit(
+              eye,
+              direction,
+              reach,
+              actors
+                .snapshots()
+                .filter((snapshot) => snapshot.id !== mode.selfId)
+                .map((snapshot) => ({ id: snapshot.id, position: snapshot.position, alive: snapshot.alive, height: snapshot.height, hitbox: forms.hitboxFor(snapshot.form) })),
+            );
+      const along = (distance: number): Vec3 => ({ x: eye.x + direction.x * distance, y: eye.y + direction.y * distance, z: eye.z + direction.z * distance });
+      if (actors !== undefined && actorHit !== null) {
+        const head = actorHit.part === 'head';
+        // Less damage from farther away, and never more than the cap. In a match the room works it out the same way.
+        const damage = hitDamage(DEFAULT_RULE_NUMBERS, actorHit.part, Math.round(actorHit.distance * 100));
+        const answer = actors.feed(actorHit.id)?.reportHit({ shooter: mode.selfId, target: actorHit.id, part: actorHit.part, damage, distanceMeters: actorHit.distance });
+        // The marker shows once the actor says the hit counted: at once for the NPC, after the room's answer for a remote player.
+        void Promise.resolve(answer).then((result) => {
+          if (result?.accepted === true) hud.flashHit(head);
+        });
+        mode.onLocalShot({ origin: eye, end: actorHit.point, surfaceNormal: null });
         return;
       }
-      if (mode.transformsBy === 'mode') mode.onTransformKey();
-      else pickedTransform = true;
-    },
-    onOpenChange: (open) => rig.setLookFrozen(open),
-    view: wheelView,
-    radius: WHEEL_RADIUS_PX,
-  });
-  // Load the animal icons now, so the first time T opens the wheel it does not fetch and decode them mid-frame.
-  wheelView.preload(animalOptions(forms, options.assetBase).flatMap((option) => (option.icon === undefined ? [] : [option.icon])));
-  let moveFov = options.fovDeg;
-  let last = clock.nowMs();
-  let fps = 60;
-  let frameCount = 0;
-  let renderStats = '';
-  renderer.info.autoReset = false;
-  let frameHandle = 0;
-  let running = true;
-
-  const modeContext: ModeContext = {
-    win,
-    doc,
-    hudRoot: deps.hudRoot,
-    hud,
-    options,
-    clock,
-    world,
-    bounds: mesh.bounds,
-    movementConfig,
-    spawnPoint: deps.spawnPoint,
-    sim,
-    forms,
-    weapon,
-    rig,
-    registry: actors,
-    rifle: rifleOrNothing,
-    player: () => current,
-    scene,
-    setMapMarkers: (markers) => miniMap.setMarkers(markers),
-  };
-  mode.attach(modeContext);
-  if (enabledForms().length > 1) applyFormUi(sim.form);
-
-  if (deps.loader !== undefined) {
-    await deps.loader.finish();
-  }
-
-  const onVisibility = (): void => {
-    if (!doc.hidden) last = clock.nowMs();
-    if (doc.hidden) sound.suspend();
-    else sound.resume();
-  };
-  doc.addEventListener('visibilitychange', onVisibility);
-
-  let firstFrameAnnounced = false;
-  const frame = (): void => {
-    if (!running) return;
-    frameHandle = win.requestAnimationFrame(frame);
-    const now = clock.nowMs();
-    const deltaSeconds = Math.max(0, (now - last) / 1000);
-    last = now;
-    if (doc.hidden) return;
-    frameTimer.beginFrame();
-
-    const plan = accumulator.advance(deltaSeconds);
-    for (let i = 0; i < plan.steps; i += 1) {
-      const stepSpec = forms.spec(sim.form);
-      // A form seen from behind aims at the point under the screen centre, a first-person form along its view.
-      const raw = input.sample(rig.yaw, stepSpec.view === 'chase' ? chaseAimPitch(current.position) : rig.pitch);
-      // The T press that opened the wheel belongs to the wheel; the animal it picked asks for the change of form instead.
-      const openedWheel = raw.transform && wheel.takeOpeningPress();
-      const sampled: InputFrame = { ...raw, transform: (raw.transform && !openedWheel) || pickedTransform, fire: raw.fire && !wheel.isOpen };
-      pickedTransform = false;
-      // In a match the T key is a request to the room; the form changes when the mode says so.
-      const modeDecides = mode.transformsBy === 'mode';
-      if (modeDecides && sampled.transform) mode.onTransformKey();
-      // While the mode locks the controls (for example when dead), presses are read and dropped.
-      const lockedOrSampled: InputFrame = controlsLocked
-        ? { moveX: 0, moveZ: 0, jump: false, yaw: sampled.yaw, sprint: false, aim: false, fire: false, reload: false, pitch: sampled.pitch, transform: false }
-        : sampled;
-      const stepInput: InputFrame = modeDecides ? { ...lockedOrSampled, transform: pendingTransform } : lockedOrSampled;
-      pendingTransform = false;
-      lastFrame = stepInput;
-      // Any move or jump gives the view back to the player.
-      if (route?.current !== undefined && (stepInput.moveX !== 0 || stepInput.moveZ !== 0 || stepInput.jump)) route.release();
-      previous = current;
-      // A form without a rifle uses the fire button for its attack, unless the mode forbids attacks in that form.
-      const simInput = !mode.formAttacks && !stepSpec.canFire ? { ...stepInput, fire: false } : stepInput;
-      updateObstacles();
-      current = sim.step(simInput);
-      const transformResult = sim.takeTransformResult();
-      if (transformResult !== undefined) onTransform(transformResult);
-      const spec = forms.spec(sim.form);
-      // A form that cannot fire never reaches the weapon: its left click is its own ability.
-      const weaponStep = weapon.step(spec.canFire ? stepInput : { ...stepInput, fire: false, reload: false, aim: false });
-      weaponState = weaponStep.state;
-      for (const event of weaponStep.events) handleWeaponEvent(event, current);
-      if (actors !== undefined) handleActorEvents(actors.step());
-      diveAttack.step(previous, current);
-      const modeStep = mode.onFixedStep(current);
-      controlsLocked = modeStep.controls === 'locked';
-      pendingTransform = modeStep.transform === true;
-      if (spec.view === 'first-person') director.step({ previous, current, frame: stepInput, weaponEvents: weaponStep.events });
-    }
-    const view = forms.spec(sim.form);
-    const chase = view.view === 'chase' ? view.chase : undefined;
-
-    // Do not sweep the drawn position across the map after a respawn.
-    const t = previous.respawns === current.respawns ? plan.alpha : 1;
-    const feet: Vec3 = {
-      x: lerp(previous.position.x, current.position.x, t),
-      y: lerp(previous.position.y, current.position.y, t),
-      z: lerp(previous.position.z, current.position.z, t),
+      if (worldHit !== null) markImpact(worldHit, direction);
+      mode.onLocalShot({ origin: eye, end: worldHit === null ? along(options.shotRange) : worldHit.point, surfaceNormal: worldHit === null ? null : facingNormal(worldHit, direction) });
     };
-    const speed = Math.hypot(current.velocity.x, current.velocity.z);
-    const sprinting = chase === undefined && lastFrame !== undefined && isSprinting(lastFrame) && current.grounded && speed > 1;
 
-    const aiming = chase === undefined && lastFrame?.aim === true;
-    if (chase === undefined) {
-      rig.update(camera, feet, deltaSeconds);
-      viewmodel?.update(deltaSeconds, { speed, sprinting, grounded: current.grounded, aiming });
-    } else {
-      chaseCamera.update(camera, feet, rig.yaw, rig.pitch, deltaSeconds, chase, !current.grounded);
-    }
-    viewBlend.apply(camera, deltaSeconds);
-    // A test spot over the whole map puts the camera away from the eyes; the look angles still come from the rig.
-    const routeEye = route?.eye;
-    if (routeEye !== undefined) camera.position.set(routeEye.x, routeEye.y, routeEye.z);
+    // Shots of other characters: a short streak from the barrel and a bullet mark on the terrain.
+    const muzzle = new Vector3();
+    const handleActorEvents = (events: readonly ActorEvent[]): void => {
+      for (const event of events) {
+        if (event.kind !== 'shot') continue;
+        const from = actors?.muzzleWorld(event.actor, muzzle);
+        tracers.spawn(from ?? event.origin, event.end, clock.nowMs() / 1000);
+        if (!event.hitTarget && event.worldHit !== null) markImpact(event.worldHit, event.direction);
+      }
+      mode.onActorEvents(events);
+    };
 
-    // The aim zoom follows the viewmodel's blend, so the sights and the zoom arrive together.
-    const aimAmount = chase === undefined ? (viewmodel?.aimAmount ?? (aiming ? 1 : 0)) : 0;
-    // The view opens up as a dive speeds up.
-    const diveSpeed = diveTopSpeed();
-    const diveWiden = sim.diveActive && diveSpeed > 0 ? DIVE_FOV_BONUS_DEG * Math.min(1, Math.hypot(current.velocity.x, current.velocity.y, current.velocity.z) / diveSpeed) : 0;
-    const sprintTarget = options.fovDeg + (sprinting ? options.sprintFovBonusDeg : 0) + diveWiden;
-    moveFov = lerp(moveFov, sprintTarget, 1 - Math.exp(-deltaSeconds * 8));
-    const worldFov = lerp(moveFov, options.aimFovDeg, aimAmount);
-    const weaponFov = lerp(options.viewmodelFovDeg, options.aimViewmodelFovDeg, aimAmount);
-    if (Math.abs(camera.fov - worldFov) > 0.001 || Math.abs(viewCamera.fov - weaponFov) > 0.001) {
-      camera.fov = worldFov;
-      camera.updateProjectionMatrix();
-      viewCamera.fov = weaponFov;
-      viewCamera.updateProjectionMatrix();
-    }
-    rig.setLookScale(Math.tan((worldFov * Math.PI) / 360) / Math.tan((options.fovDeg * Math.PI) / 360));
-    impacts.update(now / 1000);
-    tracers.update(now / 1000);
-    actors?.update(plan.alpha, deltaSeconds);
-    skyCenter.x = feet.x;
-    skyCenter.y = feet.y + 0.5 * forms.spec(sim.form).heightMeters;
-    skyCenter.z = feet.z;
-    transformSky?.update(skyCenter, deltaSeconds);
-    compass.update(rig.yaw);
-    miniMap.update(feet, rig.yaw);
-    mode.onFrame(feet, deltaSeconds);
-    if (scenery !== undefined) {
-      scenery.update(deltaSeconds, camera, feet);
-      // Characters appear and leave while playing, so look for new ones now and then.
-      if (actors !== undefined && frameCount % 30 === 0) scenery.castShadowsFrom(actors.root);
-    }
-    // Plant chunks and characters appear while playing: count their meshes too.
-    if (frameCount % 10 === 0) stats.refresh();
-    frameCount += 1;
+    const handleWeaponEvent = (event: WeaponEvent, from: PlayerState): void => {
+      if (event === 'shot') {
+        viewmodel?.onShot();
+        rig.kick(options.recoilPitchRad);
+        fireShot(from);
+      } else if (event === 'reload-start') {
+        viewmodel?.startReload(weaponConfig.reloadTicks / movementConfig.fixedStepHz);
+      }
+    };
 
-    if (deltaSeconds > 0) fps = lerp(fps, 1 / deltaSeconds, 0.1);
-    hud.update({
-      state: current,
-      weapon: weaponState,
-      reloadProgress: weaponState.phase === 'reloading' ? 1 - weaponState.reloadTicksLeft / weaponConfig.reloadTicks : 0,
-      sprinting,
-      aimAmount,
-      reserveCapacity: weaponConfig.reserveAmmo,
-      infiniteReserve: weaponConfig.infiniteReserve,
-      fps,
-      triangles: manifest.triangleCount,
-      renderStats,
+    // Forms: the dive hit test, the chase camera, the blend between views and the HUD pieces that depend on the form.
+    const diveAttack = createDiveAttack({ sim, registry: forms, actors: () => actors, selfId: mode.selfId });
+    const diveIndicator = createDiveIndicator(doc, deps.hudRoot);
+    const chaseCamera = createChaseCamera(world);
+    const viewBlend = createViewBlend(forms.transform.cameraBlendSeconds);
+    const applyFormUi = (id: string): void => {
+      const spec = forms.spec(id);
+      hud.setAmmoVisible(spec.canFire);
+      // The crosshair and the hit marker belong to the rifle: a form that cannot fire has neither.
+      hud.setCrosshairVisible(spec.canFire);
+      hud.setKeyHint(mode.keyHint(spec));
+    };
+    const onTransform = (result: TransformResult): void => {
+      mode.onTransformResult(result);
+      if (!result.ok) return;
+      // The orb belongs to the change into an animal: the way back to the soldier has none.
+      if (result.to !== SOLDIER_FORM) transformSky?.play();
+      viewBlend.begin(camera);
+      chaseCamera.reset();
+      applyFormUi(result.to);
+    };
+    const diveTopSpeed = (): number => forms.dive()?.speed ?? 0;
+    const DIVE_FOV_BONUS_DEG = 12;
+    const AIM_RANGE = 150;
+    /** Pitch from the middle of the body to the point under the screen centre, which is where a dive is aimed. */
+    const chaseAimPitch = (position: Vec3): number => {
+      const cosPitch = Math.cos(rig.pitch);
+      const direction: Vec3 = { x: -Math.sin(rig.yaw) * cosPitch, y: Math.sin(rig.pitch), z: -Math.cos(rig.yaw) * cosPitch };
+      const origin: Vec3 = { x: camera.position.x, y: camera.position.y, z: camera.position.z };
+      const hit = world.raycast(origin, direction, AIM_RANGE);
+      const point: Vec3 = hit === null ? { x: origin.x + direction.x * AIM_RANGE, y: origin.y + direction.y * AIM_RANGE, z: origin.z + direction.z * AIM_RANGE } : hit.point;
+      const centre = position.y + 0.4 * forms.spec(sim.form).heightMeters;
+      return Math.atan2(point.y - centre, Math.max(1e-6, Math.hypot(point.x - position.x, point.z - position.z)));
+    };
+
+    // Fixed-step loop with interpolated drawing.
+    const accumulator = createStepAccumulator(1 / movementConfig.fixedStepHz, movementConfig.maxStepsPerFrame);
+    let previous: PlayerState = sim.state;
+    let current: PlayerState = sim.state;
+    let weaponState: WeaponState = weapon.state;
+    let lastFrame: InputFrame | undefined;
+    let controlsLocked = false;
+    /** A change of form the mode asked for, fed to the simulation on the next step. */
+    let pendingTransform = false;
+    /** The animal the wheel picked, turned into on the next step. Only used when the T key changes the form here (offline). */
+    let pickedTransform = false;
+    // T as the soldier opens a ring of animals; letting go of T changes into the lit one. The view stays still while it is open.
+    const wheelView = createAnimalWheelView(doc, deps.hudRoot);
+    const wheel = createAnimalWheel({
+      win,
+      doc,
+      options: () => animalOptions(forms, options.assetBase).filter((option) => sim.enabledForms.includes(option.id) && (mode.allowedAnimals?.includes(option.id) ?? true)),
+      canOpen: () => mode.formsEnabled && !controlsLocked && sim.form === SOLDIER_FORM && !sim.transforming,
+      onPick: (id) => {
+        if (!mode.selectAnimal(id)) {
+          hud.showNotice(`The ${id} is not available`, 2);
+          return;
+        }
+        if (mode.transformsBy === 'mode') mode.onTransformKey();
+        else pickedTransform = true;
+      },
+      onOpenChange: (open) => rig.setLookFrozen(open),
+      view: wheelView,
+      radius: WHEEL_RADIUS_PX,
     });
+    // Load the animal icons now, so the first time T opens the wheel it does not fetch and decode them mid-frame.
+    wheelView.preload(animalOptions(forms, options.assetBase).flatMap((option) => (option.icon === undefined ? [] : [option.icon])));
+    let moveFov = options.fovDeg;
+    let last = clock.nowMs();
+    let fps = 60;
+    let frameCount = 0;
+    let renderStats = '';
+    renderer.info.autoReset = false;
+    let frameHandle = 0;
+    let running = true;
 
-    diveIndicator.update(sim.diveCooldown.ticksLeft, sim.diveCooldown.ticksTotal, movementConfig.fixedStepHz, view.dive !== undefined && mode.formAttacks);
+    const modeContext: ModeContext = {
+      win,
+      doc,
+      hudRoot: deps.hudRoot,
+      hud,
+      options,
+      clock,
+      world,
+      bounds: mesh.bounds,
+      movementConfig,
+      spawnPoint: deps.spawnPoint,
+      sim,
+      forms,
+      weapon,
+      rig,
+      registry: actors,
+      rifle: rifleOrNothing,
+      player: () => current,
+      scene,
+      setMapMarkers: (markers) => miniMap.setMarkers(markers),
+    };
+    mode.attach(modeContext);
+    if (enabledForms().length > 1) applyFormUi(sim.form);
 
-    renderer.info.reset();
-    stats.beginFrame();
-    frameTimer.beginRender();
-    post.render();
-    // The weapon is drawn on top of the world, and only from the eyes of a first-person form.
-    if (chase === undefined) {
-      renderer.clearDepth();
-      renderer.render(viewScene, viewCamera);
+    if (deps.loader !== undefined) {
+      await deps.loader.finish();
     }
-    frameTimer.endRender();
-    stats.endFrame(renderer.info.render);
-    if (!firstFrameAnnounced) {
-      firstFrameAnnounced = true;
-      deps.onFirstFrame?.();
-    }
-    // The per-group list and the timing lines are rebuilt a few times a second: they make new strings, and the numbers need no more than that to be read.
-    if (frameCount % 15 === 0) {
-      breakdown = formatRenderStats(stats).join('\n');
-      timingText = formatFrameTiming(frameTimer.refresh()).join('\n');
-    }
-    renderStats = `${route === undefined ? '' : `${route.label}\n`}${timingText}\nquality ${quality.preset} (F2)   render scale ${formatRenderScale(post)}\nglow ${post.quality}${post.bloomAllowed ? "" : " (off by preset)"} (F8)   draw calls ${renderer.info.render.calls}   triangles ${(renderer.info.render.triangles / 1000).toFixed(0)}k\n${breakdown}`;
-  };
-  frameHandle = win.requestAnimationFrame(frame);
 
-  return {
-    dispose(): void {
+    const onVisibility = (): void => {
+      if (!doc.hidden) last = clock.nowMs();
+      if (doc.hidden) sound.suspend();
+      else sound.resume();
+    };
+    doc.addEventListener('visibilitychange', onVisibility);
+
+    let firstFrameAnnounced = false;
+    const frame = (): void => {
+      if (!running) return;
+      frameHandle = win.requestAnimationFrame(frame);
+      const now = clock.nowMs();
+      const deltaSeconds = Math.max(0, (now - last) / 1000);
+      last = now;
+      if (doc.hidden) return;
+      frameTimer.beginFrame();
+
+      const plan = accumulator.advance(deltaSeconds);
+      for (let i = 0; i < plan.steps; i += 1) {
+        const stepSpec = forms.spec(sim.form);
+        // A form seen from behind aims at the point under the screen centre, a first-person form along its view.
+        const raw = input.sample(rig.yaw, stepSpec.view === 'chase' ? chaseAimPitch(current.position) : rig.pitch);
+        // The T press that opened the wheel belongs to the wheel; the animal it picked asks for the change of form instead.
+        const openedWheel = raw.transform && wheel.takeOpeningPress();
+        const sampled: InputFrame = { ...raw, transform: (raw.transform && !openedWheel) || pickedTransform, fire: raw.fire && !wheel.isOpen };
+        pickedTransform = false;
+        // In a match the T key is a request to the room; the form changes when the mode says so.
+        const modeDecides = mode.transformsBy === 'mode';
+        if (modeDecides && sampled.transform) mode.onTransformKey();
+        // While the mode locks the controls (for example when dead), presses are read and dropped.
+        const lockedOrSampled: InputFrame = controlsLocked
+          ? { moveX: 0, moveZ: 0, jump: false, yaw: sampled.yaw, sprint: false, aim: false, fire: false, reload: false, pitch: sampled.pitch, transform: false }
+          : sampled;
+        const stepInput: InputFrame = modeDecides ? { ...lockedOrSampled, transform: pendingTransform } : lockedOrSampled;
+        pendingTransform = false;
+        lastFrame = stepInput;
+        // Any move or jump gives the view back to the player.
+        if (route?.current !== undefined && (stepInput.moveX !== 0 || stepInput.moveZ !== 0 || stepInput.jump)) route.release();
+        previous = current;
+        // A form without a rifle uses the fire button for its attack, unless the mode forbids attacks in that form.
+        const simInput = !mode.formAttacks && !stepSpec.canFire ? { ...stepInput, fire: false } : stepInput;
+        updateObstacles();
+        current = sim.step(simInput);
+        const transformResult = sim.takeTransformResult();
+        if (transformResult !== undefined) onTransform(transformResult);
+        const spec = forms.spec(sim.form);
+        // A form that cannot fire never reaches the weapon: its left click is its own ability.
+        const weaponStep = weapon.step(spec.canFire ? stepInput : { ...stepInput, fire: false, reload: false, aim: false });
+        weaponState = weaponStep.state;
+        for (const event of weaponStep.events) handleWeaponEvent(event, current);
+        if (actors !== undefined) handleActorEvents(actors.step());
+        diveAttack.step(previous, current);
+        const modeStep = mode.onFixedStep(current);
+        controlsLocked = modeStep.controls === 'locked';
+        pendingTransform = modeStep.transform === true;
+        if (spec.view === 'first-person') director.step({ previous, current, frame: stepInput, weaponEvents: weaponStep.events });
+      }
+      const view = forms.spec(sim.form);
+      const chase = view.view === 'chase' ? view.chase : undefined;
+
+      // Do not sweep the drawn position across the map after a respawn.
+      const t = previous.respawns === current.respawns ? plan.alpha : 1;
+      const feet: Vec3 = {
+        x: lerp(previous.position.x, current.position.x, t),
+        y: lerp(previous.position.y, current.position.y, t),
+        z: lerp(previous.position.z, current.position.z, t),
+      };
+      const speed = Math.hypot(current.velocity.x, current.velocity.z);
+      const sprinting = chase === undefined && lastFrame !== undefined && isSprinting(lastFrame) && current.grounded && speed > 1;
+
+      const aiming = chase === undefined && lastFrame?.aim === true;
+      if (chase === undefined) {
+        rig.update(camera, feet, deltaSeconds);
+        viewmodel?.update(deltaSeconds, { speed, sprinting, grounded: current.grounded, aiming });
+      } else {
+        chaseCamera.update(camera, feet, rig.yaw, rig.pitch, deltaSeconds, chase, !current.grounded);
+      }
+      viewBlend.apply(camera, deltaSeconds);
+      // A test spot over the whole map puts the camera away from the eyes; the look angles still come from the rig.
+      const routeEye = route?.eye;
+      if (routeEye !== undefined) camera.position.set(routeEye.x, routeEye.y, routeEye.z);
+
+      // The aim zoom follows the viewmodel's blend, so the sights and the zoom arrive together.
+      const aimAmount = chase === undefined ? (viewmodel?.aimAmount ?? (aiming ? 1 : 0)) : 0;
+      // The view opens up as a dive speeds up.
+      const diveSpeed = diveTopSpeed();
+      const diveWiden = sim.diveActive && diveSpeed > 0 ? DIVE_FOV_BONUS_DEG * Math.min(1, Math.hypot(current.velocity.x, current.velocity.y, current.velocity.z) / diveSpeed) : 0;
+      const sprintTarget = options.fovDeg + (sprinting ? options.sprintFovBonusDeg : 0) + diveWiden;
+      moveFov = lerp(moveFov, sprintTarget, 1 - Math.exp(-deltaSeconds * 8));
+      const worldFov = lerp(moveFov, options.aimFovDeg, aimAmount);
+      const weaponFov = lerp(options.viewmodelFovDeg, options.aimViewmodelFovDeg, aimAmount);
+      if (Math.abs(camera.fov - worldFov) > 0.001 || Math.abs(viewCamera.fov - weaponFov) > 0.001) {
+        camera.fov = worldFov;
+        camera.updateProjectionMatrix();
+        viewCamera.fov = weaponFov;
+        viewCamera.updateProjectionMatrix();
+      }
+      rig.setLookScale(Math.tan((worldFov * Math.PI) / 360) / Math.tan((options.fovDeg * Math.PI) / 360));
+      impacts.update(now / 1000);
+      tracers.update(now / 1000);
+      actors?.update(plan.alpha, deltaSeconds);
+      skyCenter.x = feet.x;
+      skyCenter.y = feet.y + 0.5 * forms.spec(sim.form).heightMeters;
+      skyCenter.z = feet.z;
+      transformSky?.update(skyCenter, deltaSeconds);
+      compass.update(rig.yaw);
+      miniMap.update(feet, rig.yaw);
+      mode.onFrame(feet, deltaSeconds);
+      if (scenery !== undefined) {
+        scenery.update(deltaSeconds, camera, feet);
+        // Characters appear and leave while playing, so look for new ones now and then.
+        if (actors !== undefined && frameCount % 30 === 0) scenery.castShadowsFrom(actors.root);
+      }
+      // Plant chunks and characters appear while playing: count their meshes too.
+      if (frameCount % 10 === 0) stats.refresh();
+      frameCount += 1;
+
+      if (deltaSeconds > 0) fps = lerp(fps, 1 / deltaSeconds, 0.1);
+      hud.update({
+        state: current,
+        weapon: weaponState,
+        reloadProgress: weaponState.phase === 'reloading' ? 1 - weaponState.reloadTicksLeft / weaponConfig.reloadTicks : 0,
+        sprinting,
+        aimAmount,
+        reserveCapacity: weaponConfig.reserveAmmo,
+        infiniteReserve: weaponConfig.infiniteReserve,
+        fps,
+        triangles: manifest.triangleCount,
+        renderStats,
+      });
+
+      diveIndicator.update(sim.diveCooldown.ticksLeft, sim.diveCooldown.ticksTotal, movementConfig.fixedStepHz, view.dive !== undefined && mode.formAttacks);
+
+      renderer.info.reset();
+      stats.beginFrame();
+      frameTimer.beginRender();
+      post.render();
+      // The weapon is drawn on top of the world, and only from the eyes of a first-person form.
+      if (chase === undefined) {
+        renderer.clearDepth();
+        renderer.render(viewScene, viewCamera);
+      }
+      frameTimer.endRender();
+      stats.endFrame(renderer.info.render);
+      if (!firstFrameAnnounced) {
+        firstFrameAnnounced = true;
+        deps.onFirstFrame?.();
+      }
+      // The per-group list and the timing lines are rebuilt a few times a second: they make new strings, and the numbers need no more than that to be read.
+      if (frameCount % 15 === 0) {
+        breakdown = formatRenderStats(stats).join('\n');
+        timingText = formatFrameTiming(frameTimer.refresh()).join('\n');
+      }
+      renderStats = `${route === undefined ? '' : `${route.label}\n`}${timingText}\nquality ${quality.preset} (F2)   render scale ${formatRenderScale(post)}\nglow ${post.quality}${post.bloomAllowed ? "" : " (off by preset)"} (F8)   draw calls ${renderer.info.render.calls}   triangles ${(renderer.info.render.triangles / 1000).toFixed(0)}k\n${breakdown}`;
+    };
+    frameHandle = win.requestAnimationFrame(frame);
+
+    return () => {
       running = false;
       win.cancelAnimationFrame(frameHandle);
-      win.removeEventListener('resize', resize);
       win.removeEventListener('keydown', onFunctionKey);
-      stopQuality();
-      settingsPanel.dispose();
+      win.removeEventListener('keydown', onEscape);
+      doc.removeEventListener('visibilitychange', onVisibility);
+      win.removeEventListener('pointerdown', unlockSound);
+      win.removeEventListener('keydown', unlockSound);
+      stopVolume();
       mode.dispose();
       diveIndicator.dispose();
       wheel.dispose();
       wheelView.dispose();
-      transformSky?.dispose();
       actors?.dispose();
-      doc.removeEventListener('visibilitychange', onVisibility);
-      scenery?.dispose();
       stats.dispose();
       frameTimer.dispose();
-      post.dispose();
-      compass.dispose();
-      miniMap.dispose();
-      win.removeEventListener('pointerdown', unlockSound);
-      win.removeEventListener('keydown', unlockSound);
       sound.dispose();
       input.dispose();
       rig.dispose();
+      world.setObstacles([]);
+      miniMap.setMarkers([]);
+      hud.setHint('');
+    };
+  };
+
+  let disposed = false;
+  let endSession: (() => void) | undefined;
+  /** Resume in Settings: the click lets the game take the pointer again at once. */
+  const takePointer = (): void => {
+    try {
+      void Promise.resolve(canvas.requestPointerLock()).catch(() => undefined);
+    } catch {
+      // The next click on the game takes it.
+    }
+  };
+
+  /** Starts a mode over the loaded island, and goes back to Home when the player leaves it. */
+  const startSession = async (chosen: ChosenMode): Promise<void> => {
+    menuCamera.stop();
+    releaseMenuQuality();
+    // The entrance is over: the corner buttons come back.
+    deps.hudRoot.classList.remove('entrance-active');
+    await yieldToPage();
+    if (disposed) return;
+    settingsPanel.setVariant('game', { resume: takePointer, leave: () => chosen.leave(), leaveText: chosen.mode.name === 'offline' ? 'Leave practice' : 'Leave match' });
+    endSession = await runSession(chosen);
+    void chosen.left.then(() => backToHome()).catch((cause: unknown) => console.error(`Going back to Home failed: ${String(cause)}`));
+  };
+
+  /** The mode has ended: the island orbits behind Home again, at its best, and the next choice starts the next mode. */
+  const backToHome = async (): Promise<void> => {
+    if (disposed) return;
+    endSession?.();
+    endSession = undefined;
+    if (doc.pointerLockElement !== null) doc.exitPointerLock();
+    settingsPanel.setVariant('home');
+    camera.fov = options.fovDeg;
+    camera.updateProjectionMatrix();
+    releaseMenuQuality = quality.hold('high', 1);
+    menuCamera.start();
+    const next = await deps.nextMode?.();
+    if (next === undefined || disposed) return;
+    await startSession(next);
+  };
+
+  await startSession(first);
+
+  return {
+    dispose(): void {
+      disposed = true;
+      endSession?.();
+      endSession = undefined;
+      menuCamera.stop();
+      win.removeEventListener('resize', resize);
+      stopQuality();
+      settingsPanel.dispose();
+      transformSky?.dispose();
+      scenery?.dispose();
+      post.dispose();
+      compass.dispose();
+      miniMap.dispose();
       world.dispose();
       textures.dispose();
       renderer.dispose();
     },
   };
 }
-
 /** For the debug panel: the scale as a percentage, with a note when the plain picture ignores it. */
 function formatRenderScale(post: PostProcessing): string {
   const percent = `${Math.round(post.renderScale * 100)}%`;
