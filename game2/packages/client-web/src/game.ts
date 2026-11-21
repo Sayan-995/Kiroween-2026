@@ -932,7 +932,8 @@ function mapPainter(scenery: Environment | undefined, world: PhysicsWorld, bound
       const shade = 0.55 + 0.45 * Math.max(0, Math.min(1, probe.normalY));
       const w = Math.max(0, Math.min(1, probe.water));
       const channel = (value: number, water: number): number => Math.round(Math.min(255, (value * 255 * shade) * (1 - w) + water * w));
-      return [channel(probe.r, 46), channel(probe.g, 118), channel(probe.b, 178)];
+      // A muted slate blue-grey for water, so it sits with the terrain instead of a bright saturated blue.
+      return [channel(probe.r, 74), channel(probe.g, 104), channel(probe.b, 124)];
     };
   }
   const top = bounds.max.y + 5;
