@@ -38,23 +38,24 @@ export const ONE_SHOTS: Readonly<Record<OneShotId, readonly Clip[]>> = Object.fr
   // Plays when the reload starts (about 2.4 s long, the loudest part is in the middle).
   reload: [{ file: 'reload1.mp3', gain: 0.5 }],
   // Two short clicks (0.8 s), timed to end together with the reload.
-  reloadBolt: [{ file: 'reload2.wav', gain: 0.6 }],
-  jump: [{ file: 'jump1.wav', gain: 0.8 }],
+  reloadBolt: [{ file: 'reload2.mp3', gain: 0.6 }],
+  jump: [{ file: 'jump1.mp3', gain: 0.8 }],
   // shortcut: no landing recording was provided, so this is one heavy step from the running file, slowed down, upgrade by adding a land sound.
-  land: [{ file: 'running1.wav', gain: 0.9, start: 7.08, duration: 0.3, rate: 0.75 }],
+  land: [{ file: 'running1.mp3', gain: 0.9, start: 7.08, duration: 0.3, rate: 0.75 }],
   // The eagle-* files are made from game2/eagle sound by `pnpm eagle-sounds`. This is one cry with its echo.
-  eagleCry: [{ file: 'eagle-shriek.wav', gain: 0.3, jitter: 0.03 }],
+  eagleCry: [{ file: 'eagle-shriek.mp3', gain: 0.3, jitter: 0.03 }],
 });
 
 export const LOOPS: Readonly<Record<LoopId, Loop>> = Object.freeze({
-  ambience: { file: 'ambience2.wav', gain: 0.8, loopStart: 0, loopEnd: 0 },
+  ambience: { file: 'ambience2.mp3', gain: 0.8, loopStart: 0, loopEnd: 0 },
+  // Stays a .wav on purpose (see KEEP_AS_WAV in terrain-assets): an MP3 may add padding that leaves a gap at each repeat of a whole-file loop.
   // 4 steps 0.45 s apart. The file length matches the step spacing, so the loop has no gap.
   walk: { file: 'walking2.wav', gain: 0.17, loopStart: 0, loopEnd: 0 },
   // The one stretch of the recording with evenly spaced steps: 7 steps about 0.34 s apart.
-  sprint: { file: 'running1.wav', gain: 0.5, loopStart: 21.04, loopEnd: 23.42 },
-  // 7 wing beats 0.687 s apart.
+  sprint: { file: 'running1.mp3', gain: 0.5, loopStart: 21.04, loopEnd: 23.42 },
+  // Stays a .wav, like walk (KEEP_AS_WAV in terrain-assets). 7 wing beats 0.687 s apart.
   wings: { file: 'eagle-wings.wav', gain: 1.2, loopStart: 0, loopEnd: 0, fade: 0.04 },
-  // The loudest part of one whoosh, stretched. Full volume from the start; the fade is short so it is heard the moment a glide starts.
+  // Stays a .wav too. The loudest part of one whoosh, stretched. Full volume from the start; the fade is short so it is heard the moment a glide starts.
   // Most of its energy is below 200 Hz, which small speakers barely play, so the gain is set by the part above 200 Hz: the
   // loop sits about 6 dB over the ambience there.
   glide: { file: 'eagle-glide.wav', gain: 0.35, loopStart: 0.25, loopEnd: 0, fade: 0.03 },

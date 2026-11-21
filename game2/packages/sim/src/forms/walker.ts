@@ -43,7 +43,7 @@ function wishYaw(input: InputFrame): number | undefined {
  */
 export function createWalker(deps: LocomotionDeps): Locomotion {
   const { spec } = deps;
-  const sim = createPlayerSim({ world: deps.world, config: spec.ground, spawn: deps.spawn, bounds: deps.bounds });
+  const sim = createPlayerSim({ world: deps.world, config: spec.ground, spawn: deps.spawn, bounds: deps.bounds, ...(deps.owner === undefined ? {} : { owner: deps.owner }) });
   const maxTurn = (((spec.turnRateDegPerSec ?? WALK_TURN_RATE_DEG) * Math.PI) / 180) / spec.ground.fixedStepHz;
   const turnFirst = spec.turnInPlaceAboveDeg === undefined ? undefined : (spec.turnInPlaceAboveDeg * Math.PI) / 180;
   const jumpForward = spec.jumpForwardSpeed ?? 0;

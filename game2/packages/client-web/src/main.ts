@@ -1,4 +1,4 @@
-import type { ByteSource, FormId, MatchSession } from '@game2/contracts';
+import type { ByteSource, MatchSession } from '@game2/contracts';
 import { buildRules, parseMatchConfig, parseSpawnPoints } from '@game2/match-app';
 import type { ConfigError, JoinMode, MatchConfig, MatchRules } from '@game2/match-app';
 import { createDefaultHash, createNetClient, createTimerScheduler } from '@game2/net-client';
@@ -7,20 +7,22 @@ import { resolveMovementConfig } from '@game2/sim';
 // Ids come from nanoid, not crypto.randomUUID: a page opened from another PC over plain http (http://192.168.x.x)
 // is not a secure context, and browsers leave randomUUID out there. nanoid uses crypto.getRandomValues, which works.
 import { nanoid } from 'nanoid';
+import { DefaultLoadingManager } from 'three';
 import matchConfigFile from '../../../config/match.json';
 import spawnPointsFile from '../../../config/spawn-points.json';
 import qualityFile from '../../../config/quality.json';
 import testRouteFile from '../../../config/test-route.json';
 import weaponsFile from '../../../config/weapons.json';
+import { openAssetPacks } from './assets/asset-packs.js';
+import type { AssetPacks } from './assets/asset-packs.js';
+import { createDownloadMeter, describeDownload } from './assets/download-meter.js';
 import { cueFiles } from './audio/sound-cues.js';
 import { createWebSoundPlayer } from './audio/web-sound-player.js';
 import { DEFAULT_CLIENT_OPTIONS } from './client-options.js';
-import { ANIMAL_STORAGE_KEY, animalOptions, initialAnimal } from './forms/animal-choice.js';
-import type { AnimalOption } from './forms/animal-choice.js';
-import { loadForms } from './forms/forms-config.js';
+import { chooseDefaultServer } from './default-server.js';
 import { startGame } from './game.js';
 import { createLoadProgress } from './hud/load-progress.js';
-import type { LoadProgress } from './hud/load-progress.js';
+import type { LoadProgress, LoadReporter } from './hud/load-progress.js';
 import { createTacticalLoader } from './hud/tactical-loader.js';
 import { createLobbyScreen } from './hud/lobby-screen.js';
 import type { LobbyScreen } from './hud/lobby-screen.js';
@@ -42,11 +44,17 @@ import { parseWeaponRegistry } from './weapons/weapon-registry.js';
 import type { WeaponRegistry } from './weapons/weapon-registry.js';
 
 const QUALITY_STORAGE_KEY = 'game2.quality';
+/**
+ * Every asset URL goes through three's loading manager, models and pictures as well as the files read here directly, so
+ * a file from a downloaded asset pack is read from memory and every other file from the server.
+ */
+const assetUrl = (url: string): string => DefaultLoadingManager.resolveURL(url);
+
 /** Reads files over HTTP from a base URL. */
 function createHttpByteSource(baseUrl: string): ByteSource {
   return {
     async read(name: string): Promise<Uint8Array> {
-      const response = await fetch(`${baseUrl}/${name}`);
+      const response = await fetch(assetUrl(`${baseUrl}/${name}`));
       if (!response.ok) throw new Error(`HTTP ${response.status} for ${baseUrl}/${name}`);
       return new Uint8Array(await response.arrayBuffer());
     },
@@ -55,9 +63,63 @@ function createHttpByteSource(baseUrl: string): ByteSource {
 
 /** Reads one file of assets/audio. */
 async function readAudioFile(file: string): Promise<ArrayBuffer> {
-  const response = await fetch(`/assets/audio/${file}`);
+  const response = await fetch(assetUrl(`/assets/audio/${file}`));
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return response.arrayBuffer();
+}
+
+/** Share of the loading bar that the download of the start packs fills; the game's own stages share the rest. */
+const DOWNLOAD_SHARE = 0.7;
+/** The download text is refreshed at most this often, not for every piece that arrives. */
+const DOWNLOAD_REFRESH_MS = 200;
+
+/**
+ * Downloads the packs the game needs to start, one after the other so each has the whole connection, and shows on the
+ * loading bar how much has arrived, the speed and the time left. Then starts the background packs, also one at a time.
+ * A pack that fails is skipped: its files then load one by one when the game asks for them.
+ */
+async function downloadPacks(packs: AssetPacks, progress: LoadProgress): Promise<{ readonly background: Promise<void> }> {
+  const startPacks = packs.packs.filter((pack) => !pack.background);
+  const meter = createDownloadMeter(
+    startPacks.reduce((sum, pack) => sum + pack.bytes, 0),
+    () => performance.now(),
+  );
+  let shownAt = -Infinity;
+  for (const [index, pack] of startPacks.entries()) {
+    const show = (force: boolean): void => {
+      const now = performance.now();
+      if (!force && now - shownAt < DOWNLOAD_REFRESH_MS) return;
+      shownAt = now;
+      const reading = meter.read();
+      const speed = reading.bytesPerSecond === undefined ? '' : ` (${(reading.bytesPerSecond / 1e6).toFixed(1)} MB/s)`;
+      // The detail only changes with the pack: the full-screen loader logs each new detail line.
+      progress.setProgress(
+        reading.total > 0 ? (reading.received / reading.total) * DOWNLOAD_SHARE : DOWNLOAD_SHARE,
+        `DOWNLOADING ${describeDownload(reading).toUpperCase()}${speed.toUpperCase()}`,
+        `Receiving pack ${index + 1} of ${startPacks.length}: ${pack.name}`,
+      );
+    };
+    show(true);
+    try {
+      await packs.load(pack.name, (bytes) => {
+        meter.add(bytes);
+        show(false);
+      });
+    } catch (cause) {
+      console.warn(`The ${pack.name} pack could not be used, loading its files one by one: ${String(cause)}`);
+    }
+  }
+  progress.setProgress(DOWNLOAD_SHARE, 'DOWNLOAD COMPLETE // BUILDING THE ISLAND', 'Unpacked in memory, preparing models and textures...');
+  const background = (async () => {
+    for (const pack of packs.packs.filter((p) => p.background)) {
+      try {
+        await packs.load(pack.name);
+      } catch (cause) {
+        console.warn(`The ${pack.name} pack could not be used, loading its files one by one: ${String(cause)}`);
+      }
+    }
+  })();
+  return { background };
 }
 
 /**
@@ -140,9 +202,7 @@ function leaveRoom(): void {
  * the page joins that room directly (a refresh), and falls back to the start screen if that fails. The island loads
  * meanwhile; `progress` says how far, and the lobby shows it.
  */
-async function chooseMode(progress: LoadProgress, animals: readonly AnimalOption[]): Promise<GameMode | undefined> {
-  // The animal that T turns the player into: picked on the start screen and remembered, so a refresh or `?mode=offline` keeps it.
-  let animal = initialAnimal(animals, localStorage.getItem(ANIMAL_STORAGE_KEY));
+async function chooseMode(progress: LoadProgress): Promise<GameMode | undefined> {
   const config = parseMatchConfig(matchConfigFile);
   if (!config.ok) {
     showProblem('config/match.json is not valid:', describe(config.error));
@@ -152,14 +212,14 @@ async function chooseMode(progress: LoadProgress, animals: readonly AnimalOption
     search: location.search,
     storage: sessionStorage,
     newId: () => nanoid(),
-    defaultServer: `ws://${location.hostname}:${config.value.server.port}`,
+    defaultServer: chooseDefaultServer({ configured: import.meta.env.VITE_MATCH_SERVER, hostname: location.hostname, port: config.value.server.port }),
   });
   if (url.kind === 'invalid') {
     showProblem('The page address has a problem:', url.errors);
     return undefined;
   }
   const params: PageParams = url.params;
-  if (params.offline) return createOfflineMode({ animal });
+  if (params.offline) return createOfflineMode();
 
   const online = readOnlineConfig(config.value);
   if (online === undefined) return undefined;
@@ -187,11 +247,11 @@ async function chooseMode(progress: LoadProgress, animals: readonly AnimalOption
   let message = '';
   if (params.room !== undefined && displayNameProblem(remembered) === undefined) {
     const direct = await attempt({ kind: 'join', code: params.room }, remembered);
-    if (direct.ok) return enterRoom(direct.session, online, progress, animal);
+    if (direct.ok) return enterRoom(direct.session, online, progress);
     message = direct.message;
   }
 
-  const screen = createStartScreen(document, { name: remembered, code: params.room ?? '', animals, animal });
+  const screen = createStartScreen(document, { name: remembered, code: params.room ?? '' });
   const stopShowingProgress = progress.follow(screen);
   const closeScreen = (): void => {
     stopShowingProgress();
@@ -200,25 +260,23 @@ async function chooseMode(progress: LoadProgress, animals: readonly AnimalOption
   screen.showMessage(message);
   for (;;) {
     const choice = await screen.choose();
-    animal = choice.animal;
-    if (animal !== undefined) localStorage.setItem(ANIMAL_STORAGE_KEY, animal);
     if (choice.kind === 'offline') {
       closeScreen();
-      return createOfflineMode({ animal });
+      return createOfflineMode();
     }
     localStorage.setItem(NAME_KEY, choice.name);
     screen.setBusy(true, choice.kind === 'create' ? 'Creating a room…' : `Joining ${choice.code}…`);
     const result = await attempt(choice.kind === 'create' ? { kind: 'create' } : { kind: 'join', code: choice.code }, choice.name);
     if (result.ok) {
       closeScreen();
-      return enterRoom(result.session, online, progress, animal);
+      return enterRoom(result.session, online, progress);
     }
     screen.setBusy(false, result.message);
   }
 }
 
 /** The page is in a room: show the lobby (with how far the island has loaded) while it lasts and build the match mode on the joined session. */
-function enterRoom(session: MatchSession, online: OnlineConfig, progress: LoadProgress, animal: FormId | undefined): GameMode {
+function enterRoom(session: MatchSession, online: OnlineConfig, progress: LoadProgress): GameMode {
   rememberRoomInAddress(session.roomId);
   let lobby: LobbyScreen | undefined;
   if (phaseOf(session.view(), session.serverNow()) === 'lobby') {
@@ -240,7 +298,7 @@ function enterRoom(session: MatchSession, online: OnlineConfig, progress: LoadPr
     });
     progress.follow(lobby);
   }
-  return createMatchMode({ session, net: online.config.net, ui: online.config.ui, weapons: online.weapons, lobby, animal });
+  return createMatchMode({ session, net: online.config.net, ui: online.config.ui, weapons: online.weapons, lobby, onLeave: leaveRoom });
 }
 
 async function main(): Promise<void> {
@@ -303,13 +361,39 @@ async function main(): Promise<void> {
       ...(at === undefined ? {} : { dropCoordinates: `${at.x.toFixed(1)}m E, ${at.z.toFixed(1)}m N` }),
     });
   });
-  // The animals of config/forms.json that the start screen offers. The game reads the same file again for their numbers.
-  const modeChoice = chooseMode(progress, animalOptions(loadForms(config.value).registry));
-  // The sound files download now too; the sound player takes them over when the game starts.
+  const modeChoice = chooseMode(progress);
+  // The player has chosen and now waits for the game: without a lobby on screen, the full-screen loader shows the rest,
+  // the pack downloads included.
+  void modeChoice.then(
+    (mode) => {
+      if (mode !== undefined) progress.showLoader();
+    },
+    () => undefined,
+  );
+
+  // Two downloads instead of dozens: the pack the game needs to start, then, in the background, the rest. `?packs=0`
+  // loads every file on its own, as do builds whose assets were prepared without packs.
+  const packs =
+    new URLSearchParams(location.search).get('packs') === '0'
+      ? undefined
+      : await openAssetPacks('/asset-packs.json', { fetch: (input, init) => fetch(input, init), pageUrl: location.href, createObjectUrl: (blob) => URL.createObjectURL(blob) });
+  let extrasReady: Promise<void> | undefined;
+  // Without packs the game's stages fill the whole bar; with them, the part after the download.
+  let gameLoader: LoadReporter = progress;
+  if (packs !== undefined) {
+    DefaultLoadingManager.setURLModifier((url) => packs.resolve(url));
+    extrasReady = (await downloadPacks(packs, progress)).background;
+    gameLoader = {
+      setProgress: (share, title, detail) => progress.setProgress(DOWNLOAD_SHARE + (1 - DOWNLOAD_SHARE) * share, title, detail),
+      finish: () => progress.finish(),
+      dispose: () => progress.dispose(),
+    };
+  }
+  // The sound files are read now too; the sound player takes them over when the game starts.
   const sounds = preloadFiles(cueFiles(), readAudioFile);
 
   try {
-    const spawnResponse = await fetch('/assets/spawn.json');
+    const spawnResponse = await fetch(assetUrl('/assets/spawn.json'));
     if (!spawnResponse.ok) throw new Error(`Could not load /assets/spawn.json (HTTP ${spawnResponse.status}). Run "pnpm assets:prepare".`);
     spawn = (await spawnResponse.json()) as { x: number; z: number };
     // The page itself finishes loading (and shows the start screen) before the heavy work begins.
@@ -318,7 +402,7 @@ async function main(): Promise<void> {
     const game = startGame({
       quality,
       // `?ktx2=0` loads the plain pictures instead of the compressed ones, for comparing the two.
-      options: { ...DEFAULT_CLIENT_OPTIONS, compressedTextures: new URLSearchParams(location.search).get('ktx2') !== '0' },
+      options: { ...DEFAULT_CLIENT_OPTIONS, compressedTextures: new URLSearchParams(location.search).get('ktx2') !== '0', compressedMeshes: new URLSearchParams(location.search).get('meshopt') !== '0' },
       ...(testRoute.ok ? { testRoute: testRoute.value } : {}),
       win: window,
       doc: document,
@@ -330,7 +414,8 @@ async function main(): Promise<void> {
       movementConfig: config.value,
       spawnPoint: spawn,
       mode: modeChoice,
-      loader: progress,
+      loader: gameLoader,
+      ...(extrasReady === undefined ? {} : { extrasReady }),
       createSoundPlayer: ({ masterVolume, warn }) =>
         createWebSoundPlayer({
           context: new AudioContext(),
@@ -340,13 +425,6 @@ async function main(): Promise<void> {
           warn,
         }),
     });
-    // The player has chosen and now waits for the game: without a lobby on screen, the full-screen loader shows the rest.
-    void modeChoice.then(
-      (mode) => {
-        if (mode !== undefined) progress.showLoader();
-      },
-      () => undefined,
-    );
     await game;
   } catch (cause) {
     // The lobby says so too, instead of waiting for an island that will not come.

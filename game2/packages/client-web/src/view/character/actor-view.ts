@@ -18,6 +18,8 @@ export interface ActorView {
   onShot(): void;
   /** Writes the world position of the barrel tip into `out`. Undefined when the body in view has no weapon. */
   muzzleWorld(out: Vector3): Vector3 | undefined;
+  /** Builds the bodies that were added to the body map since, so the first change into them does not build one mid-game. */
+  prepare(): void;
   dispose(): void;
 }
 
@@ -60,28 +62,32 @@ export function createActorView(id: ActorId, bodies: ReadonlyMap<FormId, BodyFac
   root.add(facing);
   const effect = createTransformEffect(options.effectSeconds ?? 0.6);
 
-  const holders = new Map<FormId, Holder>();
+  // One holder per body factory. The map of bodies may grow after the character is added (the bodies download in the
+  // background); until a form's own body is in, the first known body stands in for it, and until there is any, nothing is drawn.
+  const holders = new Map<BodyFactory, Holder>();
   let shown: Holder | undefined;
   let shownForm: FormId | undefined;
   let leaving: Holder | undefined;
 
-  const holderFor = (form: FormId): Holder => {
-    const existing = holders.get(form);
+  const factoryFor = (form: FormId): BodyFactory | undefined => bodies.get(form) ?? bodies.values().next().value;
+  const holderOf = (factory: BodyFactory): Holder => {
+    const existing = holders.get(factory);
     if (existing !== undefined) return existing;
-    const factory = bodies.get(form) ?? bodies.values().next().value;
-    if (factory === undefined) throw new Error(`No body for the form "${form}".`);
     const group = new Group();
     const body = factory();
     group.add(body.root);
     group.visible = false;
     facing.add(group);
     const created: Holder = { group, body };
-    holders.set(form, created);
+    holders.set(factory, created);
     return created;
   };
+  const prepare = (): void => {
+    for (const factory of bodies.values()) holderOf(factory);
+  };
 
-  // Every form's body now, while the character is added, not in the frame of its first change of form.
-  for (const form of bodies.keys()) holderFor(form);
+  // Every known body now, while the character is added, not in the frame of its first change of form.
+  prepare();
 
   const nameplate = createNameplate();
   root.add(nameplate.sprite);
@@ -102,11 +108,17 @@ export function createActorView(id: ActorId, bodies: ReadonlyMap<FormId, BodyFac
       facing.rotation.y = yaw + Math.PI;
       nameplate.sprite.position.y = current.height + NAMEPLATE_CLEARANCE;
 
-      if (current.form !== shownForm) {
-        const next = holderFor(current.form);
-        if (shown !== undefined) {
-          leaving = shown;
-          effect.play();
+      const factory = factoryFor(current.form);
+      const next = factory === undefined ? undefined : holderOf(factory);
+      if (next !== undefined && (current.form !== shownForm || next !== shown)) {
+        if (shown !== undefined && shown !== next) {
+          if (current.form !== shownForm) {
+            leaving = shown;
+            effect.play();
+          } else {
+            // The form's own body has just arrived: it replaces the stand-in at once, with no change-of-form effect.
+            shown.group.visible = false;
+          }
         }
         shown = next;
         shownForm = current.form;
@@ -138,6 +150,7 @@ export function createActorView(id: ActorId, bodies: ReadonlyMap<FormId, BodyFac
     muzzleWorld(out: Vector3): Vector3 | undefined {
       return shown?.body.muzzleWorld(out);
     },
+    prepare,
     dispose(): void {
       for (const holder of holders.values()) holder.body.dispose();
       holders.clear();

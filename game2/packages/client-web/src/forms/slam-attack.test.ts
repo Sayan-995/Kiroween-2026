@@ -29,7 +29,7 @@ describe('slam attack', () => {
     sim.motion = 'land';
     expect(step()).toBe(true);
     expect(step()).toBe(false);
-    expect(hits).toEqual([{ shooter: 'me', target: 'near', part: 'body', damage: 40 }]);
+    expect(hits).toEqual([{ shooter: 'me', target: 'near', part: 'body', damage: 40, distanceMeters: 0 }]);
     sim.motion = 'stand';
     step();
     sim.motion = 'land';

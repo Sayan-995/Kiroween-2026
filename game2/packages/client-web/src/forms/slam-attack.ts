@@ -36,7 +36,7 @@ export function createSlamAttack(deps: SlamAttackDeps): SlamAttack {
         // A flier passing overhead, or someone on a cliff below, is out of reach.
         if (Math.abs(target.position.y - feet.y) > spec.heightMeters) continue;
         if (Math.hypot(target.position.x - feet.x, target.position.z - feet.z) > slam.radius) continue;
-        void actors.feed(target.id)?.reportHit({ shooter: selfId, target: target.id, part: 'body', damage: slam.damage });
+        void actors.feed(target.id)?.reportHit({ shooter: selfId, target: target.id, part: 'body', damage: slam.damage, distanceMeters: 0 });
       }
       return true;
     },

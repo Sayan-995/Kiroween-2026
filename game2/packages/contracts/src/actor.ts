@@ -45,7 +45,10 @@ export interface HitReport {
   readonly shooter: ActorId;
   readonly target: ActorId;
   readonly part: HitPart;
+  /** Health the hit takes, as the shooter's game works it out (the NPC uses it; in a match the room decides). */
   readonly damage: number;
+  /** Metres from the shooter to the point hit. Damage falls off with distance. */
+  readonly distanceMeters: number;
 }
 
 export type ActorEvent =

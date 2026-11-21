@@ -32,6 +32,7 @@ const flatWorld: PhysicsWorld = {
   },
   raycast: () => null,
   overlapsCapsule: () => false,
+  setObstacles: () => undefined,
   dispose() {},
 };
 

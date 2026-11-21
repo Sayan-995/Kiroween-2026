@@ -1,14 +1,16 @@
 import {
   Color,
+  DefaultLoadingManager,
   DirectionalLight,
   FogExp2,
   HemisphereLight,
+  Mesh,
   PCFShadowMap,
   PMREMGenerator,
   Scene,
   Vector3,
 } from 'three';
-import type { BufferGeometry, Camera, IUniform, Material, Mesh, Object3D, WebGLRenderer } from 'three';
+import type { BufferGeometry, Camera, IUniform, Material, MeshStandardMaterial, Object3D, WebGLRenderer } from 'three';
 import { createAtmosphere } from './atmosphere.js';
 import { buildGroundMap, readImageBytes } from './ground-map.js';
 import type { GroundMap, GroundSample } from './ground-map.js';
@@ -25,8 +27,25 @@ import { createTreeForest } from './tree-forest.js';
 import { createTreeImpostors } from './tree-impostor.js';
 import type { Forest, ForestDistances, ShadowArea } from './tree-forest.js';
 import type { TreeImpostors } from './tree-impostor.js';
-import { loadTreeModels } from './tree-models.js';
-import { enhanceBark, enhanceGround, enhanceLeaves, enhanceRock, isStandardMaterial } from './terrain-materials.js';
+import { downloadTreeModels, loadTreeModels } from './tree-models.js';
+import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import { startEarly } from '../../start-early.js';
+import {
+  SEA_LEVEL_M,
+  SEA_NONE_M,
+  SEA_SHORE_M,
+  createGroundShadowMaterial,
+  createWaterBedMaterial,
+  enhanceBark,
+  enhanceGround,
+  enhanceLeaves,
+  enhanceRock,
+  isStandardMaterial,
+} from './terrain-materials.js';
+import { buildWaterBedGeometry } from './water-bed.js';
+import { createSea, loadSeaPack } from './sea.js';
+import type { Sea, SeaPack } from './sea.js';
+import type { BedSource } from './water-bed.js';
 import type { TerrainShaderInputs } from './terrain-materials.js';
 import { createShadowSchedule } from './shadow-schedule.js';
 import { createVegetation } from './vegetation.js';
@@ -56,6 +75,21 @@ export interface EnvironmentOptions {
   readonly quality?: Pick<QualityController, 'settings' | 'subscribe'>;
   /** Source of the compressed tree textures. Without it the plain tree file is loaded. */
   readonly textures?: TextureSource;
+  /** Downloads already started with `startEnvironmentDownloads`. Without them they start here. */
+  readonly downloads?: EnvironmentDownloads;
+  /**
+   * The solid ground (the Collision_Mesh arrays), whose bed under the painted water is drawn below a see-through water
+   * surface. Without it the water stays an opaque painted surface.
+   */
+  readonly collision?: BedSource;
+}
+/** The files the scenery reads, started early so that they download while other parts load. */
+export interface EnvironmentDownloads {
+  /** The ground colours for placing plants, or undefined when no picture could be read. */
+  readonly groundColor: Promise<GroundColorImage | undefined>;
+  readonly trees: Promise<GLTF>;
+  /** The water pack (the slab and its pictures) for the sea; never fails (a missing part is left out). */
+  readonly sea: Promise<SeaPack>;
 }
 
 export interface Environment {
@@ -73,10 +107,14 @@ export interface Environment {
    * surface height; on land it does nothing and returns undefined.
    */
   slamAt(x: number, y: number, z: number, radius: number): number | undefined;
+  /** Height of the water surface over a point (the sea, or a lake that is higher), or undefined where no water covers it. */
+  waterSurfaceAt(x: number, z: number): number | undefined;
   /** Debug: shows or hides the drawn trees. */
   toggleTrees(): void;
   /** Debug: switches the trees' shadows on or off. */
   toggleTreeShadows(): void;
+  /** Settles when the real trees are in the scene, or could not be made (then the terrain model's own trees stay). */
+  readonly treesReady: Promise<void>;
   dispose(): void;
 }
 
@@ -127,9 +165,41 @@ function extractStone(root: Object3D): { geometry: BufferGeometry; material: Mat
   return material === undefined ? undefined : { geometry, material };
 }
 
-async function readGroundColor(doc: Document, url: string): Promise<{ width: number; height: number; data: Uint8ClampedArray } | undefined> {
+/** The drawn bed under the water, or undefined without collision data or water. */
+function createBed(
+  collision: BedSource | undefined,
+  ground: GroundMap,
+  bounds: { readonly minX: number; readonly maxX: number; readonly minZ: number; readonly maxZ: number },
+  inputs: TerrainShaderInputs,
+  waterSimple: IUniform<number>,
+): { mesh: Mesh; dispose(): void } | undefined {
+  if (collision === undefined) return undefined;
+  const geometry = buildWaterBedGeometry({ collision, ground, bounds, maxSurfaceHeight: SEA_NONE_M, sea: { level: SEA_LEVEL_M, shore: SEA_SHORE_M } });
+  if (geometry === undefined) return undefined;
+  const material = createWaterBedMaterial(inputs, waterSimple);
+  const mesh = new Mesh(geometry, material);
+  mesh.name = 'water-bed';
+  mesh.receiveShadow = true;
+  mesh.castShadow = false;
+  return {
+    mesh,
+    dispose(): void {
+      mesh.removeFromParent();
+      geometry.dispose();
+      material.dispose();
+    },
+  };
+}
+
+export interface GroundColorImage {
+  readonly width: number;
+  readonly height: number;
+  readonly data: Uint8ClampedArray;
+}
+async function readGroundColor(doc: Document, url: string): Promise<GroundColorImage | undefined> {
   try {
-    const response = await fetch(url);
+    // Through three's loading manager, so a file from a downloaded asset pack is read from memory.
+    const response = await fetch(DefaultLoadingManager.resolveURL(url));
     if (!response.ok) return undefined;
     const bitmap = await createImageBitmap(await response.blob());
     const bytes = readImageBytes(doc, bitmap, 1024);
@@ -140,9 +210,24 @@ async function readGroundColor(doc: Document, url: string): Promise<{ width: num
   }
 }
 
+/** Starts the downloads of `createEnvironment`. Neither promise is reported as unhandled when the scenery is never built. */
+export function startEnvironmentDownloads(assetBase: string, doc: Document, textures?: TextureSource, treesAfter?: Promise<void>): EnvironmentDownloads {
+  // `pnpm assets:prepare` writes a 1024 pixel copy for this; without it the full picture is read and shrunk here.
+  const groundTextures = `${assetBase}/terrain/textures`;
+  return {
+    groundColor: startEarly(async () => (await readGroundColor(doc, `${groundTextures}/TerrainShader_baseColor.ground-1024.png`)) ?? (await readGroundColor(doc, `${groundTextures}/TerrainShader_baseColor.png`))),
+    // The tree file is in the extras pack: it is asked for once that pack is in, not before.
+    trees: startEarly(async () => {
+      await treesAfter;
+      return downloadTreeModels(`${assetBase}/trees/trees.glb`, textures);
+    }),
+    sea: startEarly(() => loadSeaPack(assetBase)),
+  };
+}
 /** Sky, haze, sunlight with shadows, better ground, tree and rock materials, and scattered plants. Visual only. */
 export async function createEnvironment(options: EnvironmentOptions): Promise<Environment> {
   const { renderer, scene, terrain, doc } = options;
+  const downloads = options.downloads ?? startEnvironmentDownloads(options.assetBase, doc, options.textures);
   const seed = options.seed ?? 20260;
   // Shadow size and map resolution come from the preset when there is one, and follow it live. The options are the fallback.
   const initialShadows = options.quality?.settings.shadows;
@@ -213,6 +298,13 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
     waterSimple.value = waterSimpleOf(next);
   });
 
+  // 1 once the bed under the water is drawn, which makes the painted water a see-through surface, and leaves the painted
+  // sea to the sea plane.
+  const seeThrough: IUniform<number> = { value: 0 };
+  const seaOn: IUniform<number> = { value: 0 };
+  const groundMeshes: Mesh[] = [];
+  const groundMaterials = new Set<MeshStandardMaterial>();
+
   // Materials of the terrain model, found by name so a different model is simply left alone.
   const patched = new Set<Material>();
   terrain.traverse((child) => {
@@ -225,9 +317,13 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
       for (const map of [material.map, material.normalMap, material.roughnessMap]) {
         if (map !== null) map.anisotropy = maxAnisotropy;
       }
+      if (material.name === 'TerrainShader' && !groundMeshes.includes(mesh)) groundMeshes.push(mesh);
       if (patched.has(material)) continue;
       patched.add(material);
-      if (material.name === 'TerrainShader') enhanceGround(material, inputs, waterSimple);
+      if (material.name === 'TerrainShader') {
+        enhanceGround(material, inputs, waterSimple, seeThrough, seaOn);
+        groundMaterials.add(material);
+      }
       else if (material.name === 'Rock') enhanceRock(material, inputs);
       else if (LEAF_MATERIALS.includes(material.name)) enhanceLeaves(material, inputs);
       else if (TRUNK_MATERIALS.includes(material.name)) {
@@ -239,7 +335,7 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
   });
 
   // Ground map for placing plants, then the plants.
-  const colorImage = await readGroundColor(doc, `${options.assetBase}/terrain/textures/TerrainShader_baseColor.png`);
+  const colorImage = await downloads.groundColor;
   const ground: GroundMap = buildGroundMap({
     root: terrain,
     bounds: mapBounds,
@@ -247,6 +343,30 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
     colorImage,
     trunkMaterials: TRUNK_MATERIALS,
   });
+
+  // The bed under the water, from the solid ground, so whatever stands in the water shows through the surface.
+  const bed = createBed(options.collision, ground, mapBounds, inputs, waterSimple);
+  // The sea: the water pack's slab over the map, its top at sea level. Over the island it is only seen where the ground
+  // leaves the painted sea to it (with the bed); otherwise the painted sea stays in front of it.
+  const sea: Sea | undefined = createSea({ inputs, waterSimple, bounds: mapBounds, level: SEA_LEVEL_M, pack: await downloads.sea });
+  if (sea !== undefined) scene.add(sea.root);
+  if (bed !== undefined) {
+    scene.add(bed.mesh);
+    seeThrough.value = 1;
+    // Without the slab the ground keeps drawing its painted sea, see-through over the bed.
+    seaOn.value = sea === undefined ? 0 : 1;
+    // The ground is blended now. It is drawn first among the blended things, so the water rings and the light shafts
+    // still land on top of it, and its water throws no shadow.
+    for (const material of groundMaterials) {
+      material.transparent = true;
+      material.needsUpdate = true;
+    }
+    for (const mesh of groundMeshes) {
+      mesh.renderOrder = -1;
+      const material = materialsOf(mesh)[0];
+      mesh.customDepthMaterial = createGroundShadowMaterial(material !== undefined && isStandardMaterial(material) ? material.map : null);
+    }
+  }
   const stone = extractStone(terrain);
   const vegetation = createVegetation({
     ground,
@@ -269,8 +389,12 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
   let presetTreeShadows = initialShadows === undefined ? true : initialShadows.enabled && initialShadows.treeShadows;
   let debugTreeShadows = true;
   let stopQuality: (() => void) | undefined;
-  try {
-    const models = await loadTreeModels(`${options.assetBase}/trees/trees.glb`, doc, maxAnisotropy, time, options.textures);
+  let disposed = false;
+  // The tree file comes with the background download pack, so the island does not wait for it: until the real trees
+  // are in, the terrain model's own trees are drawn.
+  const plantTrees = async (): Promise<void> => {
+    const models = await loadTreeModels(downloads.trees, doc, maxAnisotropy, time);
+    if (disposed) return;
     // Far trees are crossed quads textured from a picture of each tree made now. If that is not possible the simplest mesh level stays.
     let impostors: TreeImpostors | undefined;
     try {
@@ -288,6 +412,7 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
     });
     forest = created;
     created.setShadows(presetTreeShadows && debugTreeShadows);
+    created.setVisible(treesShown);
     stopQuality = options.quality?.subscribe((next) => {
       created.setDistances(treeDistancesOf(next));
       presetTreeShadows = next.shadows.enabled && next.shadows.treeShadows;
@@ -300,9 +425,10 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
       const name = materialsOf(mesh)[0]?.name ?? '';
       if (LEAF_MATERIALS.includes(name) || TRUNK_MATERIALS.includes(name)) mesh.visible = false;
     });
-  } catch (cause) {
-    console.warn(`Tree models not used: ${String(cause)}`);
-  }
+    // The new trees change what the sun's shadow map holds.
+    renderer.shadowMap.needsUpdate = true;
+  };
+  const treesReady = plantTrees().catch((cause: unknown) => console.warn(`Tree models not used: ${String(cause)}`));
 
   // Light shafts, drifting pollen, and rings and splashes on the water.
   const atmosphere = createAtmosphere({
@@ -383,6 +509,7 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
   return {
     ground,
     treeSites: layout.sites,
+    treesReady,
     update(deltaSeconds, camera, feet): void {
       time.value += deltaSeconds;
       sky.setTime(time.value);
@@ -410,13 +537,21 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
       wasWading = wading;
     },
     impactAt(x, y, z): void {
-      if (waterAt(x, z) && Math.abs(y - waterSample.height) < 0.8) waterEffects.splash(x, waterSample.height, z);
+      // Under the water the solid ground is a bed up to about a metre below the drawn surface (see config/collision-set.json),
+      // so a bullet that stops there splashes on the surface above it.
+      if (waterAt(x, z) && y < waterSample.height + 0.8 && y > waterSample.height - 1.6) waterEffects.splash(x, waterSample.height, z);
     },
     slamAt(x, y, z, radius): number | undefined {
       // Feet a little above the surface still splash, and so do feet on the bed of water up to about a body deep.
       if (!waterAt(x, z) || y > waterSample.height + 0.8 || y < waterSample.height - 3) return undefined;
       waterEffects.splash(x, waterSample.height, z, radius / 1.8);
       return waterSample.height;
+    },
+    waterSurfaceAt(x, z): number | undefined {
+      const lake = waterAt(x, z) ? waterSample.height : undefined;
+      const seaLevel = sea === undefined ? undefined : SEA_LEVEL_M;
+      if (lake === undefined) return seaLevel;
+      return seaLevel === undefined ? lake : Math.max(lake, seaLevel);
     },
     toggleTrees(): void {
       treesShown = !treesShown;
@@ -431,11 +566,15 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
       applyCharacterShadows(root);
     },
     dispose(): void {
+      disposed = true;
       stopQuality?.();
       stopWaterQuality?.();
       stopShadowQuality?.();
       renderer.shadowMap.autoUpdate = previousShadowAutoUpdate;
       vegetation.dispose();
+      bed?.dispose();
+      sea?.dispose();
+      for (const mesh of groundMeshes) mesh.customDepthMaterial?.dispose();
       forest?.dispose();
       atmosphere.dispose();
       waterEffects.dispose();

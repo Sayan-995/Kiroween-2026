@@ -19,8 +19,8 @@ export interface WarmUpOptions {
 
 /**
  * The first time a body or effect is drawn, the browser compiles its shaders (also the ones for its shadow) and sends its
- * textures to the graphics card, which stalls that frame. This does it while the game loads: one body of every form and
- * the extras are added to the scene and drawn once into a small picture that is never shown, with the shadow map.
+ * textures to the graphics card, which stalls that frame. This does it ahead: one body of every form is compiled, then the
+ * bodies and the extras are added to the scene and drawn once into a small picture that is never shown, with the shadow map.
  */
 export async function warmUpFirstUse(options: WarmUpOptions): Promise<void> {
   const { renderer, scene, camera } = options;
@@ -39,15 +39,17 @@ export async function warmUpFirstUse(options: WarmUpOptions): Promise<void> {
     const mesh = child as Mesh;
     if (mesh.isMesh === true) mesh.castShadow = true;
   });
-  scene.add(group);
-  for (const extra of extras) extra.show();
   // The world is drawn into a half-float picture by the post-processing, so the shaders made here are the same ones.
   const target = new WebGLRenderTarget(64, 64, { type: HalfFloatType });
   const previousTarget = renderer.getRenderTarget();
   try {
+    // Compiled in parallel where the browser can, with the scene's lights and fog, while the bodies are not in the scene
+    // yet: this can run while the game is playing, and no frame drawn meanwhile may show them.
+    await renderer.compileAsync(group, camera, scene);
+    // Then drawn once, with the shadow map, in one go, so nothing else is drawn while they are in the scene.
+    scene.add(group);
+    for (const extra of extras) extra.show();
     renderer.setRenderTarget(target);
-    // Compiles in parallel where the browser can; the draw below then finds the shaders ready.
-    await renderer.compileAsync(scene, camera);
     renderer.shadowMap.needsUpdate = true;
     renderer.render(scene, camera);
   } finally {

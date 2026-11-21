@@ -1,0 +1,5 @@
+# Copy to backend.hcl and fill in the values printed by the bootstrap apply (output backend_config).
+resource_group_name  = "game2-tfstate-rg"
+storage_account_name = "game2tfstateXXXXXX"
+container_name       = "tfstate"
+key                  = "azure-prod.tfstate"

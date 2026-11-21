@@ -29,9 +29,12 @@ export interface TransformSky {
   dispose(): void;
 }
 
-export async function createTransformSky(scene: Scene, textureUrl: string, durationSeconds: number, textures: TextureSource): Promise<TransformSky> {
-  // `pnpm assets:prepare` cuts the picture to 2048 x 1024, about the detail the orb shows, and the compressed file has mipmaps.
-  const texture: Texture = await textures.load(textureUrl, SRGBColorSpace);
+/** Starts the download of the panorama. `pnpm assets:prepare` cuts the picture to 2048 x 1024, about the detail the orb shows, and the compressed file has mipmaps. */
+export function downloadTransformSky(textureUrl: string, textures: TextureSource): Promise<Texture> {
+  return textures.load(textureUrl, SRGBColorSpace);
+}
+export async function createTransformSky(scene: Scene, download: Promise<Texture>, durationSeconds: number): Promise<TransformSky> {
+  const texture: Texture = await download;
   if ((texture as Partial<CompressedTexture>).isCompressedTexture !== true) {
     // A plain picture: no mipmaps keeps the memory and the load time down for a picture that is only seen briefly.
     texture.generateMipmaps = false;

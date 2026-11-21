@@ -14,13 +14,19 @@ import { createDeathOverlay } from '../hud/death-overlay.js';
 import type { DeathOverlay } from '../hud/death-overlay.js';
 import { createPlayerPanel } from '../hud/player-panel.js';
 import type { PlayerPanel } from '../hud/player-panel.js';
+import { createLeaderboard, leaders, rankRows } from '../hud/leaderboard.js';
+import type { Leaderboard } from '../hud/leaderboard.js';
 import type { LobbyScreen } from '../hud/lobby-screen.js';
+import { createMatchOverScreen } from '../hud/match-over.js';
+import type { MatchOverScreen } from '../hud/match-over.js';
+import { createHealthKitsView } from '../view/health-kits.js';
+import type { HealthKitsView, KitPlacement } from '../view/health-kits.js';
 import { createRoomChip } from '../hud/room-chip.js';
 import type { RoomChip } from '../hud/room-chip.js';
 import { renderWeaponIcon } from '../weapons/weapon-icon.js';
 import type { WeaponRegistry } from '../weapons/weapon-registry.js';
 import type { GameMode, LocalShot, ModeContext, ModeStep } from './game-mode.js';
-import { phaseOf } from './match-phase.js';
+import { formatClock, matchSecondsLeft, phaseOf } from './match-phase.js';
 
 export interface MatchModeDeps {
   readonly session: MatchSession;
@@ -29,14 +35,17 @@ export interface MatchModeDeps {
   readonly weapons: WeaponRegistry;
   /** The waiting room, shown until the match starts. Undefined when the page opened after the start. */
   readonly lobby?: LobbyScreen | undefined;
-  /** The animal that T turns the player into, picked on the start screen. Undefined: the first one the rules allow. */
-  readonly animal?: FormId | undefined;
+  /** The button on the final screen: leave the room and go back to the start screen. */
+  readonly onLeave?: () => void;
 }
 
 /** The firing pose is held this long after a shot (14 fixed steps at 60 per second, the same as the NPC). */
 const FIRING_HOLD_MS = 230;
 /** A refused respawn request is made again this often. */
 const RESPAWN_RETRY_MS = 250;
+/** A kit is picked up within this many metres of it on the ground, and this far above or below it. */
+const KIT_REACH = 1.1;
+const KIT_HEIGHT_REACH = 2.5;
 
 /** Yaw that looks from `from` toward the middle of the map. Yaw 0 looks along -Z. */
 const yawTowardCentre = (from: Vec3): number => Math.atan2(from.x, from.z);
@@ -58,6 +67,17 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
   let overlay: DeathOverlay | undefined;
   let damage: DamageFlash | undefined;
   let formTimer: FormTimer | undefined;
+  let board: Leaderboard | undefined;
+  let overScreen: MatchOverScreen | undefined;
+  let kitsView: HealthKitsView | undefined;
+  /** Ground height under each kit point ("x,z" in metres), found once with the physics. */
+  const kitGround = new Map<string, number>();
+  /** Kits whose pickup is on its way to the room. */
+  const pickups = new Set<number>();
+  /** The kit whose "health is full" notice was shown last, so standing on it does not repeat it. */
+  let fullNoticeKit: number | undefined;
+  /** True while Tab is held: the leaderboard is open. */
+  let tabHeld = false;
   /** A transform request is on its way to the room; further T presses wait for its answer. */
   let transformRequested = false;
   let noRoomShown = false;
@@ -70,7 +90,73 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
   let lastShotAt = -Infinity;
 
   const refreshChip = (): void => {
-    chip?.update({ room: session.roomId, players: session.view().players.length, status: statusText(session.status()) });
+    const view = session.view();
+    const now = session.serverNow();
+    const left = phaseOf(view, now) === 'lobby' ? undefined : matchSecondsLeft(view, now);
+    chip?.update({ room: session.roomId, players: view.players.length, status: statusText(session.status()), clock: left === undefined ? undefined : formatClock(left) });
+  };
+
+  /** The kits of the room with the ground height under each, and whether each is there now. */
+  const placedKits = (context: ModeContext): KitPlacement[] => {
+    const view = session.view();
+    const now = session.serverNow();
+    const inMatch = phaseOf(view, now) === 'match';
+    return view.kits.map((kit) => {
+      const key = `${kit.x},${kit.z}`;
+      let y = kitGround.get(key);
+      if (y === undefined) {
+        const ground = resolveSpawn(context.world, context.bounds, { x: kit.x, z: kit.z }, context.movementConfig);
+        y = ground.ok ? ground.value.y : 0;
+        kitGround.set(key, y);
+      }
+      return { id: kit.id, x: kit.x, y, z: kit.z, shown: inMatch && now !== undefined && now >= kit.availableAt };
+    });
+  };
+
+  /** Picks up a kit the living player stands at. The room checks that the kit is there and the health is not full. */
+  const tryPickups = (context: ModeContext, player: PlayerState, self: MatchPlayerView): void => {
+    for (const kit of placedKits(context)) {
+      if (!kit.shown || pickups.has(kit.id)) continue;
+      const near = Math.hypot(player.position.x - kit.x, player.position.z - kit.z) <= KIT_REACH && Math.abs(player.position.y - kit.y) <= KIT_HEIGHT_REACH;
+      if (!near) {
+        if (fullNoticeKit === kit.id) fullNoticeKit = undefined;
+        continue;
+      }
+      if (self.health >= self.maxHealth) {
+        if (fullNoticeKit !== kit.id) context.hud.showNotice('Health is full', 1.5);
+        fullNoticeKit = kit.id;
+        continue;
+      }
+      pickups.add(kit.id);
+      const before = self.health;
+      void session.requestPickup(kit.id).then((outcome) => {
+        pickups.delete(kit.id);
+        const after = session.view().self?.health ?? before;
+        if (outcome.ok) ctx?.hud.showNotice(`Health kit: +${Math.max(1, after - before)} health`, 2);
+      });
+    }
+  };
+
+  /** The display name of a player id, or the id when the player is not in the view (it left). */
+  const nameOf = (id: string): string => session.view().players.find((p) => p.id === id)?.name ?? id;
+
+  /** The board where it belongs now: the final screen after the end, under "eliminated" while dead, or while Tab is held. */
+  const placeBoard = (): void => {
+    if (board === undefined) return;
+    const view = session.view();
+    const phase = phaseOf(view, session.serverNow());
+    const rows = rankRows(view.players);
+    if (phase === 'ended') {
+      const top = leaders(rows);
+      overScreen?.show(top.length === 0 ? '' : top.length === 1 ? `${top[0]?.name ?? ''} wins with ${top[0]?.kills ?? 0} ${top[0]?.kills === 1 ? 'kill' : 'kills'}` : `Draw: ${top.map((r) => r.name).join(', ')}`);
+      board.show('final', rows, session.selfId);
+    } else if (phase === 'match' && view.self !== undefined && !view.self.alive) {
+      board.show('death', rows, session.selfId);
+    } else if (phase !== 'lobby' && tabHeld) {
+      board.show('tab', rows, session.selfId);
+    } else {
+      board.hide();
+    }
   };
 
   /** Keeps one Remote_Actor per other player in the room. */
@@ -101,7 +187,7 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
     }
   };
 
-  /** The animal this player asks the room for: the one picked on the start screen when the rules allow it and it loaded. */
+  /** The animal this player asks the room for: the one picked in the T wheel, at first the first one the rules allow. */
   let animal: FormId | undefined;
 
   /** True when the local body must change form to match the room. Never while a change is still running. */
@@ -154,6 +240,7 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
     formsEnabled: true,
     transformsBy: 'mode',
     formAttacks: false,
+    allowedAnimals: session.rules.animalForms,
 
     attach(context) {
       ctx = context;
@@ -161,26 +248,57 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
       if (context.registry === undefined) hud.addWarning('Other players cannot be drawn: the character models did not load.');
       // The local player is drawn like the others, so an animal is seen from behind. As the soldier it is not drawn.
       context.registry?.add(createLocalPlayerFeed({ id: session.selfId, sim: context.sim, registry: context.forms }));
-      animal = applyAnimalChoice(context.sim, deps.animal, session.rules.animalForms);
-      if (deps.animal !== undefined && animal !== deps.animal) {
-        hud.addWarning(`The ${deps.animal} is not available in this match${animal === undefined ? '' : `, T turns you into the ${animal}`}.`);
-      }
+      animal = applyAnimalChoice(context.sim, undefined, session.rules.animalForms);
 
       panel = createPlayerPanel(doc, hudRoot);
       chip = createRoomChip(doc, hudRoot);
       formTimer = createFormTimer(doc, hudRoot);
       overlay = createDeathOverlay(doc, hudRoot);
       damage = createDamageFlash(doc, hudRoot);
+      board = createLeaderboard(doc, hudRoot);
+      kitsView = createHealthKitsView();
+      context.scene.add(kitsView.root);
+      overScreen = createMatchOverScreen(doc, hudRoot, board, () => {
+        session.close();
+        deps.onLeave?.();
+      });
+      // Tab holds the leaderboard open. The browser would move the focus with it, so it is kept for the game.
+      const onKeyDown = (event: KeyboardEvent): void => {
+        if (event.code !== 'Tab') return;
+        event.preventDefault();
+        tabHeld = true;
+      };
+      const onKeyUp = (event: KeyboardEvent): void => {
+        if (event.code === 'Tab') tabHeld = false;
+      };
+      const onBlur = (): void => {
+        tabHeld = false;
+      };
+      win.addEventListener('keydown', onKeyDown);
+      win.addEventListener('keyup', onKeyUp);
+      win.addEventListener('blur', onBlur);
+      cleanups.push(() => {
+        win.removeEventListener('keydown', onKeyDown);
+        win.removeEventListener('keyup', onKeyUp);
+        win.removeEventListener('blur', onBlur);
+      });
       hud.setStatsOffset(panel.bottomPx + 8);
       hud.setKeyHint('LMB fire  RMB aim  R reload  Shift sprint');
       showHealth(undefined);
 
       // The weapon picture: drawn once from the model, or taken from a file.
       const weapon = deps.weapons.current();
-      let icon: string | undefined;
-      if (weapon.icon.kind === 'file') icon = weapon.icon.url;
-      else if (weapon.model === 'm16' && context.rifle !== undefined) icon = renderWeaponIcon(doc, context.rifle.instantiate().root, weapon.icon);
-      panel.setWeapon(weapon.name, icon);
+      if (weapon.icon.kind === 'file') panel.setWeapon(weapon.name, weapon.icon.url);
+      else {
+        panel.setWeapon(weapon.name, undefined);
+        const iconSpec = weapon.icon;
+        // The rifle model comes with the background download; its picture is drawn once it is in.
+        if (weapon.model === 'm16') {
+          void context.rifle.then((rifle) => {
+            if (rifle !== undefined && panel !== undefined) panel.setWeapon(weapon.name, renderWeaponIcon(doc, rifle.instantiate().root, iconSpec));
+          });
+        }
+      }
 
       cleanups.push(
         session.onStatus((status) => {
@@ -239,10 +357,16 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
         applySpawn(context, self);
       }
 
+      if (phaseOf(session.view(), session.serverNow()) === 'ended') {
+        // The time is up: everyone stands still behind the final scores, which `onFrame` shows.
+        overlay?.hide();
+        return { controls: 'locked' };
+      }
+
       if (!self.alive) {
         if (deathObservedAt === undefined) {
           deathObservedAt = now;
-          overlay?.show(self.killer);
+          overlay?.show(self.killer === null ? null : nameOf(self.killer));
         }
         // The countdown runs on this browser's own clock from the moment it saw the death, so no two clocks are compared.
         const left = (session.rules.respawnDelayMs - (now - deathObservedAt)) / 1000;
@@ -257,6 +381,7 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
         deathObservedAt = undefined;
         overlay?.hide();
       }
+      tryPickups(context, player, self);
 
       // The soldier faces where the camera looks; an animal faces where its body heads.
       const asAnimal = context.sim.form !== SOLDIER_FORM;
@@ -277,6 +402,12 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
       return { controls: 'enabled', transform };
     },
 
+    selectAnimal(id) {
+      if (ctx === undefined || !session.rules.animalForms.includes(id) || !ctx.sim.chooseAnimal(id)) return false;
+      animal = id;
+      return true;
+    },
+
     onTransformKey() {
       const context = ctx;
       if (context === undefined) return;
@@ -287,6 +418,7 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
         context.hud.showNotice('You can transform once the match starts', 2);
         return;
       }
+      if (phaseOf(view, now) === 'ended') return;
       if (!self.alive || transformRequested) return;
       const to = effectiveForm(self, now) === SOLDIER_FORM ? animal : SOLDIER_FORM;
       if (to === undefined) {
@@ -313,8 +445,8 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
     },
 
     keyHint(spec) {
-      if (spec.id !== SOLDIER_FORM) return `${spec.keyHint.replace(/\s*LMB dive/, '')}  T soldier`;
-      return animal === undefined ? spec.keyHint : `${spec.keyHint}  T ${animal}`;
+      if (spec.id !== SOLDIER_FORM) return `${spec.keyHint.replace(/\s*LMB dive/, '')}  T soldier  Tab scores`;
+      return `${spec.keyHint}  Hold T animals  Tab scores`;
     },
 
     onActorEvents() {
@@ -329,6 +461,13 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
 
     onFrame() {
       refreshChip();
+      placeBoard();
+      if (ctx !== undefined && kitsView !== undefined) {
+        const kits = placedKits(ctx);
+        kitsView.set(kits);
+        kitsView.update(ctx.clock.nowMs() / 1000);
+        ctx.setMapMarkers(kits.filter((k) => k.shown).map((k) => ({ x: k.x, z: k.z, color: '#ff4d4d' })));
+      }
       if (ctx !== undefined) formTimer?.set(formTimerState());
       // Shown in the debug panel (F3): where the other players are drawn.
       const lines = (ctx?.registry?.snapshots() ?? []).filter((s) => s.id !== session.selfId).map(
@@ -350,6 +489,9 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
       overlay?.dispose();
       damage?.dispose();
       formTimer?.dispose();
+      board?.dispose();
+      overScreen?.dispose();
+      kitsView?.dispose();
     },
   };
 }

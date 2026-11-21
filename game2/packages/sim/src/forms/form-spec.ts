@@ -124,6 +124,10 @@ export interface FormAsset {
   /** Folder under `assets/`, and under `public/assets/` after `pnpm assets:prepare`. */
   readonly folder: string;
   readonly model: string;
+  /** Source icon file in the folder (a game-icons.net SVG). `assets:prepare` recolours it to `/assets/ui/<formId>.svg` for the transform wheel. */
+  readonly icon?: string;
+  /** Further files the body uses (for example skin pictures), by role, as paths inside the folder. Copied with the model. */
+  readonly files?: Readonly<Record<string, string>>;
 }
 
 /** Everything about one form that is data. Behavior lives in the modules that the registry maps `locomotion` and `dive` to. */
@@ -273,7 +277,14 @@ const formSchema = z
     jumpLandSeconds: z.number().min(0).max(5).optional(),
     jumpWindupSeconds: z.number().min(0).max(2).optional(),
     jumpCharge: z.strictObject({ maxForwardSpeed: nonNegative(50), maxJumpHeight: positive(50), aimSpeed: positive(100) }).optional(),
-    asset: z.strictObject({ folder: z.string().min(1), model: z.string().min(1) }).optional(),
+    asset: z
+      .strictObject({
+        folder: z.string().min(1),
+        model: z.string().min(1),
+        icon: z.string().min(1).optional(),
+        files: z.record(z.string().regex(/^[a-z][a-zA-Z0-9-]{0,31}$/), z.string().min(1).regex(/^[^.][^:]*$/, 'a path inside the folder')).optional(),
+      })
+      .optional(),
     posture: z
       .strictObject({
         standPitchDeg: z.number().min(0).max(89).optional(),
@@ -361,7 +372,16 @@ export function resolveFormsConfig(raw: unknown, soldierGround: MovementConfig):
         ...(data.dive ? { dive: Object.freeze({ ...data.dive }) } : {}),
         ...(data.slam ? { slam: Object.freeze({ ...data.slam }) } : {}),
         ...(data.chase ? { chase: Object.freeze({ ...data.chase }) } : {}),
-        ...(data.asset ? { asset: Object.freeze({ ...data.asset }) } : {}),
+        ...(data.asset
+          ? {
+              asset: Object.freeze({
+                folder: data.asset.folder,
+                model: data.asset.model,
+                ...(data.asset.icon === undefined ? {} : { icon: data.asset.icon }),
+                ...(data.asset.files === undefined ? {} : { files: Object.freeze({ ...data.asset.files }) }),
+              }),
+            }
+          : {}),
         ...(data.posture ? { posture: Object.freeze(stripUndefined(data.posture)) } : {}),
       }),
     );

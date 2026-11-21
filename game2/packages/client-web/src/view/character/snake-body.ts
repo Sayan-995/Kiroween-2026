@@ -1,8 +1,9 @@
-import { AnimationMixer, Box3, Group, Matrix3, Matrix4, MeshStandardMaterial, Vector3, VectorKeyframeTrack } from 'three';
+import { AnimationMixer, Box3, Group, ImageLoader, Matrix3, Matrix4, MeshStandardMaterial, Vector3, VectorKeyframeTrack } from 'three';
 import type { AnimationClip, Material, Mesh, Object3D, SkinnedMesh } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import type { ActorBody, BodyFactory, BodyFrame } from './actor-body.js';
+import { applySnakeSkin } from './snake-skin.js';
 
 /**
  * The parts of the snake model (`assets/animals/Snake/exported-model.glb`) that the body uses. The model faces +Z,
@@ -27,6 +28,13 @@ const MAX_SLITHER_RATE = 3;
 /** Seconds that the change between standing and slithering takes. */
 const BLEND_SECONDS = 0.2;
 
+/** Where the skin pictures are (see `snake-skin.ts`). */
+export interface SnakeSkinUrls {
+  /** The scale pattern. */
+  readonly skin: string;
+  readonly eye: string;
+}
+
 /** The loaded snake, kept at rest. Every body clones it, so the geometry and the texture are shared. */
 export interface SnakeModel {
   readonly scene: Object3D;
@@ -41,7 +49,11 @@ export interface SnakeModel {
  * them: the origin is where the simulation's capsule is, and the snake does not jump when it starts or stops moving.
  * The model is a binary glTF with its picture inside, so there is no compressed copy to try first.
  */
-export async function loadSnakeModel(url: string): Promise<SnakeModel> {
+export async function loadSnakeModel(url: string, skin?: SnakeSkinUrls, warn: (message: string) => void = (message) => console.warn(message)): Promise<SnakeModel> {
+  const loader = new ImageLoader();
+  // The skin pictures download alongside the model. Without them the snake keeps the model's own flat colours.
+  const images = skin === undefined ? undefined : Promise.all([loader.loadAsync(skin.skin), loader.loadAsync(skin.eye)]);
+  images?.catch(() => undefined);
   const gltf = await new GLTFLoader().loadAsync(url);
   const scene = gltf.scene;
   const clip = (name: string): AnimationClip => {
@@ -50,14 +62,22 @@ export async function loadSnakeModel(url: string): Promise<SnakeModel> {
     return found;
   };
   useStandardMaterial(scene);
-  scene.traverse((child) => {
-    child.frustumCulled = false;
-  });
 
   const skinned = findSkinnedMesh(scene);
   const chainRoot = scene.getObjectByName(SNAKE_RIG.chainRoot);
   const headTip = scene.getObjectByName(SNAKE_RIG.headTip);
   if (skinned === undefined || chainRoot === undefined || chainRoot.parent === null || headTip === undefined) throw new Error('the snake model does not have the expected skeleton');
+  if (images !== undefined) {
+    try {
+      const [body, eye] = await images;
+      applySnakeSkin(skinned, { body, eye });
+    } catch (cause) {
+      warn(`The snake's skin pictures could not be used, it keeps its flat colours: ${String(cause)}`);
+    }
+  }
+  scene.traverse((child) => {
+    child.frustumCulled = false;
+  });
 
   // Every measurement starts from the rest pose, and the model is left in it for the clones.
   const rig: MeasureRig = { scene, skinned, chainRoot, headTip, reset: saveTransforms(scene) };

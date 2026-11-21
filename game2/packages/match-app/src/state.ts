@@ -44,10 +44,20 @@ export interface MatchRoom {
   readonly joins: number;
 }
 
+/** A health kit lying on the island. Picking it up moves it to another random spot, where it appears again later. */
+export interface MatchKit {
+  /** Index into the spawn point list: the kits lie on those points, which are known to be open ground. */
+  readonly spot: number;
+  /** Logical time from which the kit can be picked up (and is drawn). */
+  readonly availableAt: number;
+}
+
 export interface MatchState {
   /** Null until a player creates the room. */
   readonly room: MatchRoom | null;
   readonly players: Readonly<Record<string, MatchPlayer>>;
+  /** The health kits, placed when the room is created. Their index is their id. */
+  readonly kits: readonly MatchKit[];
 }
 
 export type JoinMode = 'create' | 'join';
@@ -58,9 +68,11 @@ export type MatchAction =
       readonly payload: { readonly session: string; readonly fingerprint: string; readonly mode: JoinMode; readonly name: string };
     }
   | { readonly type: 'leave'; readonly payload: { readonly session: string } }
-  | { readonly type: 'hit'; readonly payload: { readonly target: string; readonly part: 'head' | 'body' } }
+  | { readonly type: 'hit'; readonly payload: { readonly target: string; readonly part: 'head' | 'body'; readonly distanceCm: number } }
   | { readonly type: 'respawn'; readonly payload: Record<string, never> }
-  | { readonly type: 'transform'; readonly payload: { readonly to: string } };
+  | { readonly type: 'transform'; readonly payload: { readonly to: string } }
+  | { readonly type: 'pickup'; readonly payload: { readonly kit: number } }
+  | { readonly type: 'start'; readonly payload: Record<string, never> };
 
 /**
  * The form the rules use at logical time `time`: the logged animal form until it reaches `maxFormMs`, then the
@@ -89,4 +101,12 @@ export function getPresentPlayer(state: MatchState, id: string): MatchPlayer | u
 /** True when the lobby of the room has ended at logical time `time`. */
 export function hasStarted(state: MatchState, time: number): boolean {
   return state.room !== null && time >= state.room.startsAt;
+}
+
+/**
+ * True when the match has run its length at logical time `time`. Like the end of an animal form, it needs no action:
+ * every entry from then on is judged as after the end.
+ */
+export function hasEnded(state: MatchState, time: number, matchDurationMs: number): boolean {
+  return state.room !== null && time >= state.room.startsAt + matchDurationMs;
 }

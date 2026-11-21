@@ -1,10 +1,12 @@
-import type { ActorEvent, Bounds3, Clock, MovementConfig, PhysicsWorld, PlayerState, Vec3 } from '@game2/contracts';
+import type { ActorEvent, Bounds3, FormId, Clock, MovementConfig, PhysicsWorld, PlayerState, Vec3 } from '@game2/contracts';
 import type { FormedPlayerSim, FormRegistry, FormSpec, TransformResult, WeaponSim } from '@game2/sim';
 import type { ActorRegistry } from '../actors/actor-registry.js';
 import type { FppCamera } from '../camera/fpp-camera.js';
 import type { RifleAsset } from '../view/character/rifle-asset.js';
 import type { ClientOptions } from '../client-options.js';
 import type { Hud } from '../hud/hud.js';
+import type { MapMarker } from '../hud/mini-map.js';
+import type { Object3D } from 'three';
 
 /** What a mode may use. Everything is injected; a mode keeps its own state in its closure. */
 export interface ModeContext {
@@ -24,12 +26,19 @@ export interface ModeContext {
   readonly forms: FormRegistry;
   readonly weapon: WeaponSim;
   readonly rig: FppCamera;
-  /** Steps and draws the other characters. Undefined when the character models could not be loaded. */
+  /**
+   * Steps and draws the other characters. The character models download in the background after the game starts, so
+   * a character added early is drawn once its model is in.
+   */
   readonly registry: ActorRegistry | undefined;
-  /** The rifle model, for modes that draw it themselves (for example as the weapon icon). */
-  readonly rifle: RifleAsset | undefined;
+  /** The rifle model, for modes that draw it themselves (for example as the weapon icon). It arrives with the background download; undefined when it failed. */
+  readonly rifle: Promise<RifleAsset | undefined>;
   /** The newest state of the local player. */
   readonly player: () => PlayerState;
+  /** The world scene, for things a mode draws itself (for example the health kits of a match). */
+  readonly scene: Object3D;
+  /** Dots on the mini map, for example the health kits. */
+  readonly setMapMarkers: (markers: readonly MapMarker[]) => void;
 }
 
 /** A shot of the local player, for modes that tell others about it. */
@@ -66,6 +75,8 @@ export interface GameMode {
   readonly transformsBy: 'local' | 'mode';
   /** Whether a form without a rifle may use its attack (the eagle's dive). */
   readonly formAttacks: boolean;
+  /** The animals the rules allow, for the choice wheel of the T key. Undefined: every animal that loaded. */
+  readonly allowedAnimals?: readonly FormId[];
   /** Adds the other characters and the mode's HUD pieces. Called once, before the loop starts. */
   attach(ctx: ModeContext): void;
   /** Called after every fixed step (player, weapon and actors have stepped). */
@@ -75,6 +86,8 @@ export interface GameMode {
   onLocalShot(shot: LocalShot): void;
   /** The T key was pressed. Only called when `transformsBy` is `mode`. */
   onTransformKey(): void;
+  /** Makes id the animal that the next change of form turns the player into. False when it cannot be used. */
+  selectAnimal(id: FormId): boolean;
   /** The answer of the simulation to a change of form. */
   onTransformResult(result: TransformResult): void;
   /** The key hints for the HUD while the player is in this form. */

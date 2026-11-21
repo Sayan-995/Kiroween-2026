@@ -20,6 +20,8 @@ export interface PlayerSimDeps {
   readonly spawn: Vec3;
   /** Bounds of the collision geometry, used for the kill height and the horizontal limits. */
   readonly bounds: Bounds3;
+  /** Whose body this is (an actor id), so that the character is not blocked by its own obstacle. See `PhysicsWorld.setObstacles`. */
+  readonly owner?: string;
 }
 
 const ZERO: Vec3 = Object.freeze({ x: 0, y: 0, z: 0 });
@@ -42,7 +44,7 @@ export function createPlayerSim(deps: PlayerSimDeps): PlayerSim {
   const minZ = bounds.min.z - config.killMargin;
   const maxZ = bounds.max.z + config.killMargin;
 
-  const body = world.createCharacter(config);
+  const body = world.createCharacter(config, deps.owner);
   body.teleport(spawn);
 
   let state: PlayerState = Object.freeze({

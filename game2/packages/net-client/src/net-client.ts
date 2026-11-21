@@ -32,7 +32,7 @@ export interface NetClientDeps {
   readonly createSocket?: (url: string) => ClientSocket;
 }
 
-const EMPTY_VIEW: MatchView = Object.freeze({ seq: 0, players: Object.freeze([]), self: undefined, room: undefined });
+const EMPTY_VIEW: MatchView = Object.freeze({ seq: 0, players: Object.freeze([]), kits: Object.freeze([]), self: undefined, room: undefined });
 /** An outgoing pose may come this much earlier than the interval, so that 60 steps per second give exactly 20 poses. */
 const POSE_JITTER_MS = 5;
 /** Wait before submitting `join` again after a refusal that may pass (for example a rate limit). */
@@ -81,7 +81,8 @@ function watchJoinRefusals(inner: Transport, onRefused: (message: string) => voi
   };
 }
 
-function viewOf(state: MatchState, seq: number, selfId: ActorId, maxHealth: number, maxFormMs: number, code: string): MatchView {
+function viewOf(state: MatchState, seq: number, selfId: ActorId, rules: MatchRules, code: string): MatchView {
+  const { maxHealth, maxFormMs, matchDurationMs } = rules;
   // Players whose page left during the match keep their seat in the state but are not shown until they come back.
   const players: MatchPlayerView[] = Object.entries(state.players)
     .filter(([, p]) => p.present)
@@ -104,8 +105,14 @@ function viewOf(state: MatchState, seq: number, selfId: ActorId, maxHealth: numb
       formEndsAt: p.form === SOLDIER ? null : p.formSince + maxFormMs,
       formReadyAt: p.formReadyAt,
     }));
-  const room = state.room === null ? undefined : { code, createdAt: state.room.createdAt, startsAt: state.room.startsAt, host: state.room.host };
-  return { seq, players, self: players.find((p) => p.id === selfId), room };
+  const room =
+    state.room === null ? undefined : { code, createdAt: state.room.createdAt, startsAt: state.room.startsAt, endsAt: state.room.startsAt + matchDurationMs, host: state.room.host };
+  // A kit lies on a spawn point; the list is in centimetres, the view in metres.
+  const kits = state.kits.flatMap((kit, id) => {
+    const point = rules.spawnPoints[kit.spot];
+    return point === undefined ? [] : [{ id, x: point.x / 100, z: point.z / 100, availableAt: kit.availableAt }];
+  });
+  return { seq, players, kits, self: players.find((p) => p.id === selfId), room };
 }
 
 /** The MatchSession adapter on SyncEngine's client. All state is per instance. */
@@ -117,6 +124,7 @@ export function createNetClient(deps: NetClientDeps): MatchSession {
     maxHealth: rules.maxHealth,
     maxPlayers: rules.maxPlayers,
     lobbyDurationMs: rules.lobbyDurationMs,
+    matchDurationMs: rules.matchDurationMs,
     maxFormMs: rules.maxFormMs,
     formCooldownMs: rules.formCooldownMs,
     animalForms: rules.animalForms,
@@ -224,7 +232,7 @@ export function createNetClient(deps: NetClientDeps): MatchSession {
   sync.onChange((state, seq) => {
     const previous = view;
     estimateClock(state);
-    view = viewOf(state, seq, playerId, rules.maxHealth, rules.maxFormMs, roomId);
+    view = viewOf(state, seq, playerId, rules, roomId);
     for (const listener of [...viewListeners]) listener(view, previous);
     ensureJoined();
   });
@@ -308,13 +316,21 @@ export function createNetClient(deps: NetClientDeps): MatchSession {
       return () => void shotListeners.delete(listener);
     },
     reportHit(hit: HitReport) {
-      return outcomeOf(sync.submit({ type: 'hit', payload: { target: hit.target, part: hit.part } }));
+      // The rules use whole centimetres. A distance that is not a finite number counts as point-blank.
+      const distanceCm = Number.isFinite(hit.distanceMeters) ? Math.min(1_000_000, Math.max(0, Math.round(hit.distanceMeters * 100))) : 0;
+      return outcomeOf(sync.submit({ type: 'hit', payload: { target: hit.target, part: hit.part, distanceCm } }));
     },
     requestRespawn() {
       return outcomeOf(sync.submit({ type: 'respawn', payload: {} }));
     },
     requestTransform(to) {
       return outcomeOf(sync.submit({ type: 'transform', payload: { to } }));
+    },
+    requestPickup(kit) {
+      return outcomeOf(sync.submit({ type: 'pickup', payload: { kit } }));
+    },
+    requestStart() {
+      return outcomeOf(sync.submit({ type: 'start', payload: {} }));
     },
   };
 }

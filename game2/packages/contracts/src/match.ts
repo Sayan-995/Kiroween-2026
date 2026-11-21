@@ -18,6 +18,8 @@ export interface MatchRoomView {
   readonly createdAt: number;
   /** End of the lobby and start of the match. */
   readonly startsAt: number;
+  /** End of the match: from then on the scores are final. */
+  readonly endsAt: number;
   /** The player who created the room. */
   readonly host: ActorId;
 }
@@ -51,10 +53,21 @@ export interface MatchPlayerView {
   readonly formReadyAt: number;
 }
 
+/** A health kit on the island. Ground position in metres; the game puts it on the ground there. */
+export interface MatchKitView {
+  /** What `requestPickup` takes. */
+  readonly id: number;
+  readonly x: number;
+  readonly z: number;
+  /** Server time from which it can be picked up; until then it is not drawn. */
+  readonly availableAt: number;
+}
+
 export interface MatchView {
   /** Sequence number of the newest log entry applied. */
   readonly seq: number;
   readonly players: readonly MatchPlayerView[];
+  readonly kits: readonly MatchKitView[];
   /** The local player, or undefined while it is not in the match. */
   readonly self: MatchPlayerView | undefined;
   /** The room, or undefined until it has been created. */
@@ -66,6 +79,7 @@ export interface MatchRulesView {
   readonly maxHealth: number;
   readonly maxPlayers: number;
   readonly lobbyDurationMs: number;
+  readonly matchDurationMs: number;
   readonly maxFormMs: number;
   readonly formCooldownMs: number;
   /** The forms other than the soldier a player may take in this match. */
@@ -131,4 +145,8 @@ export interface MatchSession {
   requestRespawn(): Promise<ActionOutcome>;
   /** Asks the room to change the local player's form. */
   requestTransform(to: FormId): Promise<ActionOutcome>;
+  /** Picks up the health kit `kit` (the local player has reached it). */
+  requestPickup(kit: number): Promise<ActionOutcome>;
+  /** Asks the room to start the match in a few seconds. Only the host's request is accepted, and only in the lobby. */
+  requestStart(): Promise<ActionOutcome>;
 }

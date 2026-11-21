@@ -31,6 +31,8 @@ export interface UrlDeps {
 }
 
 const PLAYER_KEY = 'game2.playerId';
+/** A WebSocket address: ws:// or wss://, a host, and an optional path. */
+export const SERVER_URL_PATTERN = /^wss?:\/\/[^\s/]+(\/\S*)?$/;
 
 /**
  * Reads `room`, `player`, `server` and `mode` from the URL.
@@ -56,7 +58,7 @@ export function readUrlParams(deps: UrlDeps): UrlChoice {
   }
 
   const server = query.get('server') ?? deps.defaultServer;
-  if (!/^wss?:\/\/[^\s/]+(\/\S*)?$/.test(server)) errors.push('"server" must be a ws:// or wss:// address.');
+  if (!SERVER_URL_PATTERN.test(server)) errors.push('"server" must be a ws:// or wss:// address.');
 
   if (errors.length > 0) return { kind: 'invalid', errors };
   return { kind: 'ok', params: { room, player, session: `s-${deps.newId().slice(0, 12)}`, server, offline: query.get('mode') === 'offline' } };

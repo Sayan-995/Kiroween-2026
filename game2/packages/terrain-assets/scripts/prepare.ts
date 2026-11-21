@@ -5,13 +5,18 @@ import { NodeIO } from '@gltf-transform/core';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import sharp from 'sharp';
 import { z } from 'zod';
 import { buildCollisionFile, collisionSetSchema } from '../src/build.ts';
 import { thinTrees, treeThinningSchema } from '../src/thin-trees.ts';
 import { sha256Hex } from '../src/collision-file.ts';
+import { createFfmpegToolkit } from '../src/ffmpeg-toolkit.ts';
 import { createKtx2Toolkit } from '../src/ktx2-toolkit.ts';
 import { textureCompressionSchema } from '../src/texture-compression.ts';
+import { describeLoadAssets, prepareAudio, prepareGroundColor } from './prepare-load.ts';
 import { describeTextures, prepareTextures } from './prepare-textures.ts';
+import { createMeshIo, describeMeshes, drawnModels, prepareMeshes } from './prepare-meshes.ts';
+import { createMeshoptCodec } from '../src/meshopt-codec.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const game2 = resolve(here, '..', '..', '..');
@@ -56,9 +61,18 @@ const kongMaps: Readonly<Record<string, string>> = {
 };
 const kongLicense = join(game2, 'config', 'kong-license.txt');
 const kongTarget = join(publicAssets, 'kong');
+// The water pack ("small flat cube of water", CC-BY-4.0), unzipped. The client uses its water picture and its roughness
+// noise on the sea, and its model (a flat 160 x 40 x 171 m slab of water, stretched over the map by the client) as the sea.
+const waterPackRoot = join(terrainSource, 'water');
+const waterPackSource = join(waterPackRoot, 'small_flat_cube_of_water');
+const waterTarget = join(publicAssets, 'water');
+const waterPackFiles: readonly (readonly [string, string])[] = [
+  ['textures/material_0_emissive.jpeg', 'water-color.jpeg'],
+  ['textures/material_0_metallicRoughness.png', 'water-roughness.png'],
+  ['license.txt', 'license.txt'],
+];
 const audioSource = join(assetsRoot, 'audio');
 const audioTarget = join(publicAssets, 'audio');
-const audioFile = /\.(mp3|wav|ogg|m4a)$/i;
 
 function fail(message: string): never {
   console.error(`prepare failed: ${message}`);
@@ -76,6 +90,25 @@ function readGltfJson(path: string): unknown {
   if (bytes.length < 20 || bytes.readUInt32LE(0) !== 0x46546c67 || bytes.readUInt32LE(16) !== 0x4e4f534a) fail(`${path} is not a binary glTF file`);
   const jsonLength = bytes.readUInt32LE(12);
   return JSON.parse(bytes.subarray(20, 20 + jsonLength).toString('utf8'));
+}
+
+/** Pale omnitrix green of the wheel glyphs, matching the brighter fill of the lit wedge in the client. */
+const UI_ICON_COLOR = '#d6ffe4';
+
+/**
+ * Turns a game-icons.net SVG (a white shape over a black background square) into a wheel glyph: the opaque black
+ * background rectangle is dropped and every shape is filled with the pale green, so the icon is a transparent glyph
+ * the client can fade and glow. Keeps the viewBox and paths; only fills and the background rect change.
+ */
+function greenGlyphSvg(svg: string): string {
+  return svg
+    // Drop the full-size black background rectangle game-icons.net adds (the path that draws the 0,0 to width,height box).
+    .replace(/<path d="M0 0h512v512H0z"[^>]*><\/path>/i, '')
+    // Any explicit black fill becomes transparent; white (the shape) and any other fill becomes the pale green.
+    .replace(/fill="#000"/gi, 'fill="none"')
+    .replace(/fill="#fff"/gi, `fill="${UI_ICON_COLOR}"`)
+    // A stray fill-opacity on the (now removed) background is harmless; leave the shape's own attributes alone.
+    .replace(/<svg([^>]*)style="[^"]*"/i, '<svg$1');
 }
 
 const configPath = join(game2, 'config', 'collision-set.json');
@@ -100,7 +133,7 @@ const tppParsed = z
   .strictObject({
     sourceFolder: z.string().min(1),
     model: z.string().min(1),
-    selfLight: z.number().min(0).max(1),
+    selfLight: z.number().min(0).max(3),
     rifleGrip: z.strictObject({
       position: z.tuple([z.number(), z.number(), z.number()]),
       axes: z.strictObject({
@@ -133,9 +166,16 @@ interface AnimalCopy {
   readonly files: readonly string[];
 }
 const animalCopies: AnimalCopy[] = [];
+/** Form icons for the transform wheel, recoloured to a pale green transparent glyph under public/assets/ui. */
+const uiIcons: { readonly id: string; readonly source: string }[] = [];
 if (existsSync(formsManifest)) {
   const formsParsed = z
-    .object({ forms: z.record(z.string(), z.object({ asset: z.object({ folder: z.string().min(1), model: z.string().min(1) }).optional() }).passthrough()) })
+    .object({
+      forms: z.record(
+        z.string(),
+        z.object({ asset: z.object({ folder: z.string().min(1), model: z.string().min(1), icon: z.string().min(1).optional(), files: z.record(z.string(), z.string().min(1)).optional() }).optional() }).passthrough(),
+      ),
+    })
     .passthrough()
     .safeParse(JSON.parse(readFileSync(formsManifest, 'utf8')));
   if (!formsParsed.success) fail(`invalid ${formsManifest}: ${formsParsed.error.message}`);
@@ -145,9 +185,16 @@ if (existsSync(formsManifest)) {
     const from = join(assetsRoot, form.asset.folder);
     const modelPath = join(from, form.asset.model);
     if (!existsSync(modelPath)) fail(`missing model file ${modelPath} (form ${formId})`);
+    // The wheel icon of the form (optional). Its source SVG is recoloured to a pale green glyph on a transparent background.
+    if (form.asset.icon !== undefined) {
+      const iconSource = join(from, form.asset.icon);
+      if (!existsSync(iconSource)) fail(`missing icon file ${iconSource} (form ${formId})`);
+      uiIcons.push({ id: formId, source: iconSource });
+    }
     const gltf = readGltfJson(modelPath) as { buffers?: { uri?: string }[]; images?: { uri?: string }[] };
     const referenced = [...(gltf.buffers ?? []), ...(gltf.images ?? [])].flatMap((entry) => (entry.uri === undefined || entry.uri.startsWith('data:') ? [] : [decodeURIComponent(entry.uri)]));
-    const files = [form.asset.model, 'license.txt', ...referenced];
+    // The extra files the body loads itself (skin pictures and the like), named in the form's `asset.files`.
+    const files = [form.asset.model, 'license.txt', ...referenced, ...Object.values(form.asset.files ?? {})];
     for (const file of files) {
       if (!existsSync(join(from, file))) fail(`missing file ${join(from, file)} (form ${formId})`);
     }
@@ -162,8 +209,17 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 const document = await io.read(join(terrainSource, 'scene.gltf'));
 // Thin the trees before the collision file is built, so the removed trunks stop blocking movement too.
 const thinning = thinningParsed?.success === true ? thinTrees(document, thinningParsed.data) : undefined;
+// The ground colour picture shows where the painted water is, which the collision ground is lowered under.
+const waterConfig = configParsed.data.water;
+const readWaterImage = async (texture: string): Promise<{ width: number; height: number; data: Uint8Array }> => {
+  const picture = join(terrainSource, texture);
+  if (!existsSync(picture)) fail(`missing water picture ${picture} (collision-set.json water.texture)`);
+  const decoded = await sharp(picture).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  return { width: decoded.info.width, height: decoded.info.height, data: new Uint8Array(decoded.data.buffer, decoded.data.byteOffset, decoded.data.byteLength) };
+};
+const waterImage = waterConfig === undefined ? undefined : await readWaterImage(waterConfig.texture);
 const built = buildCollisionFile(
-  { document, sourceName: 'scene.gltf', sourceSha256, binaryName: 'terrain.collision.bin' },
+  { document, sourceName: 'scene.gltf', sourceSha256, binaryName: 'terrain.collision.bin', waterImage },
   configParsed.data,
 );
 if (!built.ok) fail(`${built.error.code}: ${built.error.message}`);
@@ -173,7 +229,25 @@ mkdirSync(terrainTarget, { recursive: true });
 rmSync(fppTarget, { recursive: true, force: true });
 mkdirSync(join(fppTarget, 'textures'), { recursive: true });
 
-cpSync(terrainSource, terrainTarget, { recursive: true });
+// The water pack lives in the terrain folder but is not part of the terrain model; only its pictures are copied, below.
+cpSync(terrainSource, terrainTarget, { recursive: true, filter: (from) => resolve(from) !== resolve(waterPackRoot) });
+rmSync(join(terrainTarget, 'water'), { recursive: true, force: true });
+// The sea's pictures from the water pack, when it is there. Without them the client draws the sea in a plain colour.
+rmSync(waterTarget, { recursive: true, force: true });
+const waterCopied = waterPackFiles.every(([from]) => existsSync(join(waterPackSource, from)));
+if (waterCopied) {
+  mkdirSync(waterTarget, { recursive: true });
+  for (const [from, to] of waterPackFiles) cpSync(join(waterPackSource, from), join(waterTarget, to));
+  // The slab itself, as the sea. Only its shape is kept: the client draws it with its own water shader and the pictures above.
+  const slab = await io.read(join(waterPackSource, 'scene.gltf'));
+  for (const texture of slab.getRoot().listTextures()) texture.dispose();
+  for (const material of slab.getRoot().listMaterials()) material.dispose();
+  for (const extension of slab.getRoot().listExtensionsUsed()) extension.dispose();
+  for (const mesh of slab.getRoot().listMeshes()) for (const primitive of mesh.listPrimitives()) primitive.setAttribute('TEXCOORD_0', null);
+  await io.write(join(waterTarget, 'water.glb'), slab);
+} else {
+  console.warn(`Water pack not found in ${waterPackSource} (unzip small_flat_cube_of_water.zip there); the sea gets a plain colour`);
+}
 // With thinning, the model the client draws is the thinned document, written over the copied scene.gltf and scene.bin.
 if (thinning !== undefined) await io.write(join(terrainTarget, 'scene.gltf'), document);
 // The FBX refers to its textures by absolute paths on the author's machine; the client maps them to textures/<name>.
@@ -210,13 +284,16 @@ for (const [target, source] of Object.entries(kongMaps)) cpSync(join(kongSource,
 rmSync(transformTarget, { recursive: true, force: true });
 mkdirSync(transformTarget, { recursive: true });
 cpSync(transformTexture, join(transformTarget, 'panorama.jpeg'));
-// Sounds are generated like the weapon folder. Only files directly in assets/audio are copied, so a subfolder keeps unused files out of the game.
-rmSync(audioTarget, { recursive: true, force: true });
-mkdirSync(audioTarget, { recursive: true });
-cpSync(join(audioSource, 'license.txt'), join(audioTarget, 'license.txt'));
-const audioNames = readdirSync(audioSource).filter((name) => audioFile.test(name));
-for (const name of audioNames) cpSync(join(audioSource, name), join(audioTarget, name));
 cpSync(join(game2, 'config', 'spawn.json'), join(publicAssets, 'spawn.json'));
+
+// Wheel icons: one pale-green transparent glyph per form that names an icon, written as /assets/ui/<formId>.svg.
+const uiTarget = join(publicAssets, 'ui');
+rmSync(uiTarget, { recursive: true, force: true });
+if (uiIcons.length > 0) {
+  mkdirSync(uiTarget, { recursive: true });
+  for (const icon of uiIcons) writeFileSync(join(uiTarget, `${icon.id}.svg`), greenGlyphSvg(readFileSync(icon.source, 'utf8')));
+}
+
 writeFileSync(join(terrainTarget, 'terrain.collision.json'), built.value.manifestText);
 writeFileSync(join(terrainTarget, 'terrain.collision.bin'), built.value.binary);
 
@@ -237,6 +314,21 @@ const textureLines = await prepareTextures({
   clientPackageJson: join(game2, 'packages', 'client-web', 'package.json'),
 });
 
+// Meshopt-compressed copies of the drawn glTF models (plain and KTX2), each read back and checked; a copy that fails is deleted.
+// The collision file above was built from the source model and is not touched.
+const meshCodec = createMeshoptCodec();
+const meshReports = await prepareMeshes(
+  await createMeshIo(meshCodec),
+  meshCodec,
+  drawnModels(
+    publicAssets,
+    animalCopies.map((animal) => ({ folder: animal.to.slice(publicAssets.length + 1), model: animal.files[0] ?? '' })),
+  ),
+);
+
+// Sounds (WAV encoded as MP3) and the small ground-colour picture, read from the copied full picture. Only files directly in assets/audio are used, so a subfolder keeps unused files out of the game.
+const audioReports = await prepareAudio(audioSource, audioTarget, createFfmpegToolkit());
+const groundReport = await prepareGroundColor(join(terrainTarget, 'textures', 'TerrainShader_baseColor.png'), createKtx2Toolkit());
 const copiedSha256 = sha256Hex(readFileSync(join(terrainTarget, 'scene.gltf')));
 if (thinning === undefined && copiedSha256 !== sourceSha256) fail('the copied scene.gltf does not match the source hash');
 
@@ -247,10 +339,15 @@ console.log(`First-person weapon copied to ${fppTarget}`);
 console.log(`Third-person character (${tppFiles.length} files) copied to ${tppTarget}`);
 console.log(`Rifle copied to ${rifleTarget}`);
 console.log(`Kong copied to ${kongTarget}`);
+if (waterCopied) console.log(`Water pictures copied to ${waterTarget}`);
 console.log(`${animalCopies.length} animal model folder(s) copied to ${join(publicAssets, 'animals')}`);
-console.log(`${audioNames.length} sound files copied to ${audioTarget}`);
+if (uiIcons.length > 0) console.log(`${uiIcons.length} wheel icon(s) recoloured to ${uiTarget}`);
+for (const line of describeLoadAssets(audioReports, groundReport)) console.log(line);
 for (const line of describeTextures(textureLines)) console.log(line);
+for (const line of describeMeshes(meshReports, publicAssets)) console.log(line);
 console.log(`Collision: ${m.triangleCount} triangles, ${m.vertexCount} vertices, ${m.binary.byteLength} bytes`);
+const bed = built.value.water;
+if (bed !== undefined) console.log(`Water bed: ${Math.round(bed.area)} square metres of water lowered up to ${bed.maxDepth} m, ${bed.trianglesAdded} triangles added`);
 console.log(`Bounds: x ${r(m.bounds.min.x)}..${r(m.bounds.max.x)}, y ${r(m.bounds.min.y)}..${r(m.bounds.max.y)}, z ${r(m.bounds.min.z)}..${r(m.bounds.max.z)}`);
 console.log(`Source scene.gltf sha256 ${sourceSha256}`);
 if (thinning !== undefined) {
