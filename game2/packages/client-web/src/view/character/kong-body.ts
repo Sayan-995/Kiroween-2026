@@ -1,4 +1,4 @@
-import { AnimationClip, AnimationMixer, Box3, DoubleSide, Group, LoadingManager, MeshStandardMaterial, NoColorSpace, SRGBColorSpace, TextureLoader, Vector3 } from 'three';
+import { AnimationClip, AnimationMixer, Box3, DoubleSide, Group, LoadingManager, MeshStandardMaterial, NoColorSpace, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector3 } from 'three';
 import type { ColorSpace, Material, Mesh, Object3D, SkinnedMesh, Texture } from 'three';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
@@ -24,8 +24,11 @@ const MAPS = {
  */
 const COLOR_BOOST = 1.6;
 const SELF_LIGHT = 0.12;
-/** The fur is cards whose picture is mostly see-through: pixels below this alpha are not drawn. */
-const FUR_ALPHA_CUTOFF = 0.5;
+/**
+ * The fur is cards whose picture is mostly see-through, with soft-edged strands: pixels below this alpha are not drawn.
+ * With alpha to coverage (the game renders with multisampling) the strands keep soft edges without sorting the cards.
+ */
+const FUR_ALPHA_CUTOFF = 0.3;
 /** Frames sampled to find where the idle stands. */
 const SAMPLES = 16;
 /** The node the clip moves as a whole; its position track only slides the body forward, so it is dropped. */
@@ -42,10 +45,13 @@ export interface KongModel {
   readonly offset: Vector3;
 }
 
+/** Loads a picture that repeats: the fur cards' texture coordinates run from 1 to 3, as the FBX's materials expect. */
 async function loadTexture(textures: TextureSource | undefined, url: string, colorSpace: ColorSpace): Promise<Texture> {
-  if (textures !== undefined) return textures.load(url, colorSpace);
-  const texture = await new TextureLoader().loadAsync(url);
+  const texture = textures !== undefined ? await textures.load(url, colorSpace) : await new TextureLoader().loadAsync(url);
   texture.colorSpace = colorSpace;
+  texture.wrapS = RepeatWrapping;
+  texture.wrapT = RepeatWrapping;
+  texture.needsUpdate = true;
   return texture;
 }
 
@@ -61,7 +67,7 @@ function applyMaterials(model: Object3D, maps: Readonly<Record<keyof typeof MAPS
     material.emissive.setScalar(SELF_LIGHT);
     return material;
   };
-  const fur = lit({ name: 'kong-fur', map: maps.furColor, normalMap: maps.furNormal, roughness: 0.95, alphaTest: FUR_ALPHA_CUTOFF, side: DoubleSide });
+  const fur = lit({ name: 'kong-fur', map: maps.furColor, normalMap: maps.furNormal, roughness: 0.95, alphaTest: FUR_ALPHA_CUTOFF, alphaToCoverage: true, side: DoubleSide });
   const eyes = lit({ name: 'kong-eyes', map: maps.eyesColor, normalMap: maps.eyesNormal, roughness: 0.3 });
   const body = lit({ name: 'kong-body', map: maps.bodyColor, normalMap: maps.bodyNormal, roughness: 0.85 });
   model.traverse((object) => {
