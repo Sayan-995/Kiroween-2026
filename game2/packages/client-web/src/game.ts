@@ -28,6 +28,7 @@ import { createViewBlend } from './camera/view-blend.js';
 import { DEFAULT_CLIENT_OPTIONS, validateClientOptions } from './client-options.js';
 import type { ClientOptions } from './client-options.js';
 import { createDiveAttack } from './forms/dive-attack.js';
+import { createSlamAttack } from './forms/slam-attack.js';
 import { loadFormBodies } from './forms/form-bodies.js';
 import { loadForms } from './forms/forms-config.js';
 import { createCreditsPanel } from './hud/credits-panel.js';
@@ -600,6 +601,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
 
   // Forms: the dive hit test, the chase camera, the blend between views and the HUD pieces that depend on the form.
   const diveAttack = createDiveAttack({ sim, registry: forms, actors: () => actors, selfId: mode.selfId });
+  const slamAttack = createSlamAttack({ sim, registry: forms, actors: () => actors, selfId: mode.selfId });
   const diveIndicator = createDiveIndicator(doc, deps.hudRoot);
   const chaseCamera = createChaseCamera(world);
   const viewBlend = createViewBlend(forms.transform.cameraBlendSeconds);
@@ -723,10 +725,12 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       for (const event of weaponStep.events) handleWeaponEvent(event, current);
       if (actors !== undefined) handleActorEvents(actors.step());
       diveAttack.step(previous, current);
+      // The same switch that keeps the dive from starting where form attacks are not allowed.
+      if (mode.formAttacks) slamAttack.step(current);
       const modeStep = mode.onFixedStep(current);
       controlsLocked = modeStep.controls === 'locked';
       pendingTransform = modeStep.transform === true;
-      if (spec.view === 'first-person') director.step({ previous, current, frame: stepInput, weaponEvents: weaponStep.events });
+      director.step({ previous, current, frame: stepInput, weaponEvents: weaponStep.events, form: sim.form, motion: sim.motion });
     }
     const view = forms.spec(sim.form);
     const chase = view.view === 'chase' ? view.chase : undefined;

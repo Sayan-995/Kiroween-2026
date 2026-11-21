@@ -43,6 +43,7 @@ export type {
   FormsConfigError,
   LocomotionKind,
   PostureConfig,
+  SlamConfig,
   TransformSettings,
   ViewKind,
 } from './forms/form-spec.js';

@@ -72,6 +72,12 @@ export interface DiveConfig {
   readonly pullUpSpeed: number;
 }
 
+/** The landing of a jump hurts every character within `radius` metres of the feet. */
+export interface SlamConfig {
+  readonly damage: number;
+  readonly radius: number;
+}
+
 export interface ChaseConfig {
   /** Distance behind the bird and height above it while it flies. */
   readonly distance: number;
@@ -141,6 +147,7 @@ export interface FormSpec {
   readonly jumpWindupSeconds?: number;
   readonly flight?: FlightConfig;
   readonly dive?: DiveConfig;
+  readonly slam?: SlamConfig;
   readonly chase?: ChaseConfig;
   readonly posture?: PostureConfig;
   readonly asset?: FormAsset;
@@ -238,6 +245,8 @@ const diveSchema = z.strictObject({
   pullUpSpeed: positive(100),
 });
 
+const slamSchema = z.strictObject({ damage: positive(100000), radius: positive(20) });
+
 const formSchema = z
   .strictObject({
     heightMeters: z.number().min(0.2).max(5),
@@ -264,6 +273,7 @@ const formSchema = z
     ground: z.record(z.string(), z.number()),
     flight: flightSchema.optional(),
     dive: diveSchema.optional(),
+    slam: slamSchema.optional(),
     chase: z
       .strictObject({
         distance: positive(50),
@@ -334,6 +344,7 @@ export function resolveFormsConfig(raw: unknown, soldierGround: MovementConfig):
         ...(data.jumpWindupSeconds === undefined ? {} : { jumpWindupSeconds: data.jumpWindupSeconds }),
         ...(data.flight ? { flight: Object.freeze({ ...data.flight }) } : {}),
         ...(data.dive ? { dive: Object.freeze({ ...data.dive }) } : {}),
+        ...(data.slam ? { slam: Object.freeze({ ...data.slam }) } : {}),
         ...(data.chase ? { chase: Object.freeze({ ...data.chase }) } : {}),
         ...(data.asset ? { asset: Object.freeze({ ...data.asset }) } : {}),
         ...(data.posture ? { posture: Object.freeze(stripUndefined(data.posture)) } : {}),
