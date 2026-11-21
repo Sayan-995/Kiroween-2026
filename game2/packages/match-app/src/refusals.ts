@@ -13,6 +13,9 @@ export const REFUSALS = Object.freeze({
   ended: 'The match is over.',
   transformedAttack: 'A transformed player cannot attack.',
   deadTransform: 'A dead player cannot transform.',
+  noKit: 'No health kit here.',
+  kitNotReady: 'The health kit is not back yet.',
+  healthFull: 'Health is full.',
   unknownForm: 'Unknown form.',
   sameForm: 'Already in this form.',
 });

@@ -53,10 +53,21 @@ export interface MatchPlayerView {
   readonly formReadyAt: number;
 }
 
+/** A health kit on the island. Ground position in metres; the game puts it on the ground there. */
+export interface MatchKitView {
+  /** What `requestPickup` takes. */
+  readonly id: number;
+  readonly x: number;
+  readonly z: number;
+  /** Server time from which it can be picked up; until then it is not drawn. */
+  readonly availableAt: number;
+}
+
 export interface MatchView {
   /** Sequence number of the newest log entry applied. */
   readonly seq: number;
   readonly players: readonly MatchPlayerView[];
+  readonly kits: readonly MatchKitView[];
   /** The local player, or undefined while it is not in the match. */
   readonly self: MatchPlayerView | undefined;
   /** The room, or undefined until it has been created. */
@@ -134,4 +145,6 @@ export interface MatchSession {
   requestRespawn(): Promise<ActionOutcome>;
   /** Asks the room to change the local player's form. */
   requestTransform(to: FormId): Promise<ActionOutcome>;
+  /** Picks up the health kit `kit` (the local player has reached it). */
+  requestPickup(kit: number): Promise<ActionOutcome>;
 }

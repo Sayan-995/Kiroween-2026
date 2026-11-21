@@ -44,10 +44,20 @@ export interface MatchRoom {
   readonly joins: number;
 }
 
+/** A health kit lying on the island. Picking it up moves it to another random spot, where it appears again later. */
+export interface MatchKit {
+  /** Index into the spawn point list: the kits lie on those points, which are known to be open ground. */
+  readonly spot: number;
+  /** Logical time from which the kit can be picked up (and is drawn). */
+  readonly availableAt: number;
+}
+
 export interface MatchState {
   /** Null until a player creates the room. */
   readonly room: MatchRoom | null;
   readonly players: Readonly<Record<string, MatchPlayer>>;
+  /** The health kits, placed when the room is created. Their index is their id. */
+  readonly kits: readonly MatchKit[];
 }
 
 export type JoinMode = 'create' | 'join';
@@ -60,7 +70,8 @@ export type MatchAction =
   | { readonly type: 'leave'; readonly payload: { readonly session: string } }
   | { readonly type: 'hit'; readonly payload: { readonly target: string; readonly part: 'head' | 'body'; readonly distanceCm: number } }
   | { readonly type: 'respawn'; readonly payload: Record<string, never> }
-  | { readonly type: 'transform'; readonly payload: { readonly to: string } };
+  | { readonly type: 'transform'; readonly payload: { readonly to: string } }
+  | { readonly type: 'pickup'; readonly payload: { readonly kit: number } };
 
 /**
  * The form the rules use at logical time `time`: the logged animal form until it reaches `maxFormMs`, then the

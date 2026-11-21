@@ -19,6 +19,8 @@ import type { Leaderboard } from '../hud/leaderboard.js';
 import type { LobbyScreen } from '../hud/lobby-screen.js';
 import { createMatchOverScreen } from '../hud/match-over.js';
 import type { MatchOverScreen } from '../hud/match-over.js';
+import { createHealthKitsView } from '../view/health-kits.js';
+import type { HealthKitsView, KitPlacement } from '../view/health-kits.js';
 import { createRoomChip } from '../hud/room-chip.js';
 import type { RoomChip } from '../hud/room-chip.js';
 import { renderWeaponIcon } from '../weapons/weapon-icon.js';
@@ -43,6 +45,9 @@ export interface MatchModeDeps {
 const FIRING_HOLD_MS = 230;
 /** A refused respawn request is made again this often. */
 const RESPAWN_RETRY_MS = 250;
+/** A kit is picked up within this many metres of it on the ground, and this far above or below it. */
+const KIT_REACH = 1.1;
+const KIT_HEIGHT_REACH = 2.5;
 
 /** Yaw that looks from `from` toward the middle of the map. Yaw 0 looks along -Z. */
 const yawTowardCentre = (from: Vec3): number => Math.atan2(from.x, from.z);
@@ -66,6 +71,13 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
   let formTimer: FormTimer | undefined;
   let board: Leaderboard | undefined;
   let overScreen: MatchOverScreen | undefined;
+  let kitsView: HealthKitsView | undefined;
+  /** Ground height under each kit point ("x,z" in metres), found once with the physics. */
+  const kitGround = new Map<string, number>();
+  /** Kits whose pickup is on its way to the room. */
+  const pickups = new Set<number>();
+  /** The kit whose "health is full" notice was shown last, so standing on it does not repeat it. */
+  let fullNoticeKit: number | undefined;
   /** True while Tab is held: the leaderboard is open. */
   let tabHeld = false;
   /** A transform request is on its way to the room; further T presses wait for its answer. */
@@ -84,6 +96,47 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
     const now = session.serverNow();
     const left = phaseOf(view, now) === 'lobby' ? undefined : matchSecondsLeft(view, now);
     chip?.update({ room: session.roomId, players: view.players.length, status: statusText(session.status()), clock: left === undefined ? undefined : formatClock(left) });
+  };
+
+  /** The kits of the room with the ground height under each, and whether each is there now. */
+  const placedKits = (context: ModeContext): KitPlacement[] => {
+    const view = session.view();
+    const now = session.serverNow();
+    const inMatch = phaseOf(view, now) === 'match';
+    return view.kits.map((kit) => {
+      const key = `${kit.x},${kit.z}`;
+      let y = kitGround.get(key);
+      if (y === undefined) {
+        const ground = resolveSpawn(context.world, context.bounds, { x: kit.x, z: kit.z }, context.movementConfig);
+        y = ground.ok ? ground.value.y : 0;
+        kitGround.set(key, y);
+      }
+      return { id: kit.id, x: kit.x, y, z: kit.z, shown: inMatch && now !== undefined && now >= kit.availableAt };
+    });
+  };
+
+  /** Picks up a kit the living player stands at. The room checks that the kit is there and the health is not full. */
+  const tryPickups = (context: ModeContext, player: PlayerState, self: MatchPlayerView): void => {
+    for (const kit of placedKits(context)) {
+      if (!kit.shown || pickups.has(kit.id)) continue;
+      const near = Math.hypot(player.position.x - kit.x, player.position.z - kit.z) <= KIT_REACH && Math.abs(player.position.y - kit.y) <= KIT_HEIGHT_REACH;
+      if (!near) {
+        if (fullNoticeKit === kit.id) fullNoticeKit = undefined;
+        continue;
+      }
+      if (self.health >= self.maxHealth) {
+        if (fullNoticeKit !== kit.id) context.hud.showNotice('Health is full', 1.5);
+        fullNoticeKit = kit.id;
+        continue;
+      }
+      pickups.add(kit.id);
+      const before = self.health;
+      void session.requestPickup(kit.id).then((outcome) => {
+        pickups.delete(kit.id);
+        const after = session.view().self?.health ?? before;
+        if (outcome.ok) ctx?.hud.showNotice(`Health kit: +${Math.max(1, after - before)} health`, 2);
+      });
+    }
   };
 
   /** The display name of a player id, or the id when the player is not in the view (it left). */
@@ -207,6 +260,8 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
       overlay = createDeathOverlay(doc, hudRoot);
       damage = createDamageFlash(doc, hudRoot);
       board = createLeaderboard(doc, hudRoot);
+      kitsView = createHealthKitsView();
+      context.scene.add(kitsView.root);
       overScreen = createMatchOverScreen(doc, hudRoot, board, () => {
         session.close();
         deps.onLeave?.();
@@ -323,6 +378,7 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
         deathObservedAt = undefined;
         overlay?.hide();
       }
+      tryPickups(context, player, self);
 
       // The soldier faces where the camera looks; an animal faces where its body heads.
       const asAnimal = context.sim.form !== SOLDIER_FORM;
@@ -397,6 +453,12 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
     onFrame() {
       refreshChip();
       placeBoard();
+      if (ctx !== undefined && kitsView !== undefined) {
+        const kits = placedKits(ctx);
+        kitsView.set(kits);
+        kitsView.update(ctx.clock.nowMs() / 1000);
+        ctx.setMapMarkers(kits.filter((k) => k.shown).map((k) => ({ x: k.x, z: k.z, color: '#ff4d4d' })));
+      }
       if (ctx !== undefined) formTimer?.set(formTimerState());
       // Shown in the debug panel (F3): where the other players are drawn.
       const lines = (ctx?.registry?.snapshots() ?? []).filter((s) => s.id !== session.selfId).map(
@@ -420,6 +482,7 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
       formTimer?.dispose();
       board?.dispose();
       overScreen?.dispose();
+      kitsView?.dispose();
     },
   };
 }

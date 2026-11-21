@@ -683,6 +683,8 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     registry: actors,
     rifle: rifleAsset,
     player: () => current,
+    scene,
+    setMapMarkers: (markers) => miniMap.setMarkers(markers),
   };
   mode.attach(modeContext);
   if (enabledForms.length > 1) applyFormUi(sim.form);

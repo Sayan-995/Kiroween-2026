@@ -5,7 +5,7 @@ import { REFUSALS, formNotReady } from './refusals.js';
 import { MATCH_ID_PATTERN, SOLDIER, rulesFingerprint } from './rules.js';
 import type { MatchRules } from './rules.js';
 import { formAt, getPlayer, getPresentPlayer, hasEnded, hasStarted, playerCount } from './state.js';
-import type { MatchAction, MatchPlayer, MatchRoom, MatchState } from './state.js';
+import type { MatchAction, MatchKit, MatchPlayer, MatchRoom, MatchState } from './state.js';
 
 /**
  * Bump when `validate` or `apply` change their meaning, so an old log is never read with new rules unnoticed.
@@ -14,8 +14,9 @@ import type { MatchAction, MatchPlayer, MatchRoom, MatchState } from './state.js
  * 3: the `transform` action; animal forms last `maxFormMs`, need `formCooldownMs` between them, and cannot attack.
  * 4: a hit carries `distanceCm`; its damage falls off with distance and is capped at `maxHitDamage`.
  * 5: the match ends `matchDurationMs` after the start; then hits, respawns and transformations are refused.
+ * 6: health kits: placed on random spawn points at room creation; `pickup` heals and moves the kit.
  */
-export const MATCH_APP_VERSION = 5;
+export const MATCH_APP_VERSION = 6;
 export const MATCH_APP_ID = 'game2-match';
 
 const OK: Result = { ok: true };
@@ -36,6 +37,8 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
   const fingerprint = rulesFingerprint(rules, hash);
   const spawnCount = rules.spawnPoints.length;
   const ended = (state: MatchState, ctx: Context): boolean => hasEnded(state, ctx.time, rules.matchDurationMs);
+  /** Whole health a kit gives: the percent of the maximum, rounded down, at least 1. */
+  const kitHealth = Math.max(1, Math.floor((rules.maxHealth * rules.healthKitPercent) / 100));
 
   function validate(state: MatchState, action: MatchAction, ctx: Context): Result {
     const me = getPlayer(state, ctx.actor);
@@ -88,6 +91,17 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
         if (to !== SOLDIER && ctx.time < me.formReadyAt) return refuse(formNotReady(me.formReadyAt - ctx.time));
         return OK;
       }
+      case 'pickup': {
+        // Like a hit, the player's own game decides that it reached the kit; the rules check only the state.
+        if (!hasStarted(state, ctx.time)) return refuse(REFUSALS.notStarted);
+        if (ended(state, ctx)) return refuse(REFUSALS.ended);
+        if (me === undefined || !me.present || !me.alive) return refuse('The player is not alive.');
+        const kit = state.kits[action.payload.kit];
+        if (kit === undefined) return refuse(REFUSALS.noKit);
+        if (ctx.time < kit.availableAt) return refuse(REFUSALS.kitNotReady);
+        if (me.health >= rules.maxHealth) return refuse(REFUSALS.healthFull);
+        return OK;
+      }
     }
   }
 
@@ -121,7 +135,9 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
           formSince: 0,
           formReadyAt: 0,
         };
-        return withPlayer({ ...state, room }, ctx.actor, fresh);
+        // The kits are laid out once, when the room is created, and can be picked up from the match start.
+        const kits = state.room === null ? placeKits(rules.healthKitCount, spawnCount, room.startsAt, ctx) : state.kits;
+        return withPlayer({ ...state, room, kits }, ctx.actor, fresh);
       }
       case 'leave':
         // In the lobby the place and the spawn point become free. During the match the player only goes absent, so
@@ -151,6 +167,16 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
           form: SOLDIER,
         });
       }
+      case 'pickup': {
+        const kit = state.kits[action.payload.kit];
+        if (me === undefined || kit === undefined) return state;
+        const health = Math.min(rules.maxHealth, me.health + kitHealth);
+        // The kit moves to a point no other kit holds, and is back after the wait.
+        const kits = state.kits.map((k, index) =>
+          index === action.payload.kit ? { spot: otherSpot(state.kits, kit.spot, spawnCount, ctx), availableAt: ctx.time + rules.healthKitRespawnMs } : k,
+        );
+        return withPlayer({ ...state, kits }, ctx.actor, { ...me, health });
+      }
       case 'transform': {
         if (me === undefined) return state;
         if (action.payload.to === SOLDIER) return withPlayer(state, ctx.actor, { ...me, form: SOLDIER, formReadyAt: ctx.time + rules.formCooldownMs });
@@ -169,7 +195,7 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
     id: MATCH_APP_ID,
     version: MATCH_APP_VERSION,
     actions: MATCH_ACTIONS,
-    initialState: () => ({ room: null, players: {} }),
+    initialState: () => ({ room: null, players: {}, kits: [] }),
     validate,
     apply,
     describe(action) {
@@ -184,6 +210,8 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
           return 'respawned';
         case 'transform':
           return `turned into the ${action.payload.to}`;
+        case 'pickup':
+          return `picked up health kit ${action.payload.kit}`;
       }
     },
   };
@@ -209,6 +237,29 @@ function freeSpawnIndex(state: MatchState, count: number, ctx: Context): number 
   for (let i = 0; i < count; i += 1) if (!held.has(i)) free.push(i);
   if (free.length === 0) return ctx.rng.nextInt(count);
   return free[ctx.rng.nextInt(free.length)] ?? 0;
+}
+
+/** `count` kits on distinct random points (a partial shuffle of the point list with the entry's random numbers). */
+function placeKits(count: number, spots: number, availableAt: number, ctx: Context): MatchKit[] {
+  const order = Array.from({ length: spots }, (_, i) => i);
+  const kits: MatchKit[] = [];
+  for (let i = 0; i < Math.min(count, spots); i += 1) {
+    const pick = i + ctx.rng.nextInt(spots - i);
+    const chosen = order[pick] ?? 0;
+    order[pick] = order[i] ?? 0;
+    order[i] = chosen;
+    kits.push({ spot: chosen, availableAt });
+  }
+  return kits;
+}
+
+/** A random point that no kit holds now (the picked-up kit's own point included). The rules keep one free at least. */
+function otherSpot(kits: readonly MatchKit[], current: number, spots: number, ctx: Context): number {
+  const held = new Set(kits.map((k) => k.spot));
+  const free: number[] = [];
+  for (let i = 0; i < spots; i += 1) if (!held.has(i)) free.push(i);
+  if (free.length === 0) return current;
+  return free[ctx.rng.nextInt(free.length)] ?? current;
 }
 
 /** A random spawn point that differs from the previous one whenever the list has more than one. */

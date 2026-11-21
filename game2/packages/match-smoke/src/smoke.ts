@@ -29,6 +29,7 @@ const rules: MatchRules = {
   spawnProtectionMs: 200,
   lobbyDurationMs: 60_000,
   minSpawnDistanceCm: 2000,
+  healthKitCount: 2,
   spawnPoints: [
     { x: 0, z: 0 },
     { x: 2500, z: 0 },
@@ -143,6 +144,14 @@ try {
   check('a respawn in the lobby is refused', !earlyRespawn.ok && earlyRespawn.reason === REFUSALS.notStarted, earlyRespawn.reason ?? '');
   const earlyTransform = await alice.requestTransform('eagle');
   check('a transformation in the lobby is refused', !earlyTransform.ok && earlyTransform.reason === REFUSALS.notStarted, earlyTransform.reason ?? '');
+  const kitSpots = alice.view().kits;
+  check(
+    'the room lays out healthKitCount kits on distinct spawn points, available from the start',
+    kitSpots.length === rules.healthKitCount && new Set(kitSpots.map((k) => `${k.x},${k.z}`)).size === kitSpots.length && kitSpots.every((k) => k.availableAt === alice.view().room?.startsAt),
+    kitSpots.map((k) => `${k.x},${k.z}`).join(' '),
+  );
+  const earlyPickup = await alice.requestPickup(0);
+  check('a pickup in the lobby is refused', !earlyPickup.ok && earlyPickup.reason === REFUSALS.notStarted, earlyPickup.reason ?? '');
 
   carol.close();
   await waitFor(() => inRoom(alice, 2), 'carol to leave the lobby');
@@ -319,6 +328,30 @@ try {
     `status ${bobBack.status()}, health ${bobBack.view().self?.health}, refusal ${bobBack.refusal() ?? 'none'}`,
   );
   bobBack.close();
+
+  // 7a. Health kits.
+  const aliceHealth = alice.view().self?.health ?? 0;
+  const kitBefore = alice.view().kits[0];
+  const heal = await alice.requestPickup(0);
+  await waitFor(() => alice.view().self?.health === aliceHealth + 1, `alice at ${aliceHealth + 1} after a kit`);
+  const kitAfter = alice.view().kits[0];
+  check(
+    'a kit gives healthKitPercent of the maximum (1 health) and moves to another point, back after healthKitRespawnMs',
+    heal.ok && kitAfter !== undefined && kitBefore !== undefined && `${kitAfter.x},${kitAfter.z}` !== `${kitBefore.x},${kitBefore.z}` && kitAfter.availableAt - serverClock() > rules.healthKitRespawnMs - 1000,
+    `health ${aliceHealth} -> ${alice.view().self?.health}, kit ${kitBefore?.x},${kitBefore?.z} -> ${kitAfter?.x},${kitAfter?.z}`,
+  );
+  const tooSoon = await alice.requestPickup(0);
+  check('a kit cannot be picked up again before it is back', !tooSoon.ok && tooSoon.reason === REFUSALS.kitNotReady, tooSoon.reason ?? '');
+  const missing = await alice.requestPickup(9);
+  check('a kit that does not exist is refused', !missing.ok && missing.reason === REFUSALS.noKit, missing.reason ?? '');
+  for (let i = 0; i < 25 && (alice.view().self?.health ?? 100) < 100; i += 1) {
+    skew.ms += rules.healthKitRespawnMs + 10;
+    await alice.requestPickup(1);
+  }
+  await waitFor(() => alice.view().self?.health === 100, 'alice back at full health');
+  skew.ms += rules.healthKitRespawnMs + 10;
+  const full = await alice.requestPickup(1);
+  check('a kit is refused at full health, and kits never heal past the maximum', !full.ok && full.reason === REFUSALS.healthFull && alice.view().self?.health === 100, full.reason ?? '');
 
   // 7b. The match ends matchDurationMs after the start.
   const endsIn = alice.view().room;
