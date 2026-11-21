@@ -617,6 +617,8 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   let shakeLeft = 0;
   /** 0 to 1: how far the chase camera has risen to look over Kong at the ground ahead while a jump charges. */
   let chargeLift = 0;
+  /** Kong's heading on the last frame of a charge, so the view turns with him when A or D aims the jump. */
+  let chargeYaw: number | undefined;
   const CHARGE_LIFT_SECONDS = 0.25;
   const diveIndicator = createDiveIndicator(doc, deps.hudRoot);
   const chaseCamera = createChaseCamera(world);
@@ -746,6 +748,14 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       controlsLocked = modeStep.controls === 'locked';
       pendingTransform = modeStep.transform === true;
       director.step({ previous, current, frame: stepInput, weaponEvents: weaponStep.events, form: sim.form, motion: sim.motion });
+    }
+    // While a jump charges, A and D turn Kong to aim it: the view turns with him, so the marker stays ahead.
+    if (sim.jumpCharge !== undefined && current.grounded) {
+      const yawNow = sim.facing.yaw;
+      if (chargeYaw !== undefined) rig.setYaw(rig.yaw + (yawNow - chargeYaw));
+      chargeYaw = yawNow;
+    } else {
+      chargeYaw = undefined;
     }
     const view = forms.spec(sim.form);
     const chase = view.view === 'chase' ? view.chase : undefined;

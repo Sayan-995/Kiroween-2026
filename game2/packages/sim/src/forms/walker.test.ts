@@ -1,7 +1,7 @@
 import type { Bounds3, CharacterBody, InputFrame, PhysicsWorld, Vec3 } from '@game2/contracts';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_MOVEMENT_CONFIG } from '../movement-config.js';
-import { chargedLaunch, predictLanding } from './charged-jump.js';
+import { chargedLaunch, flatJumpDistance, predictLanding } from './charged-jump.js';
 import { resolveFormsConfig } from './form-spec.js';
 import type { FormSpec } from './form-spec.js';
 import { createWalker } from './walker.js';
@@ -120,16 +120,19 @@ describe('walker', () => {
   });
 
   describe('charged jump', () => {
-    const CHARGE = { jumpForwardSpeed: 8, jumpWindupSeconds: 0.45, jumpCharge: { seconds: 1, maxForwardSpeed: 16, maxJumpHeight: 11 } };
-    /** Presses Space, holds it for `heldSteps` steps in all, then lets go; returns the take-off velocity and how far it went. */
-    const jump = (heldSteps: number): { readonly up: number; readonly forward: number; readonly distance: number; readonly charge: number | undefined } => {
+    const CHARGE = { jumpForwardSpeed: 8, jumpWindupSeconds: 0.45, jumpCharge: { maxForwardSpeed: 16, maxJumpHeight: 11, aimSpeed: 12 } };
+    /** Space held with movement keys. */
+    const aiming = (moveX: -1 | 0 | 1, moveZ: -1 | 0 | 1): InputFrame => ({ ...frame(moveX, moveZ), jumpHeld: true });
+    /** Presses Space, holds it past the tap window, holds W for `wSteps`, lets go; returns the take-off and how far it went. */
+    const jump = (wSteps: number): { readonly up: number; readonly forward: number; readonly distance: number; readonly charge: number | undefined } => {
       const walker = walkerOf(CHARGE);
       walker.step(holding(true));
-      let steps = 1;
-      let charge: number | undefined;
+      for (let i = 0; i < 15; i += 1) walker.step(holding());
+      for (let i = 0; i < wSteps; i += 1) walker.step(aiming(0, 1));
+      const charge = walker.jumpCharge;
+      let steps = 0;
       while (walker.state.grounded && steps < 400) {
-        walker.step(steps < heldSteps ? holding() : frame(0, 0));
-        charge = walker.jumpCharge ?? charge;
+        walker.step(frame(0, 0));
         steps += 1;
       }
       const up = walker.state.velocity.y;
@@ -140,43 +143,89 @@ describe('walker', () => {
       }
       return { up, forward, distance: -walker.state.position.z, charge };
     };
-
-    it('gives the plain jump on a tap', () => {
-      const tap = jump(1);
-      expect(tap.charge).toBeUndefined();
-      expect(tap.forward).toBeCloseTo(8, 5);
-      // 2.2 s in the air; with no key held the little air control slows it, so about 14 m.
-      expect(tap.distance).toBeGreaterThan(12);
-      expect(tap.distance).toBeLessThan(16);
-    });
-
-    it('stands while held, crouches once let go, and goes farther and higher', () => {
+    const tap = (): number => {
       const walker = walkerOf(CHARGE);
       walker.step(holding(true));
-      for (let i = 0; i < 40; i += 1) walker.step({ ...holding(), moveZ: 1 });
-      expect(walker.motion).toBe('stand');
+      expect(walker.jumpCharge).toBeUndefined();
+      while (walker.state.grounded) walker.step(frame(0, 0));
+      expect(-walker.state.velocity.z).toBeCloseTo(8, 5);
+      while (!walker.state.grounded) walker.step(frame(0, 0));
+      return -walker.state.position.z;
+    };
+
+    it('gives the plain jump on a tap', () => {
+      const distance = tap();
+      // 2.2 s in the air; with no key held the little air control slows it, so about 14 m.
+      expect(distance).toBeGreaterThan(12);
+      expect(distance).toBeLessThan(16);
+    });
+
+    it('holding without keys keeps the landing where the plain jump lands, and waits for the release', () => {
+      const walker = walkerOf(CHARGE);
+      walker.step(holding(true));
+      for (let i = 0; i < 300; i += 1) walker.step(holding());
       expect(walker.state.grounded).toBe(true);
-      expect(Math.abs(walker.state.position.z)).toBeLessThan(0.01);
-      expect(walker.jumpCharge).toBeGreaterThan(0);
+      expect(walker.motion).toBe('stand');
+      expect(walker.jumpCharge).toBe(0);
       walker.step(frame(0, 0));
       expect(walker.motion).toBe('windup');
-      for (let i = 0; i < 20; i += 1) walker.step(frame(0, 0));
-      expect(walker.state.grounded).toBe(true);
-      expect(walker.motion).toBe('windup');
-      const tap = jump(1);
-      const half = jump(48);
-      const full = jump(200);
-      expect(half.distance).toBeGreaterThan(tap.distance + 5);
+      expect(Math.abs(jump(0).distance - tap())).toBeLessThan(0.3);
+    });
+
+    it('W moves the landing farther while the body stands still, and the jump goes farther and higher', () => {
+      const walker = walkerOf(CHARGE);
+      walker.step(holding(true));
+      for (let i = 0; i < 15; i += 1) walker.step(holding());
+      for (let i = 0; i < 40; i += 1) walker.step(aiming(0, 1));
+      expect(walker.jumpCharge).toBeGreaterThan(0);
+      expect(Math.hypot(walker.state.position.x, walker.state.position.z)).toBeLessThan(0.01);
+      const half = jump(60);
+      const full = jump(400);
+      expect(half.distance).toBeGreaterThan(tap() + 5);
       expect(full.distance).toBeGreaterThan(half.distance + 5);
       expect(full.charge).toBe(1);
       expect(full.forward).toBeCloseTo(16, 5);
       // Height grows less than distance: 11 m against 7 m, while the distance more than doubles (about 14 m to 38 m).
-      expect(full.up / tap.up).toBeCloseTo(Math.sqrt(11 / 7), 1);
-      expect(full.distance / tap.distance).toBeGreaterThan(2.5);
+      expect(full.up / jump(0).up).toBeCloseTo(Math.sqrt(11 / 7), 1);
       expect(full.distance).toBeGreaterThan(35);
     });
 
-    it('lands where the prediction from the charge says, within half a metre', () => {
+    it('S brings the landing back, but not nearer than the plain jump', () => {
+      const walker = walkerOf(CHARGE);
+      walker.step(holding(true));
+      for (let i = 0; i < 15; i += 1) walker.step(holding());
+      for (let i = 0; i < 60; i += 1) walker.step(aiming(0, 1));
+      const far = walker.jumpCharge ?? 0;
+      for (let i = 0; i < 20; i += 1) walker.step(aiming(0, -1));
+      expect(walker.jumpCharge).toBeLessThan(far);
+      for (let i = 0; i < 300; i += 1) walker.step(aiming(0, -1));
+      expect(walker.jumpCharge).toBe(0);
+    });
+
+    it('A and D swing the landing sideways at aim speed, turning the body on the spot, and it jumps the new way', () => {
+      const walker = walkerOf(CHARGE);
+      walker.step(holding(true));
+      // Within the tap window the keys do nothing yet.
+      for (let i = 0; i < 10; i += 1) walker.step(aiming(-1, 0));
+      expect(walker.facing.yaw).toBe(0);
+      for (let i = 0; i < 5; i += 1) walker.step(holding());
+      // One second of A at 12 m/s around a landing about 14 m away: about 0.86 rad to the left.
+      for (let i = 0; i < 60; i += 1) walker.step(aiming(-1, 0));
+      expect(walker.motion).toBe('turnLeft');
+      expect(walker.facing.yaw).toBeGreaterThan(0.7);
+      expect(walker.facing.yaw).toBeLessThan(1);
+      expect(Math.hypot(walker.state.position.x, walker.state.position.z)).toBeLessThan(0.01);
+      walker.step(aiming(1, 0));
+      expect(walker.motion).toBe('turnRight');
+      const yaw = walker.facing.yaw;
+      for (let i = 0; i < 40; i += 1) walker.step(frame(0, 0));
+      expect(walker.state.grounded).toBe(false);
+      // Off along the heading: (-sin yaw, -cos yaw).
+      expect(walker.state.velocity.x / -Math.sin(yaw)).toBeCloseTo(8, 0);
+      expect(walker.state.velocity.z / -Math.cos(yaw)).toBeCloseTo(8, 0);
+    });
+
+    it('lands where the prediction from the aim says, within half a metre', () => {
       const flatRay: Pick<PhysicsWorld, 'raycast'> = {
         raycast: (origin, direction, maxDistance) => {
           if (direction.y >= 0) return null;
@@ -185,26 +234,13 @@ describe('walker', () => {
         },
       };
       const form = spec(CHARGE);
-      for (const [held, charge] of [[1, 0], [48, undefined], [200, 1]] as const) {
-        const real = jump(held);
-        const launch = chargedLaunch(form, charge ?? real.charge ?? 0);
+      for (const wSteps of [0, 60, 400]) {
+        const real = jump(wSteps);
+        const launch = chargedLaunch(form, real.charge ?? 0);
         const hit = predictLanding(flatRay, { x: 0, y: 0, z: 0 }, { x: 0, y: launch.upSpeed, z: -launch.forwardSpeed }, form.ground.gravity, form.ground.airAcceleration);
         expect(Math.abs(-(hit?.point.z ?? 0) - real.distance)).toBeLessThan(0.5);
+        expect(Math.abs(flatJumpDistance(form, real.charge ?? 0) - real.distance)).toBeLessThan(0.5);
       }
-    });
-
-    it('jumps by itself at full charge', () => {
-      const walker = walkerOf(CHARGE);
-      walker.step(holding(true));
-      let steps = 0;
-      while (walker.state.grounded && steps < 200) {
-        walker.step(holding());
-        steps += 1;
-      }
-      // 0.2 s of tap, 1 s of charge, then the 0.45 s crouch, at 60 steps per second.
-      expect(steps).toBeGreaterThan(95);
-      expect(steps).toBeLessThan(105);
-      expect(walker.jumpCharge).toBe(1);
     });
   });
 

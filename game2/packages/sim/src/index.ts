@@ -30,7 +30,7 @@ export type {
   WeaponStep,
 } from './weapon-sim.js';
 export type { NpcTarget } from './npc-actor.js';
-export { chargedLaunch, predictLanding } from './forms/charged-jump.js';
+export { chargedLaunch, flatJumpDistance, predictLanding } from './forms/charged-jump.js';
 export type { JumpLaunch, PredictedLanding } from './forms/charged-jump.js';
 export { createFormRegistry } from './forms/form-registry.js';
 export type { FormRegistry } from './forms/form-registry.js';

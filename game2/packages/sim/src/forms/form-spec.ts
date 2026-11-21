@@ -73,13 +73,14 @@ export interface DiveConfig {
 }
 
 /**
- * Holding the jump key past the crouch charges the jump: the longer, the farther and (less) higher, up to these at
- * `seconds` of charge. A tap gives the plain jump (`jumpForwardSpeed`, `ground.jumpHeight`).
+ * Holding the jump key aims the jump: its landing starts where the plain jump lands, W and S move it farther and closer
+ * and A and D move it left and right, at `aimSpeed` m/s; the jump follows when the key is let go. The farthest jump takes
+ * off at `maxForwardSpeed` and rises to `maxJumpHeight`. A tap gives the plain jump (`jumpForwardSpeed`, `ground.jumpHeight`).
  */
 export interface JumpChargeConfig {
-  readonly seconds: number;
   readonly maxForwardSpeed: number;
   readonly maxJumpHeight: number;
+  readonly aimSpeed: number;
 }
 
 /** The landing of a jump hurts every character within `radius` metres of the feet. */
@@ -271,7 +272,7 @@ const formSchema = z
     jumpForwardSpeed: z.number().min(0).max(50).optional(),
     jumpLandSeconds: z.number().min(0).max(5).optional(),
     jumpWindupSeconds: z.number().min(0).max(2).optional(),
-    jumpCharge: z.strictObject({ seconds: positive(5), maxForwardSpeed: nonNegative(50), maxJumpHeight: positive(50) }).optional(),
+    jumpCharge: z.strictObject({ maxForwardSpeed: nonNegative(50), maxJumpHeight: positive(50), aimSpeed: positive(100) }).optional(),
     asset: z.strictObject({ folder: z.string().min(1), model: z.string().min(1) }).optional(),
     posture: z
       .strictObject({

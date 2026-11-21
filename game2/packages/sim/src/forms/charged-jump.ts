@@ -24,6 +24,17 @@ export function chargedLaunch(spec: FormSpec, charge: number): JumpLaunch {
   };
 }
 
+/**
+ * How far a jump charged to `charge` carries on flat ground with no key held: up and down at `gravity` while the air
+ * control slows it at `airAcceleration`. The aim uses it to move the landing at a steady speed.
+ */
+export function flatJumpDistance(spec: FormSpec, charge: number): number {
+  const { forwardSpeed, upSpeed } = chargedLaunch(spec, charge);
+  const slow = spec.ground.airAcceleration;
+  const seconds = Math.min((2 * upSpeed) / spec.ground.gravity, slow > 0 ? forwardSpeed / slow : Infinity);
+  return forwardSpeed * seconds - 0.5 * slow * seconds * seconds;
+}
+
 /** Where a predicted arc meets the world, and how many seconds from now. */
 export interface PredictedLanding extends RayHit {
   readonly seconds: number;
