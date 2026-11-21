@@ -51,10 +51,9 @@ import { loadRifleAsset } from './view/character/rifle-asset.js';
 import type { RifleAsset } from './view/character/rifle-asset.js';
 import { createEnvironment, startEnvironmentDownloads } from './view/environment/environment.js';
 import type { Environment } from './view/environment/environment.js';
-import { SEA_LEVEL_M } from './view/environment/terrain-materials.js';
 import { createImpactEffects } from './view/impact-effects.js';
 import { createMenuCamera } from './view/menu-camera.js';
-import type { MenuCamera } from './view/menu-camera.js';
+import type { MenuCamera, MenuOrbit } from './view/menu-camera.js';
 import { createPostProcessing } from './view/post-processing.js';
 import type { PostProcessing } from './view/post-processing.js';
 import { createRenderStats, formatRenderStats } from './view/render-stats.js';
@@ -122,6 +121,8 @@ export interface GameDeps {
   readonly extrasReady?: Promise<void>;
   /** The visitor asked for less motion: the menu camera holds still instead of orbiting. Default: false. */
   readonly reducedMotion?: boolean;
+  /** Where the menu camera circles (`config/menu-camera.json`). Default: `DEFAULT_MENU_ORBIT`. */
+  readonly menuOrbit?: MenuOrbit;
   /** Called once, when the menu camera has drawn its first frame of the island. */
   readonly onBackdropReady?: () => void;
   /** Called once, after the first frame of the real game loop has been drawn (the entrance lowers its black dip then). */
@@ -231,8 +232,8 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   const camera = new PerspectiveCamera(options.fovDeg, 1, 0.05, 2500);
   const viewCamera = new PerspectiveCamera(options.viewmodelFovDeg, 1, 0.005, 10);
   const quality = deps.quality;
-  // The menu shows the island at its best: High at full render scale until a mode is chosen. The player's choice is kept.
-  let releaseMenuQuality = quality.hold('high', 1);
+  // The menu is drawn light: Low at full render scale until a mode is chosen. The player's choice is kept.
+  let releaseMenuQuality = quality.hold('low', 1);
   // The world is drawn at a fraction of the canvas size and scaled up; the HUD is DOM on top of the canvas and the weapon is drawn after the world, both at full size.
   const post = createPostProcessing(renderer, scene, camera, win.innerWidth, win.innerHeight, quality.renderScale, quality.settings.bloom);
   const stopQuality = quality.subscribe(() => {
@@ -386,9 +387,8 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       minZ: mesh.bounds.min.z,
       maxZ: mesh.bounds.max.z,
       centerGroundY: groundAtCenter(world, mesh.bounds),
-      floorY: SEA_LEVEL_M,
     },
-    view: () => ({ vFovDeg: camera.fov, aspect: camera.aspect }),
+    ...(deps.menuOrbit === undefined ? {} : { orbit: deps.menuOrbit }),
     reducedMotion: deps.reducedMotion ?? false,
     onFirstFrame: () => deps.onBackdropReady?.(),
     onError: (cause) => console.warn(`The menu view of the island could not be drawn: ${String(cause)}`),
@@ -1014,7 +1014,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     void chosen.left.then(() => backToHome()).catch((cause: unknown) => console.error(`Going back to Home failed: ${String(cause)}`));
   };
 
-  /** The mode has ended: the island orbits behind Home again, at its best, and the next choice starts the next mode. */
+  /** The mode has ended: the island orbits behind Home again, drawn light, and the next choice starts the next mode. */
   const backToHome = async (): Promise<void> => {
     if (disposed) return;
     endSession?.();
@@ -1023,7 +1023,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     settingsPanel.setVariant('home');
     camera.fov = options.fovDeg;
     camera.updateProjectionMatrix();
-    releaseMenuQuality = quality.hold('high', 1);
+    releaseMenuQuality = quality.hold('low', 1);
     menuCamera.start();
     const next = await deps.nextMode?.();
     if (next === undefined || disposed) return;

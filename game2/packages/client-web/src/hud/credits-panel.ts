@@ -20,7 +20,7 @@ export function createCreditsPanel(doc: Document, root: HTMLElement, sources: re
 
   const panel = doc.createElement('div');
   panel.id = 'credits-panel';
-  panel.className = 'ent-panel ent-plate';
+  panel.className = 'ent-panel ent-plate ent-panel-side ent-panel-scroll';
   panel.hidden = true;
   panel.setAttribute('role', 'dialog');
   panel.setAttribute('aria-label', 'Credits');

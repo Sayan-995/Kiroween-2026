@@ -11,6 +11,7 @@ import { DefaultLoadingManager } from 'three';
 import matchConfigFile from '../../../config/match.json';
 import spawnPointsFile from '../../../config/spawn-points.json';
 import qualityFile from '../../../config/quality.json';
+import menuCameraFile from '../../../config/menu-camera.json';
 import testRouteFile from '../../../config/test-route.json';
 import weaponsFile from '../../../config/weapons.json';
 import { openAssetPacks } from './assets/asset-packs.js';
@@ -42,6 +43,7 @@ import { createStartScreen, displayNameProblem } from './start/start-screen.js';
 import type { EntrancePanelHandles, StartScreen } from './start/start-screen.js';
 import { readUrlParams } from './url-params.js';
 import type { PageParams } from './url-params.js';
+import { parseMenuCameraConfig } from './view/menu-camera.js';
 import { parseTestRoute } from './view/test-route.js';
 import { parseWeaponRegistry } from './weapons/weapon-registry.js';
 import type { WeaponRegistry } from './weapons/weapon-registry.js';
@@ -477,6 +479,9 @@ async function main(): Promise<void> {
   // The test route is a debug tool: a bad file shows a problem on the page but does not stop the game.
   const testRoute = parseTestRoute(testRouteFile);
   if (!testRoute.ok) showProblem('config/test-route.json is not valid:', testRoute.error);
+  // The menu camera is a look only: a bad file shows a problem and the default orbit is used.
+  const menuOrbit = parseMenuCameraConfig(menuCameraFile);
+  if (!menuOrbit.ok) showProblem('config/menu-camera.json is not valid:', menuOrbit.error);
 
   const qualityConfig = parseQualityConfig(qualityFile);
   if (!qualityConfig.ok) {
@@ -563,6 +568,7 @@ async function main(): Promise<void> {
       volume,
       settingsDefaults: { preset: FIRST_RUN_PRESET, volume: DEFAULT_CLIENT_OPTIONS.masterVolume },
       reducedMotion: entrance.reducedMotion,
+      ...(menuOrbit.ok ? { menuOrbit: menuOrbit.value } : {}),
       onPanels: (panels) => {
         entrance.panels = panels;
       },

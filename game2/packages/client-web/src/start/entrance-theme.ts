@@ -556,7 +556,23 @@ export const ENTRANCE_CSS = `
 .ent-range:focus-visible { outline: 1px solid var(--ent-gold-bright); outline-offset: 4px; }
 .ent-panel-foot { display: flex; justify-content: flex-end; gap: 14px; flex-wrap: wrap; padding-top: 10px; }
 .ent-note { color: var(--ent-muted); font-size: 0.8em; }
-.ent-credits-text { margin: 0; white-space: pre-wrap; font: 12px/1.45 ui-monospace, monospace; color: var(--ent-bone); }
+.ent-panel-scroll { overflow: hidden; height: min(640px, 86vh); }
+.ent-credits-text {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding-right: 10px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 12px/1.45 ui-monospace, monospace;
+  color: var(--ent-bone);
+  scrollbar-width: thin;
+  scrollbar-color: var(--ent-gold) rgba(6,16,13,0.8);
+}
+.ent-credits-text::-webkit-scrollbar { width: 8px; }
+.ent-credits-text::-webkit-scrollbar-track { background: rgba(6,16,13,0.8); }
+.ent-credits-text::-webkit-scrollbar-thumb { background: var(--ent-gold-deep); border-radius: 4px; }
 
 .ent-black {
   position: fixed;

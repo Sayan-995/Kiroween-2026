@@ -96,7 +96,7 @@ export function createSettingsPanel(doc: Document, root: HTMLElement, deps: Sett
   }
   const heldNote = doc.createElement('div');
   heldNote.className = 'ent-note';
-  heldNote.textContent = 'The menu always shows the island on High. Your choice is used in the game.';
+  heldNote.textContent = 'The menu always shows the island on Low. Your choice is used in the game.';
   graphics.root.append(segments, heldNote);
 
   // Audio.
