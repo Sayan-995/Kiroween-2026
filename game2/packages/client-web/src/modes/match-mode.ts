@@ -150,7 +150,7 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
     const rows = rankRows(view.players);
     if (phase === 'ended') {
       const top = leaders(rows);
-      overScreen?.show(top.length === 0 ? '' : top.length === 1 ? `${top[0]?.name ?? ''} wins with ${top[0]?.kills ?? 0} kills` : `Draw: ${top.map((r) => r.name).join(', ')}`);
+      overScreen?.show(top.length === 0 ? '' : top.length === 1 ? `${top[0]?.name ?? ''} wins with ${top[0]?.kills ?? 0} ${top[0]?.kills === 1 ? 'kill' : 'kills'}` : `Draw: ${top.map((r) => r.name).join(', ')}`);
       board.show('final', rows, session.selfId);
     } else if (phase === 'match' && view.self !== undefined && !view.self.alive) {
       board.show('death', rows, session.selfId);
