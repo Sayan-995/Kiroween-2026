@@ -111,11 +111,11 @@ export function describeMeshes(reports: readonly MeshReport[], root: string): st
 
 /**
  * The glTF models the client draws, under the public assets folder, with their KTX2 copies: the terrain (order kept, see
- * `CompressMeshOptions.keepOrder`), the trees and the animal forms. The FBX models (characters, weapon, rifle) are not glTF and are left as they are.
+ * `CompressMeshOptions.keepOrder`), the trees, the water slab and the animal forms. The FBX models (characters, weapon, rifle) are not glTF and are left as they are.
  */
 export function drawnModels(publicAssets: string, animals: readonly { readonly folder: string; readonly model: string }[]): MeshJob[] {
   const terrain = modelVariants(join(publicAssets, 'terrain', 'scene.gltf')).map((file) => ({ file, keepOrder: true }));
-  const others = [join(publicAssets, 'trees', 'trees.glb'), ...animals.filter((a) => /\.(gltf|glb)$/i.test(a.model)).map((a) => join(publicAssets, a.folder, a.model))]
+  const others = [join(publicAssets, 'trees', 'trees.glb'), join(publicAssets, 'water', 'water.glb'), ...animals.filter((a) => /\.(gltf|glb)$/i.test(a.model)).map((a) => join(publicAssets, a.folder, a.model))]
     .flatMap(modelVariants)
     .map((file) => ({ file, keepOrder: false }));
   return [...terrain, ...others];

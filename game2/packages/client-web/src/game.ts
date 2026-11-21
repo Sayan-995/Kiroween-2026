@@ -160,6 +160,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     { label: 'First-person weapon', url: `${options.assetBase}/fpp/license.txt` },
     { label: 'Third-person character', url: `${options.assetBase}/tpp/license.txt` },
     { label: 'Trees', url: `${options.assetBase}/trees/license.txt` },
+    { label: 'Water', url: `${options.assetBase}/water/license.txt` },
     { label: 'Sounds', url: `${options.assetBase}/audio/license.txt` },
     ...formCredits,
   ]);

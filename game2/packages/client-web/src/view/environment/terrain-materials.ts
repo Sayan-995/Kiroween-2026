@@ -61,11 +61,17 @@ uniform sampler2D uTreeMask;
 uniform vec4 uTreeMaskRect;
 uniform float uWaterSimple;
 uniform float uSeeThrough;
+uniform float uSeaOn;
+uniform float uSeaLevel;
 `;
 
 /** Height in metres up to which painted blue is full water, and above which none is. The sea lies at about 4 to 5 m. */
 const SEA_FULL_M = 6.5;
 export const SEA_NONE_M = 9;
+/** Height of the island's sea: the model's painted sea is a flat area of ground at 4.0 m. */
+export const SEA_LEVEL_M = 4.0;
+/** Painted water up to this many metres above sea level belongs to the sea plane (the ground does not draw it). */
+export const SEA_SHORE_M = 0.35;
 /** Upward part of the ground normal below which painted blue is no water at all, and above which it is full water. */
 const WATER_FLAT_FROM = 0.86;
 const WATER_FLAT_FULL = 0.96;
@@ -164,6 +170,15 @@ if (uWaterSimple < 0.5) {
 diffuseColor.rgb = mix(gLand, gWaterColor, gWater);
 diffuseColor.rgb *= cloudShadow(gP, uTime, uNoise);
 diffuseColor.a *= mix(1.0, gWaterAlpha, gWater);
+// With the sea plane (uSeaOn 1), the painted water at sea level is left to it: the sea surface is the plane, the bed shows
+// below it, and blue paint just above sea level (the painted shore fade) shows the sand of the bed, as a beach would.
+// The ground fades out over the painted shore instead of stopping at a hard line.
+float gToSea = 0.0;
+if (uSeaOn > 0.5 && vWPos.y < uSeaLevel + ${SEA_SHORE_M.toFixed(2)}) {
+  gToSea = smoothstep(0.3, 0.9, gWater);
+  if (gToSea > 0.98) discard;
+  diffuseColor.a *= 1.0 - gToSea;
+}
 `;
 
 const GROUND_ROUGHNESS = /* glsl */ `
@@ -175,7 +190,7 @@ vec3 gWN = normalize(gN + gPert * gNear * (1.0 - gWater) * 1.4 + gRipple * gWate
 normal = normalize((viewMatrix * vec4(gWN, 0.0)).xyz);
 // Water reflects more the flatter it is seen: at a glancing angle the surface turns into a mirror and hides the bed.
 float gFacing = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
-diffuseColor.a = mix(diffuseColor.a, 1.0, gWater * uSeeThrough * pow(1.0 - gFacing, 3.0) * 0.85);
+diffuseColor.a = mix(diffuseColor.a, 1.0, gWater * uSeeThrough * (1.0 - gToSea) * pow(1.0 - gFacing, 3.0) * 0.85);
 `;
 
 /**
@@ -188,6 +203,7 @@ export function enhanceGround(
   inputs: TerrainShaderInputs,
   waterSimple: IUniform<number>,
   seeThrough: IUniform<number> = { value: 0 },
+  seaOn: IUniform<number> = { value: 0 },
 ): void {
   material.metalness = 0;
   material.roughness = 0.94;
@@ -195,6 +211,8 @@ export function enhanceGround(
     bindInputs(shader, inputs);
     shader.uniforms['uWaterSimple'] = waterSimple;
     shader.uniforms['uSeeThrough'] = seeThrough;
+    shader.uniforms['uSeaOn'] = seaOn;
+    shader.uniforms['uSeaLevel'] = { value: SEA_LEVEL_M };
     patchVertex(shader, '');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${WORLD_VARYINGS_FRAGMENT}\n${GROUND_PARS}`)
@@ -202,7 +220,7 @@ export function enhanceGround(
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${GROUND_ROUGHNESS}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${GROUND_NORMAL}`);
   };
-  material.customProgramCacheKey = (): string => 'ground-detail-7';
+  material.customProgramCacheKey = (): string => 'ground-detail-8';
   material.needsUpdate = true;
 }
 
@@ -280,6 +298,101 @@ export function createWaterBedMaterial(inputs: TerrainShaderInputs, waterSimple:
       .replace('#include <color_fragment>', `#include <color_fragment>\n${BED_COLOR}`);
   };
   material.customProgramCacheKey = (): string => 'water-bed-1';
+  return material;
+}
+
+/** What the sea surface reads besides the shared shader inputs. */
+export interface SeaInputs {
+  /** The water pack's water picture (2:1), or null for a plain colour. */
+  readonly color: Texture | null;
+  /** The water pack's noise picture; its green channel varies the gloss. Null for an even gloss. */
+  readonly roughness: Texture | null;
+}
+
+const SEA_PARS = /* glsl */ `
+uniform sampler2D uSeaColor;
+uniform sampler2D uSeaRough;
+uniform float uSeaColorOn;
+uniform float uSeaRoughOn;
+uniform float uWaterSimple;
+`;
+
+const SEA_COLOR = /* glsl */ `
+vec2 sP = vWPos.xz;
+vec2 sFlow = vec2(uTime * 0.035, uTime * 0.02);
+vec3 sColor = vec3(0.05, 0.24, 0.36);
+float sGloss = 0.5;
+if (uSeaColorOn > 0.5) {
+  // The pack's picture of water, 2:1, one tile 14 by 7 m, in two drifting layers at different sizes and angles so it does not repeat.
+  vec3 sA = texture2D(uSeaColor, sP * vec2(0.0714, 0.1429) + sFlow * 0.5).rgb;
+  vec3 sB = sA;
+  if (uWaterSimple < 0.5) sB = texture2D(uSeaColor, mat2(0.8, -0.6, 0.6, 0.8) * sP * vec2(0.0435, 0.087) - sFlow.yx * 0.4 + 0.37).rgb;
+  sColor = mix(sA, sB, 0.5) * 0.8;
+}
+if (uSeaRoughOn > 0.5) sGloss = texture2D(uSeaRough, sP * 0.045 + sFlow * 0.3).g;
+// The top of the slab is the surface; its sides (at the edge of the map) are the water seen through a wall of the box.
+float sTop = smoothstep(0.5, 0.9, abs(normalize(vWNormal).y));
+// A little lighter and greener on top over the island's shallows, a deeper blue through the sides.
+sColor = mix(sColor * vec3(0.45, 0.65, 0.8), mix(sColor, vec3(0.16, 0.46, 0.52), 0.25), sTop);
+diffuseColor.rgb = sColor * (sTop > 0.5 ? cloudShadow(sP, uTime, uNoise) : 1.0);
+// See-through over the bed; denser through the sides, where there is far more water to look through.
+diffuseColor.a = mix(0.8, 0.42, sTop);
+`;
+
+const SEA_ROUGHNESS = /* glsl */ `
+roughnessFactor = mix(0.03, 0.16, sGloss);
+`;
+
+const SEA_NORMAL = /* glsl */ `
+vec3 sRipple = vec3(0.0);
+if (uWaterSimple < 0.5) {
+  // The same ripples as the ground's own water, so the sea and the rivers move alike.
+  vec2 sR1 = texture2D(uGrad, sP * 0.33 + sFlow * 1.5).rg - 0.5;
+  vec2 sR2 = texture2D(uGrad, sP * 0.87 - sFlow.yx * 2.4).rg - 0.5;
+  sRipple = vec3(sR1.x + 0.6 * sR2.x, 0.0, sR1.y + 0.6 * sR2.y);
+}
+vec3 sFace = normalize(vWNormal);
+if (sTop > 0.5) sFace = normalize(vec3(0.0, 1.0, 0.0) + sRipple * 0.55);
+normal = normalize((viewMatrix * vec4(sFace, 0.0)).xyz);
+// Facing the camera whichever side of a wall is seen.
+if (dot(normal, normalize(vViewPosition)) < 0.0) normal = -normal;
+// More mirror the flatter it is seen, as on the ground's water.
+float sFacing = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+diffuseColor.a = mix(diffuseColor.a, 1.0, pow(1.0 - sFacing, 3.0) * 0.85 * sTop);
+`;
+
+/**
+ * The sea: the water pack's slab, drawn with the pack's water picture and ripples that the sky and sun reflect in. Its top is
+ * see-through over the island (the bed is drawn under it); its sides are a denser blue. Both faces are drawn, since the
+ * pack's model is two-sided. Pushed back a little in depth, so the beach at sea level and the water rings on the surface
+ * are drawn over it.
+ */
+export function createSeaMaterial(inputs: TerrainShaderInputs, sea: SeaInputs, waterSimple: IUniform<number>): MeshStandardMaterial {
+  const material = new MeshStandardMaterial({
+    roughness: 0.08,
+    metalness: 0,
+    transparent: true,
+    side: DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: 1,
+    polygonOffsetUnits: 1,
+  });
+  material.name = 'Sea';
+  material.onBeforeCompile = (shader): void => {
+    bindInputs(shader, inputs);
+    shader.uniforms['uWaterSimple'] = waterSimple;
+    shader.uniforms['uSeaColor'] = { value: sea.color };
+    shader.uniforms['uSeaRough'] = { value: sea.roughness };
+    shader.uniforms['uSeaColorOn'] = { value: sea.color === null ? 0 : 1 };
+    shader.uniforms['uSeaRoughOn'] = { value: sea.roughness === null ? 0 : 1 };
+    patchVertex(shader, '');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n${WORLD_VARYINGS_FRAGMENT}\n${SEA_PARS}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${SEA_COLOR}`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${SEA_ROUGHNESS}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${SEA_NORMAL}`);
+  };
+  material.customProgramCacheKey = (): string => 'sea-2';
   return material;
 }
 
