@@ -1,4 +1,4 @@
-import type { ActorEvent, Bounds3, Clock, MovementConfig, PhysicsWorld, PlayerState, Vec3 } from '@game2/contracts';
+import type { ActorEvent, Bounds3, FormId, Clock, MovementConfig, PhysicsWorld, PlayerState, Vec3 } from '@game2/contracts';
 import type { FormedPlayerSim, FormRegistry, FormSpec, TransformResult, WeaponSim } from '@game2/sim';
 import type { ActorRegistry } from '../actors/actor-registry.js';
 import type { FppCamera } from '../camera/fpp-camera.js';
@@ -75,6 +75,8 @@ export interface GameMode {
   readonly transformsBy: 'local' | 'mode';
   /** Whether a form without a rifle may use its attack (the eagle's dive). */
   readonly formAttacks: boolean;
+  /** The animals the rules allow, for the choice wheel of the T key. Undefined: every animal that loaded. */
+  readonly allowedAnimals?: readonly FormId[];
   /** Adds the other characters and the mode's HUD pieces. Called once, before the loop starts. */
   attach(ctx: ModeContext): void;
   /** Called after every fixed step (player, weapon and actors have stepped). */
@@ -84,6 +86,8 @@ export interface GameMode {
   onLocalShot(shot: LocalShot): void;
   /** The T key was pressed. Only called when `transformsBy` is `mode`. */
   onTransformKey(): void;
+  /** Makes id the animal that the next change of form turns the player into. False when it cannot be used. */
+  selectAnimal(id: FormId): boolean;
   /** The answer of the simulation to a change of form. */
   onTransformResult(result: TransformResult): void;
   /** The key hints for the HUD while the player is in this form. */

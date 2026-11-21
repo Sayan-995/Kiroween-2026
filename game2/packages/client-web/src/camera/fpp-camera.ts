@@ -23,6 +23,8 @@ export interface FppCamera {
   setYaw(yaw: number): void;
   /** Tilts the view to pitch (radians, positive looks up) at once. */
   setPitch(pitch: number): void;
+  /** While frozen the mouse does not turn the view (a menu uses the mouse). */
+  setLookFrozen(frozen: boolean): void;
   /** Multiplies the mouse sensitivity, so a zoomed view turns at the same on-screen speed. */
   setLookScale(scale: number): void;
   /** Puts the camera at the eyes of a character standing at `feet`. */
@@ -39,12 +41,13 @@ export function createFppCamera(canvas: HTMLCanvasElement, doc: Document, option
   let pitch = 0;
   let punch = 0;
   let lookScale = 1;
+  let lookFrozen = false;
   let attached = false;
 
   const isLocked = (): boolean => doc.pointerLockElement === canvas;
 
   const onMouseMove = (event: MouseEvent): void => {
-    if (!isLocked()) return;
+    if (!isLocked() || lookFrozen) return;
     const sensitivity = options.lookSensitivity * lookScale;
     // Moving the mouse right turns the view right, which is a negative yaw (forward is -Z at yaw 0).
     yaw -= event.movementX * sensitivity;
@@ -90,6 +93,9 @@ export function createFppCamera(canvas: HTMLCanvasElement, doc: Document, option
     },
     kick(pitchRad: number): void {
       punch += pitchRad;
+    },
+    setLookFrozen(frozen: boolean): void {
+      lookFrozen = frozen;
     },
     setLookScale(scale: number): void {
       lookScale = scale;
