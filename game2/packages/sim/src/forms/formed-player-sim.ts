@@ -17,8 +17,11 @@ export interface FormedPlayerSimDeps {
   /** Feet position where the player starts and respawns. */
   readonly spawn: Vec3;
   readonly registry: FormRegistry;
-  /** The forms the player may change into, the soldier included. Defaults to all of them. */
-  readonly enabledForms?: readonly FormId[];
+  /**
+   * The forms the player may change into, the soldier included. Defaults to all of them. A function is asked at each
+   * change of form, so the list can grow during play (for example when a form's model arrives later).
+   */
+  readonly enabledForms?: readonly FormId[] | (() => readonly FormId[]);
   /** The player's actor id: the physics lets every body of this player pass through the player's own obstacle. */
   readonly owner?: string;
 }
@@ -50,6 +53,8 @@ export interface FormedPlayerSim extends PlayerSim {
   readonly diveCooldown: { readonly ticksLeft: number; readonly ticksTotal: number };
   readonly diveActive: boolean;
   readonly diveDirection: Vec3 | undefined;
+  /** Share (0 to 1) of the full charge of the jump being charged or flown; undefined when there is none. */
+  readonly jumpCharge: number | undefined;
   /** Ends a running dive, for example after it hit something. */
   endDive(): void;
   readonly biteCooldown: { readonly ticksLeft: number; readonly ticksTotal: number };
@@ -78,7 +83,8 @@ const NEUTRAL = (yaw: number, pitch: number): InputFrame => ({
 
 export function createFormedPlayerSim(deps: FormedPlayerSimDeps): FormedPlayerSim {
   const { world, bounds, registry } = deps;
-  const enabled = deps.enabledForms ?? registry.ids();
+  const listed = deps.enabledForms;
+  const enabledNow = typeof listed === 'function' ? listed : (): readonly FormId[] => listed ?? registry.ids();
   const soldier = registry.spec(SOLDIER_FORM);
   const hz = soldier.ground.fixedStepHz;
   const diveConfig = registry.dive();
@@ -111,7 +117,7 @@ export function createFormedPlayerSim(deps: FormedPlayerSimDeps): FormedPlayerSi
 
   /** Soldier to the chosen animal and back; without a choice, the next enabled form in the registry's order. */
   const targetOf = (from: FormId): FormId => {
-    if (animal === undefined) return registry.next(from, enabled);
+    if (animal === undefined) return registry.next(from, enabledNow());
     return from === SOLDIER_FORM ? animal : SOLDIER_FORM;
   };
 
@@ -127,6 +133,7 @@ export function createFormedPlayerSim(deps: FormedPlayerSimDeps): FormedPlayerSi
   }
 
   function transform(): TransformResult {
+    const enabled = enabledNow();
     if (enabled.length < 2) return { ok: false, reason: 'disabled' };
     if (lockLeft > 0) return { ok: false, reason: 'locked' };
     const to = targetOf(form);
@@ -162,7 +169,9 @@ export function createFormedPlayerSim(deps: FormedPlayerSimDeps): FormedPlayerSi
     get transforming(): boolean {
       return lockLeft > 0;
     },
-    enabledForms: enabled,
+    get enabledForms(): readonly FormId[] {
+      return enabledNow();
+    },
     get animal(): FormId | undefined {
       return animal;
     },
@@ -170,7 +179,7 @@ export function createFormedPlayerSim(deps: FormedPlayerSimDeps): FormedPlayerSi
       return targetOf(form);
     },
     chooseAnimal(id: FormId): boolean {
-      if (id === SOLDIER_FORM || !enabled.includes(id)) return false;
+      if (id === SOLDIER_FORM || !enabledNow().includes(id)) return false;
       animal = id;
       return true;
     },
@@ -184,6 +193,9 @@ export function createFormedPlayerSim(deps: FormedPlayerSimDeps): FormedPlayerSi
     },
     get diveActive(): boolean {
       return active.diveActive;
+    },
+    get jumpCharge(): number | undefined {
+      return active.jumpCharge;
     },
     get diveDirection(): Vec3 | undefined {
       return active.diveDirection;

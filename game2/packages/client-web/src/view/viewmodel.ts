@@ -3,6 +3,7 @@ import {
   AnimationMixer,
   Box3,
   CanvasTexture,
+  DefaultLoadingManager,
   Euler,
   Group,
   LoadingManager,
@@ -136,6 +137,8 @@ export async function loadViewmodel(url: string, deps: ViewmodelDeps): Promise<V
   const texturesUrl = new URL('textures/', new URL(url, location.href)).href;
   // With a texture source, the FBX's own pictures are not fetched while parsing; they are loaded afterwards, compressed when possible.
   const manager = new LoadingManager();
+  // Same URLs as every other loader, so the weapon is read from a downloaded asset pack when one holds it.
+  manager.setURLModifier((url) => DefaultLoadingManager.resolveURL(url));
   const deferred = deps.textures === undefined ? undefined : new DeferredTextureLoader(manager);
   if (deferred !== undefined) manager.addHandler(/\.(png|jpe?g)$/i, deferred);
   const loader = new FBXLoader(manager).setResourcePath(texturesUrl);

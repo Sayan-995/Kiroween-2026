@@ -88,6 +88,23 @@ export interface BiteConfig {
   readonly heightRatio: number;
 }
 
+/**
+ * Holding the jump key aims the jump: its landing starts where the plain jump lands, W and S move it farther and closer
+ * and A and D move it left and right, at `aimSpeed` m/s; the jump follows when the key is let go. The farthest jump takes
+ * off at `maxForwardSpeed` and rises to `maxJumpHeight`. A tap gives the plain jump (`jumpForwardSpeed`, `ground.jumpHeight`).
+ */
+export interface JumpChargeConfig {
+  readonly maxForwardSpeed: number;
+  readonly maxJumpHeight: number;
+  readonly aimSpeed: number;
+}
+
+/** The landing of a jump hurts every character within `radius` metres of the feet. */
+export interface SlamConfig {
+  readonly damage: number;
+  readonly radius: number;
+}
+
 export interface ChaseConfig {
   /** Distance behind the bird and height above it while it flies. */
   readonly distance: number;
@@ -123,6 +140,8 @@ export interface FormAsset {
   /** Folder under `assets/`, and under `public/assets/` after `pnpm assets:prepare`. */
   readonly folder: string;
   readonly model: string;
+  /** Source icon file in the folder (a game-icons.net SVG). `assets:prepare` recolours it to `/assets/ui/<formId>.svg` for the transform wheel. */
+  readonly icon?: string;
   /** Further files the body uses (for example skin pictures), by role, as paths inside the folder. Copied with the model. */
   readonly files?: Readonly<Record<string, string>>;
 }
@@ -144,10 +163,25 @@ export interface FormSpec {
   readonly turnsToMove: boolean;
   /** The controls of the form, as a line for the HUD. The transform key is added by the game. */
   readonly keyHint: string;
+  /** How fast a chase-view animal turns to face where it walks on the ground (degrees per second). Default 540. */
+  readonly turnRateDegPerSec?: number;
+  /**
+   * A standing animal asked to walk more than this many degrees away from where it faces first turns on the spot
+   * (at `turnRateDegPerSec`, without moving), then walks. Without it, it turns while it walks.
+   */
+  readonly turnInPlaceAboveDeg?: number;
+  /** A jump also pushes the animal forward, where it faces, at least this fast (m/s). Keep `airAcceleration` low so it carries. */
+  readonly jumpForwardSpeed?: number;
+  /** After landing from a jump the animal stays put this long (seconds), the keys ignored: its landing plays. */
+  readonly jumpLandSeconds?: number;
+  /** The jump key first crouches the animal this long (seconds) on the spot, the keys ignored; then it leaves the ground. */
+  readonly jumpWindupSeconds?: number;
+  readonly jumpCharge?: JumpChargeConfig;
   readonly flight?: FlightConfig;
   readonly dive?: DiveConfig;
   /** A walker with a bite uses Space for it instead of jumping. */
   readonly bite?: BiteConfig;
+  readonly slam?: SlamConfig;
   readonly chase?: ChaseConfig;
   readonly posture?: PostureConfig;
   readonly asset?: FormAsset;
@@ -254,6 +288,8 @@ const biteSchema = z.strictObject({
   heightRatio: z.number().min(0).max(1),
 });
 
+const slamSchema = z.strictObject({ damage: positive(100000), radius: positive(20) });
+
 const formSchema = z
   .strictObject({
     heightMeters: z.number().min(0.2).max(5),
@@ -262,10 +298,17 @@ const formSchema = z
     aimHeightRatio: z.number().min(0.05).max(1),
     locomotion: z.enum(['walker', 'flier']),
     keyHint: z.string().max(120).default(''),
+    turnRateDegPerSec: z.number().min(10).max(1080).optional(),
+    turnInPlaceAboveDeg: z.number().min(1).max(180).optional(),
+    jumpForwardSpeed: z.number().min(0).max(50).optional(),
+    jumpLandSeconds: z.number().min(0).max(5).optional(),
+    jumpWindupSeconds: z.number().min(0).max(2).optional(),
+    jumpCharge: z.strictObject({ maxForwardSpeed: nonNegative(50), maxJumpHeight: positive(50), aimSpeed: positive(100) }).optional(),
     asset: z
       .strictObject({
         folder: z.string().min(1),
         model: z.string().min(1),
+        icon: z.string().min(1).optional(),
         files: z.record(z.string().regex(/^[a-z][a-zA-Z0-9-]{0,31}$/), z.string().min(1).regex(/^[^.][^:]*$/, 'a path inside the folder')).optional(),
       })
       .optional(),
@@ -282,6 +325,7 @@ const formSchema = z
     flight: flightSchema.optional(),
     dive: diveSchema.optional(),
     bite: biteSchema.optional(),
+    slam: slamSchema.optional(),
     chase: z
       .strictObject({
         distance: positive(50),
@@ -296,7 +340,8 @@ const formSchema = z
   })
   .refine((f) => f.locomotion !== 'flier' || f.flight !== undefined, { path: ['flight'], message: 'a flier needs a flight section' })
   .refine((f) => f.view !== 'chase' || f.chase !== undefined, { path: ['chase'], message: 'a chase view needs a chase section' })
-  .refine((f) => f.bite === undefined || f.locomotion === 'walker', { path: ['bite'], message: 'only a walker can bite' });
+  .refine((f) => f.bite === undefined || f.locomotion === 'walker', { path: ['bite'], message: 'only a walker can bite' })
+  .refine((f) => f.jumpCharge === undefined || (f.jumpWindupSeconds ?? 0) > 0, { path: ['jumpCharge'], message: 'a charged jump needs jumpWindupSeconds: it charges in the crouch' });
 
 const fileSchema = z.strictObject({
   transform: z.strictObject({ lockSeconds: nonNegative(10), effectSeconds: positive(10), cameraBlendSeconds: nonNegative(10) }).optional(),
@@ -346,15 +391,23 @@ export function resolveFormsConfig(raw: unknown, soldierGround: MovementConfig):
         // An animal seen from behind (or in the air) faces where it moves; only a first-person walker keeps the aim heading.
         turnsToMove: data.locomotion === 'flier' || data.view === 'chase',
         keyHint: data.keyHint,
+        ...(data.turnRateDegPerSec === undefined ? {} : { turnRateDegPerSec: data.turnRateDegPerSec }),
+        ...(data.turnInPlaceAboveDeg === undefined ? {} : { turnInPlaceAboveDeg: data.turnInPlaceAboveDeg }),
+        ...(data.jumpForwardSpeed === undefined ? {} : { jumpForwardSpeed: data.jumpForwardSpeed }),
+        ...(data.jumpLandSeconds === undefined ? {} : { jumpLandSeconds: data.jumpLandSeconds }),
+        ...(data.jumpWindupSeconds === undefined ? {} : { jumpWindupSeconds: data.jumpWindupSeconds }),
+        ...(data.jumpCharge ? { jumpCharge: Object.freeze({ ...data.jumpCharge }) } : {}),
         ...(data.flight ? { flight: Object.freeze({ ...data.flight }) } : {}),
         ...(data.dive ? { dive: Object.freeze({ ...data.dive }) } : {}),
         ...(data.bite ? { bite: Object.freeze({ ...data.bite }) } : {}),
+        ...(data.slam ? { slam: Object.freeze({ ...data.slam }) } : {}),
         ...(data.chase ? { chase: Object.freeze({ ...data.chase }) } : {}),
         ...(data.asset
           ? {
               asset: Object.freeze({
                 folder: data.asset.folder,
                 model: data.asset.model,
+                ...(data.asset.icon === undefined ? {} : { icon: data.asset.icon }),
                 ...(data.asset.files === undefined ? {} : { files: Object.freeze({ ...data.asset.files }) }),
               }),
             }

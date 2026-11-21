@@ -30,6 +30,8 @@ export type {
   WeaponStep,
 } from './weapon-sim.js';
 export type { NpcTarget } from './npc-actor.js';
+export { chargedLaunch, flatJumpDistance, predictLanding } from './forms/charged-jump.js';
+export type { JumpLaunch, PredictedLanding } from './forms/charged-jump.js';
 export { createFormRegistry } from './forms/form-registry.js';
 export type { FormRegistry } from './forms/form-registry.js';
 export { DEFAULT_TRANSFORM_SETTINGS, createSoldierSpec, resolveFormsConfig } from './forms/form-spec.js';
@@ -42,8 +44,10 @@ export type {
   FormSpec,
   FormsConfig,
   FormsConfigError,
+  JumpChargeConfig,
   LocomotionKind,
   PostureConfig,
+  SlamConfig,
   TransformSettings,
   ViewKind,
 } from './forms/form-spec.js';

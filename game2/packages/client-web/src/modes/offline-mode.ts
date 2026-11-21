@@ -1,3 +1,4 @@
+import { SOLDIER_FORM } from '@game2/contracts';
 import type { ActorEvent, FormId, Vec3 } from '@game2/contracts';
 import type { FormSpec, NpcActor, NpcTarget, TransformResult } from '@game2/sim';
 import { createNpc, loadNpcConfig } from '../actors/npc-factory.js';
@@ -7,13 +8,8 @@ import { createNpcPanel } from '../hud/npc-panel.js';
 import type { NpcPanel } from '../hud/npc-panel.js';
 import type { GameMode, ModeContext } from './game-mode.js';
 
-export interface OfflineModeOptions {
-  /** The animal that T turns the player into, picked on the start screen. Undefined: the first one that loaded. */
-  readonly animal?: FormId | undefined;
-}
-
 /** One player against one NPC. No network. This is how the game worked before multiplayer. */
-export function createOfflineMode(options: OfflineModeOptions = {}): GameMode {
+export function createOfflineMode(): GameMode {
   let ctx: ModeContext | undefined;
   let npc: NpcActor | undefined;
   let panel: NpcPanel | undefined;
@@ -30,10 +26,8 @@ export function createOfflineMode(options: OfflineModeOptions = {}): GameMode {
 
     attach(context) {
       ctx = context;
-      const chosen = applyAnimalChoice(context.sim, options.animal);
-      if (options.animal !== undefined && chosen !== options.animal && context.sim.enabledForms.length > 1) {
-        context.hud.addWarning(`The ${options.animal} is not available${chosen === undefined ? '' : `, T turns you into the ${chosen}`}.`);
-      }
+      // The first animal that loaded is the one T turns the player into, until the wheel picks another.
+      applyAnimalChoice(context.sim, undefined);
       const registry = context.registry;
       if (registry === undefined) {
         context.hud.addWarning('The NPC needs the character models, which did not load.');
@@ -71,13 +65,16 @@ export function createOfflineMode(options: OfflineModeOptions = {}): GameMode {
 
     onTransformKey() {},
 
+    selectAnimal(id: FormId) {
+      return ctx?.sim.chooseAnimal(id) ?? false;
+    },
+
     onTransformResult(result: TransformResult) {
       if (!result.ok && result.reason === 'no-room') ctx?.hud.showNotice('No room to change back here', 2);
     },
 
     keyHint(spec: FormSpec) {
-      const target = ctx?.sim.nextForm;
-      const next = target === undefined || target === spec.id ? '' : `  T ${target}`;
+      const next = spec.id === SOLDIER_FORM ? '  Hold T animals' : '  T soldier';
       return `${spec.keyHint}${next}  N respawn NPC`;
     },
 

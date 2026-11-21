@@ -1,10 +1,10 @@
 {
   "sourceFolder": "Npc2",
   "model": "a_soldier_mercenary_with_helmet_and_yellow_visor.fbx",
-  "selfLight": 0.5,
+  "selfLight": 3,
   "rifleGrip": {
     "position": [0, 0.08, 0],
-    "axes": { "x": [0.688, -0.408, 0.6], "y": [0.662, 0.015, -0.749], "z": [0.297, 0.913, 0.281] }
+    "axes": { "x": [-0.091, -0.192, 0.977], "y": [0.992, -0.104, 0.072], "z": [0.088, 0.976, 0.2] }
   },
   "clips": {
     "idle": "rifle aiming idle.fbx",

@@ -11,7 +11,7 @@ export const DEFAULT_MOVEMENT_CONFIG: MovementConfig = Object.freeze({
   groundAcceleration: 50,
   airAcceleration: 15,
   gravity: 22,
-  jumpHeight: 1.25,
+  jumpHeight: 0.8,
   terminalFallSpeed: 50,
   capsuleRadius: 0.35,
   capsuleHeight: 1.76,

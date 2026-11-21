@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "maxPackBytes": 26214400,
+  "packs": [
+    {
+      "name": "world",
+      "background": false,
+      "folders": ["terrain", "basis"],
+      "files": ["spawn.json"]
+    },
+    {
+      "name": "weapon",
+      "background": false,
+      "folders": ["fpp"],
+      "files": []
+    },
+    {
+      "name": "character",
+      "background": false,
+      "folders": ["tpp"],
+      "files": []
+    },
+    {
+      "name": "extras",
+      "background": false,
+      "folders": ["m16", "trees", "animals", "transform", "water", "audio"],
+      "files": []
+    }
+  ]
+}

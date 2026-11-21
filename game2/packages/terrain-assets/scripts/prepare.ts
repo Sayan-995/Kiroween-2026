@@ -46,6 +46,21 @@ const transformTexture = join(assetsRoot, 'Transformation', 'textures', 'texture
 const transformTarget = join(publicAssets, 'transform');
 // GPU-compressed (KTX2) copies of the textures are made next to the plain ones, see config/texture-compression.json.
 const textureConfigPath = join(game2, 'config', 'texture-compression.json');
+// Kong (game2/king-kong-2005): the FBX names its pictures by absolute paths, some missing, so the client builds the
+// materials itself from these pictures. They are renamed so that the compression step tells normal maps from colour.
+const kongSource = join(game2, 'king-kong-2005');
+const kongModel = join(kongSource, 'source', 'Kong.fbx');
+const kongClips: readonly string[] = ['Orc Idle.fbx', 'Mutant Walking.fbx', 'Running.fbx', 'Unarmed Turn Right 90.fbx', 'Mutant Jump Attack.fbx'];
+const kongMaps: Readonly<Record<string, string>> = {
+  'body_color.jpg': 'KongBody_D.jpg',
+  'body_normal.jpg': 'KongBody_N.jpg',
+  'fur_color.png': 'KongFur_D.png',
+  'fur_normal.jpg': 'KongFur_N.jpg',
+  'eyes_color.jpg': 'KongEyes_D.jpg',
+  'eyes_normal.jpg': 'KongEyes_N.jpg',
+};
+const kongLicense = join(game2, 'config', 'kong-license.txt');
+const kongTarget = join(publicAssets, 'kong');
 // The water pack ("small flat cube of water", CC-BY-4.0), unzipped. The client uses its water picture and its roughness
 // noise on the sea, and its model (a flat 160 x 40 x 171 m slab of water, stretched over the map by the client) as the sea.
 const waterPackRoot = join(terrainSource, 'water');
@@ -77,6 +92,25 @@ function readGltfJson(path: string): unknown {
   return JSON.parse(bytes.subarray(20, 20 + jsonLength).toString('utf8'));
 }
 
+/** Pale omnitrix green of the wheel glyphs, matching the brighter fill of the lit wedge in the client. */
+const UI_ICON_COLOR = '#d6ffe4';
+
+/**
+ * Turns a game-icons.net SVG (a white shape over a black background square) into a wheel glyph: the opaque black
+ * background rectangle is dropped and every shape is filled with the pale green, so the icon is a transparent glyph
+ * the client can fade and glow. Keeps the viewBox and paths; only fills and the background rect change.
+ */
+function greenGlyphSvg(svg: string): string {
+  return svg
+    // Drop the full-size black background rectangle game-icons.net adds (the path that draws the 0,0 to width,height box).
+    .replace(/<path d="M0 0h512v512H0z"[^>]*><\/path>/i, '')
+    // Any explicit black fill becomes transparent; white (the shape) and any other fill becomes the pale green.
+    .replace(/fill="#000"/gi, 'fill="none"')
+    .replace(/fill="#fff"/gi, `fill="${UI_ICON_COLOR}"`)
+    // A stray fill-opacity on the (now removed) background is harmless; leave the shape's own attributes alone.
+    .replace(/<svg([^>]*)style="[^"]*"/i, '<svg$1');
+}
+
 const configPath = join(game2, 'config', 'collision-set.json');
 const configParsed = collisionSetSchema.safeParse(JSON.parse(readFileSync(configPath, 'utf8')));
 if (!configParsed.success) fail(`invalid ${configPath}: ${configParsed.error.message}`);
@@ -99,7 +133,7 @@ const tppParsed = z
   .strictObject({
     sourceFolder: z.string().min(1),
     model: z.string().min(1),
-    selfLight: z.number().min(0).max(1),
+    selfLight: z.number().min(0).max(3),
     rifleGrip: z.strictObject({
       position: z.tuple([z.number(), z.number(), z.number()]),
       axes: z.strictObject({
@@ -118,6 +152,9 @@ for (const name of tppFiles) {
   if (!existsSync(join(tppSource, name))) fail(`missing character file ${join(tppSource, name)}`);
 }
 
+for (const required of [kongModel, kongLicense, ...kongClips.map((name) => join(kongSource, 'animations', name)), ...Object.values(kongMaps).map((name) => join(kongSource, 'source', name))]) {
+  if (!existsSync(required)) fail(`missing Kong file ${required}`);
+}
 for (const required of [rifleModel, ...rifleMaps.map((name) => join(rifleSource, 'textures', name))]) {
   if (!existsSync(required)) fail(`missing rifle file ${required}`);
 }
@@ -129,22 +166,31 @@ interface AnimalCopy {
   readonly files: readonly string[];
 }
 const animalCopies: AnimalCopy[] = [];
+/** Form icons for the transform wheel, recoloured to a pale green transparent glyph under public/assets/ui. */
+const uiIcons: { readonly id: string; readonly source: string }[] = [];
 if (existsSync(formsManifest)) {
   const formsParsed = z
     .object({
       forms: z.record(
         z.string(),
-        z.object({ asset: z.object({ folder: z.string().min(1), model: z.string().min(1), files: z.record(z.string(), z.string().min(1)).optional() }).optional() }).passthrough(),
+        z.object({ asset: z.object({ folder: z.string().min(1), model: z.string().min(1), icon: z.string().min(1).optional(), files: z.record(z.string(), z.string().min(1)).optional() }).optional() }).passthrough(),
       ),
     })
     .passthrough()
     .safeParse(JSON.parse(readFileSync(formsManifest, 'utf8')));
   if (!formsParsed.success) fail(`invalid ${formsManifest}: ${formsParsed.error.message}`);
   for (const [formId, form] of Object.entries(formsParsed.data.forms)) {
-    if (form.asset === undefined) continue;
+    // Only glTF models list their files; an FBX form (Kong) is copied by its own block below.
+    if (form.asset === undefined || !/\.(gltf|glb)$/i.test(form.asset.model)) continue;
     const from = join(assetsRoot, form.asset.folder);
     const modelPath = join(from, form.asset.model);
     if (!existsSync(modelPath)) fail(`missing model file ${modelPath} (form ${formId})`);
+    // The wheel icon of the form (optional). Its source SVG is recoloured to a pale green glyph on a transparent background.
+    if (form.asset.icon !== undefined) {
+      const iconSource = join(from, form.asset.icon);
+      if (!existsSync(iconSource)) fail(`missing icon file ${iconSource} (form ${formId})`);
+      uiIcons.push({ id: formId, source: iconSource });
+    }
     const gltf = readGltfJson(modelPath) as { buffers?: { uri?: string }[]; images?: { uri?: string }[] };
     const referenced = [...(gltf.buffers ?? []), ...(gltf.images ?? [])].flatMap((entry) => (entry.uri === undefined || entry.uri.startsWith('data:') ? [] : [decodeURIComponent(entry.uri)]));
     // The extra files the body loads itself (skin pictures and the like), named in the form's `asset.files`.
@@ -228,11 +274,26 @@ for (const animal of animalCopies) {
     cpSync(join(animal.from, file), join(animal.to, file));
   }
 }
+rmSync(kongTarget, { recursive: true, force: true });
+mkdirSync(join(kongTarget, 'textures'), { recursive: true });
+cpSync(kongModel, join(kongTarget, 'Kong.fbx'));
+for (const name of kongClips) cpSync(join(kongSource, 'animations', name), join(kongTarget, name));
+cpSync(kongLicense, join(kongTarget, 'license.txt'));
+for (const [target, source] of Object.entries(kongMaps)) cpSync(join(kongSource, 'source', source), join(kongTarget, 'textures', target));
 // The panorama of the change of form.
 rmSync(transformTarget, { recursive: true, force: true });
 mkdirSync(transformTarget, { recursive: true });
 cpSync(transformTexture, join(transformTarget, 'panorama.jpeg'));
 cpSync(join(game2, 'config', 'spawn.json'), join(publicAssets, 'spawn.json'));
+
+// Wheel icons: one pale-green transparent glyph per form that names an icon, written as /assets/ui/<formId>.svg.
+const uiTarget = join(publicAssets, 'ui');
+rmSync(uiTarget, { recursive: true, force: true });
+if (uiIcons.length > 0) {
+  mkdirSync(uiTarget, { recursive: true });
+  for (const icon of uiIcons) writeFileSync(join(uiTarget, `${icon.id}.svg`), greenGlyphSvg(readFileSync(icon.source, 'utf8')));
+}
+
 writeFileSync(join(terrainTarget, 'terrain.collision.json'), built.value.manifestText);
 writeFileSync(join(terrainTarget, 'terrain.collision.bin'), built.value.binary);
 
@@ -247,6 +308,7 @@ const textureLines = await prepareTextures({
   treesFile: join(publicAssets, 'trees', 'trees.glb'),
   fppTarget,
   rifleTarget,
+  kongTarget,
   panoramaTarget: transformTarget,
   basisTarget: join(publicAssets, 'basis'),
   clientPackageJson: join(game2, 'packages', 'client-web', 'package.json'),
@@ -276,8 +338,10 @@ console.log(`Terrain copied to ${terrainTarget}`);
 console.log(`First-person weapon copied to ${fppTarget}`);
 console.log(`Third-person character (${tppFiles.length} files) copied to ${tppTarget}`);
 console.log(`Rifle copied to ${rifleTarget}`);
+console.log(`Kong copied to ${kongTarget}`);
 if (waterCopied) console.log(`Water pictures copied to ${waterTarget}`);
 console.log(`${animalCopies.length} animal model folder(s) copied to ${join(publicAssets, 'animals')}`);
+if (uiIcons.length > 0) console.log(`${uiIcons.length} wheel icon(s) recoloured to ${uiTarget}`);
 for (const line of describeLoadAssets(audioReports, groundReport)) console.log(line);
 for (const line of describeTextures(textureLines)) console.log(line);
 for (const line of describeMeshes(meshReports, publicAssets)) console.log(line);

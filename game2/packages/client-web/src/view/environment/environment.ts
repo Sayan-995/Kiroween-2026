@@ -1,5 +1,6 @@
 import {
   Color,
+  DefaultLoadingManager,
   DirectionalLight,
   FogExp2,
   HemisphereLight,
@@ -101,10 +102,19 @@ export interface Environment {
   castShadowsFrom(root: Object3D): void;
   /** A bullet or other impact at a world point. Splashes if the point is on water. */
   impactAt(x: number, y: number, z: number): void;
+  /**
+   * A heavy landing whose blow reaches `radius` metres. In large water it makes a big splash and returns the water
+   * surface height; on land it does nothing and returns undefined.
+   */
+  slamAt(x: number, y: number, z: number, radius: number): number | undefined;
+  /** Height of the water surface over a point (the sea, or a lake that is higher), or undefined where no water covers it. */
+  waterSurfaceAt(x: number, z: number): number | undefined;
   /** Debug: shows or hides the drawn trees. */
   toggleTrees(): void;
   /** Debug: switches the trees' shadows on or off. */
   toggleTreeShadows(): void;
+  /** Settles when the real trees are in the scene, or could not be made (then the terrain model's own trees stay). */
+  readonly treesReady: Promise<void>;
   dispose(): void;
 }
 
@@ -188,7 +198,8 @@ export interface GroundColorImage {
 }
 async function readGroundColor(doc: Document, url: string): Promise<GroundColorImage | undefined> {
   try {
-    const response = await fetch(url);
+    // Through three's loading manager, so a file from a downloaded asset pack is read from memory.
+    const response = await fetch(DefaultLoadingManager.resolveURL(url));
     if (!response.ok) return undefined;
     const bitmap = await createImageBitmap(await response.blob());
     const bytes = readImageBytes(doc, bitmap, 1024);
@@ -200,13 +211,17 @@ async function readGroundColor(doc: Document, url: string): Promise<GroundColorI
 }
 
 /** Starts the downloads of `createEnvironment`. Neither promise is reported as unhandled when the scenery is never built. */
-export function startEnvironmentDownloads(assetBase: string, doc: Document, textures?: TextureSource): EnvironmentDownloads {
+export function startEnvironmentDownloads(assetBase: string, doc: Document, textures?: TextureSource, treesAfter?: Promise<void>): EnvironmentDownloads {
   // `pnpm assets:prepare` writes a 1024 pixel copy for this; without it the full picture is read and shrunk here.
   const groundTextures = `${assetBase}/terrain/textures`;
   return {
     groundColor: startEarly(async () => (await readGroundColor(doc, `${groundTextures}/TerrainShader_baseColor.ground-1024.png`)) ?? (await readGroundColor(doc, `${groundTextures}/TerrainShader_baseColor.png`))),
-    trees: startEarly(() => downloadTreeModels(`${assetBase}/trees/trees.glb`, textures)),
-    sea: startEarly(() => loadSeaPack(assetBase, 8)),
+    // The tree file is in the extras pack: it is asked for once that pack is in, not before.
+    trees: startEarly(async () => {
+      await treesAfter;
+      return downloadTreeModels(`${assetBase}/trees/trees.glb`, textures);
+    }),
+    sea: startEarly(() => loadSeaPack(assetBase)),
   };
 }
 /** Sky, haze, sunlight with shadows, better ground, tree and rock materials, and scattered plants. Visual only. */
@@ -374,8 +389,12 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
   let presetTreeShadows = initialShadows === undefined ? true : initialShadows.enabled && initialShadows.treeShadows;
   let debugTreeShadows = true;
   let stopQuality: (() => void) | undefined;
-  try {
+  let disposed = false;
+  // The tree file comes with the background download pack, so the island does not wait for it: until the real trees
+  // are in, the terrain model's own trees are drawn.
+  const plantTrees = async (): Promise<void> => {
     const models = await loadTreeModels(downloads.trees, doc, maxAnisotropy, time);
+    if (disposed) return;
     // Far trees are crossed quads textured from a picture of each tree made now. If that is not possible the simplest mesh level stays.
     let impostors: TreeImpostors | undefined;
     try {
@@ -393,6 +412,7 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
     });
     forest = created;
     created.setShadows(presetTreeShadows && debugTreeShadows);
+    created.setVisible(treesShown);
     stopQuality = options.quality?.subscribe((next) => {
       created.setDistances(treeDistancesOf(next));
       presetTreeShadows = next.shadows.enabled && next.shadows.treeShadows;
@@ -405,9 +425,10 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
       const name = materialsOf(mesh)[0]?.name ?? '';
       if (LEAF_MATERIALS.includes(name) || TRUNK_MATERIALS.includes(name)) mesh.visible = false;
     });
-  } catch (cause) {
-    console.warn(`Tree models not used: ${String(cause)}`);
-  }
+    // The new trees change what the sun's shadow map holds.
+    renderer.shadowMap.needsUpdate = true;
+  };
+  const treesReady = plantTrees().catch((cause: unknown) => console.warn(`Tree models not used: ${String(cause)}`));
 
   // Light shafts, drifting pollen, and rings and splashes on the water.
   const atmosphere = createAtmosphere({
@@ -488,6 +509,7 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
   return {
     ground,
     treeSites: layout.sites,
+    treesReady,
     update(deltaSeconds, camera, feet): void {
       time.value += deltaSeconds;
       sky.setTime(time.value);
@@ -519,6 +541,18 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
       // so a bullet that stops there splashes on the surface above it.
       if (waterAt(x, z) && y < waterSample.height + 0.8 && y > waterSample.height - 1.6) waterEffects.splash(x, waterSample.height, z);
     },
+    slamAt(x, y, z, radius): number | undefined {
+      // Feet a little above the surface still splash, and so do feet on the bed of water up to about a body deep.
+      if (!waterAt(x, z) || y > waterSample.height + 0.8 || y < waterSample.height - 3) return undefined;
+      waterEffects.splash(x, waterSample.height, z, radius / 1.8);
+      return waterSample.height;
+    },
+    waterSurfaceAt(x, z): number | undefined {
+      const lake = waterAt(x, z) ? waterSample.height : undefined;
+      const seaLevel = sea === undefined ? undefined : SEA_LEVEL_M;
+      if (lake === undefined) return seaLevel;
+      return seaLevel === undefined ? lake : Math.max(lake, seaLevel);
+    },
     toggleTrees(): void {
       treesShown = !treesShown;
       forest?.setVisible(treesShown);
@@ -532,6 +566,7 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
       applyCharacterShadows(root);
     },
     dispose(): void {
+      disposed = true;
       stopQuality?.();
       stopWaterQuality?.();
       stopShadowQuality?.();

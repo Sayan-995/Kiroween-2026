@@ -1,7 +1,7 @@
 import type { ActorEvent, Bounds3, ByteSource, Clock, FormId, InputFrame, MovementConfig, PhysicsWorld, PhysicsWorldFactory, PlayerState, RayHit, Vec3 } from '@game2/contracts';
 import { SOLDIER_FORM } from '@game2/contracts';
 import { DEFAULT_RULE_NUMBERS, hitDamage } from '@game2/match-app';
-import { DEFAULT_WEAPON_CONFIG, createFormedPlayerSim, createStepAccumulator, createWeaponSim, findActorHit, isSprinting, resolveSpawn } from '@game2/sim';
+import { DEFAULT_WEAPON_CONFIG, chargedLaunch, createFormedPlayerSim, createStepAccumulator, createWeaponSim, findActorHit, isSprinting, predictLanding, resolveSpawn } from '@game2/sim';
 import type { FormedPlayerSim, TransformResult, WeaponEvent, WeaponState } from '@game2/sim';
 import { readCollisionFile } from '@game2/terrain-assets';
 import {
@@ -29,11 +29,15 @@ import { createFppCamera } from './camera/fpp-camera.js';
 import { createViewBlend } from './camera/view-blend.js';
 import { DEFAULT_CLIENT_OPTIONS, validateClientOptions } from './client-options.js';
 import type { ClientOptions } from './client-options.js';
+import { animalOptions } from './forms/animal-choice.js';
+import { createAnimalWheel } from './forms/animal-wheel.js';
 import { characterObstacles } from './forms/character-obstacles.js';
 import { createBiteAttack } from './forms/bite-attack.js';
 import { createDiveAttack } from './forms/dive-attack.js';
+import { createSlamAttack } from './forms/slam-attack.js';
 import { loadFormBodies } from './forms/form-bodies.js';
 import { loadForms } from './forms/forms-config.js';
+import { WHEEL_RADIUS_PX, createAnimalWheelView } from './hud/animal-wheel.js';
 import { createCreditsPanel } from './hud/credits-panel.js';
 import { createDiveIndicator } from './hud/dive-indicator.js';
 import { createHud } from './hud/hud.js';
@@ -52,6 +56,7 @@ import type { RifleAsset } from './view/character/rifle-asset.js';
 import { createEnvironment, startEnvironmentDownloads } from './view/environment/environment.js';
 import type { Environment } from './view/environment/environment.js';
 import { createImpactEffects } from './view/impact-effects.js';
+import { createLandingMarker } from './view/landing-marker.js';
 import { createPostProcessing } from './view/post-processing.js';
 import type { PostProcessing } from './view/post-processing.js';
 import { createRenderStats, formatRenderStats } from './view/render-stats.js';
@@ -99,6 +104,12 @@ export interface GameDeps {
   readonly testRoute?: TestRouteConfig;
   /** Told how far loading has got, and when the game starts or loading fails. */
   readonly loader?: LoadReporter;
+  /**
+   * Settles when the pack holding the third-person characters, the rifle, the animals, the trees and the transformation
+   * picture is in, or has failed. Those files are asked for after it, so they never load one by one beside the pack.
+   * Without it they are asked for at once. The game waits for them before it starts either way.
+   */
+  readonly extrasReady?: Promise<void>;
 }
 
 export interface GameHandle {
@@ -227,16 +238,29 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
 
   // Every model and picture starts downloading now, side by side instead of one after the other. Each is awaited
   // below where it is used, in the same order as before.
-  const sceneryDownloads = startEnvironmentDownloads(options.assetBase, doc, textures);
+  // The parts in the background download pack are asked for once it is in, so they never load file by file beside it.
+  const extrasReady = (deps.extrasReady ?? Promise.resolve()).catch(() => undefined);
+  const afterExtras = <T>(load: () => Promise<T>): Promise<T> => startEarly(extrasReady.then(load));
+  const sceneryDownloads = startEnvironmentDownloads(options.assetBase, doc, textures, extrasReady);
   const terrainUrl = `${options.assetBase}/terrain/scene.gltf`;
   const terrainLoad = startEarly(loadTerrainView(terrainUrl, textures));
   const collisionLoad = startEarly(readCollisionFile(deps.bytes, 'terrain.collision.json'));
   const viewmodelLoad = startEarly(loadViewmodel(`${options.assetBase}/fpp/weapon.fbx`, { warn: (message) => hud.addWarning(message), textures }));
-  const characterLoad = startEarly(loadCharacterAssets({ baseUrl: `${options.assetBase}/tpp` }));
-  const rifleLoad = startEarly(loadRifleAsset({ baseUrl: `${options.assetBase}/m16`, textures }));
-  // The animals' bodies. The soldier's body is made below from the character and the rifle.
-  const animalBodiesLoad = startEarly(loadFormBodies(forms, undefined, options.assetBase, textures));
-  const transformSkyLoad = startEarly(createTransformSky(scene, downloadTransformSky(`${options.assetBase}/transform/panorama.jpeg`, textures), forms.transform.effectSeconds));
+  const characterLoad = afterExtras(() => loadCharacterAssets({ baseUrl: `${options.assetBase}/tpp` }));
+  const rifleLoad = afterExtras(() => loadRifleAsset({ baseUrl: `${options.assetBase}/m16`, textures }));
+  // The animals' bodies. The soldier's body is made from the character and the rifle when both are in.
+  // The scenery and the physics world are made later; a body asks them only once the game runs.
+  const animalBodiesLoad = afterExtras(() =>
+    loadFormBodies(forms, undefined, options.assetBase, textures, {
+      slamWater: (x, y, z, radius) => scenery?.slamAt(x, y, z, radius),
+      secondsToLanding: (feet, velocity, gravity, airAcceleration) => predictLanding(world, feet, velocity, gravity, airAcceleration)?.seconds,
+    }),
+  );
+  const transformSkyLoad = afterExtras(() => createTransformSky(scene, downloadTransformSky(`${options.assetBase}/transform/panorama.jpeg`, textures), forms.transform.effectSeconds));
+  const rifleOrNothing: Promise<RifleAsset | undefined> = rifleLoad.catch((cause: unknown) => {
+    hud.addWarning(`Rifle model failed to load: ${String(cause)}`);
+    return undefined;
+  });
 
   // Terrain (visual). Without it nothing starts.
   deps.loader?.setProgress(0.28, 'DOWNLINKING ISLAND TOPOLOGY', 'Parsing 3D terrain glTF & KTX2 surface textures...');
@@ -319,6 +343,8 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   const impacts = createImpactEffects();
   scene.add(impacts.root);
   const tracers = createShotTracers();
+  const landingMarker = createLandingMarker();
+  scene.add(landingMarker.root);
   scene.add(tracers.root);
 
   // First-person weapon. The game stays playable (without the weapon picture) if it cannot be loaded.
@@ -332,32 +358,21 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     hud.addWarning(`Weapon model failed to load: ${String(cause)}`);
   }
 
-  // Other characters: one registry draws and steps whatever the mode adds (an NPC, remote players).
-  deps.loader?.setProgress(0.92, 'SYNCHRONIZING SQUAD & NETWORK AGENTS', 'Binding third-person skeletal animation models...');
+  // Other characters (an NPC, remote players), the animals, the transformation picture and the real trees: the game starts
+  // with all of them in, so everything is drawn together from the first frame.
+  deps.loader?.setProgress(0.92, 'SYNCHRONIZING SQUAD, WILDLIFE & FOREST', 'Binding third-person characters, the eagle and the trees...');
   await yieldToPage();
-  let actors: ActorRegistry | undefined;
-  let rifleAsset: RifleAsset | undefined;
-  let soldierBody: BodyFactory | undefined;
+  // One body per form. A form whose body fails to load is left out of the game, with a warning.
+  const bodies = new Map<FormId, BodyFactory>();
   try {
-    const characterAssets = await characterLoad;
-    // Their rifle. Without it they carry a plain box rifle.
-    try {
-      rifleAsset = await rifleLoad;
-    } catch (cause) {
-      hud.addWarning(`Rifle model failed to load: ${String(cause)}`);
-    }
-    soldierBody = createSoldierBodyFactory(characterAssets, rifleAsset);
+    // Without the rifle, characters carry a plain box rifle.
+    bodies.set(SOLDIER_FORM, createSoldierBodyFactory(await characterLoad, await rifleOrNothing));
   } catch (cause) {
     hud.addWarning(`Character failed to load: ${String(cause)}`);
   }
-  // A body for every form that can be drawn, the soldier first. A form whose body fails to load is left out of the game, with a warning.
   const animalBodies = await animalBodiesLoad;
-  const bodies = new Map<FormId, BodyFactory>();
-  if (soldierBody !== undefined) bodies.set(SOLDIER_FORM, soldierBody);
   for (const [id, body] of animalBodies.bodies) bodies.set(id, body);
-  const formBodies = { bodies, failures: animalBodies.failures };
-  for (const [id, reason] of formBodies.failures) hud.addWarning(`The form "${id}" is not available: ${reason}`);
-
+  for (const [id, reason] of animalBodies.failures) hud.addWarning(`The form "${id}" is not available: ${reason}`);
   // The panorama that fills the view during a change of form. The game works without it if it cannot be loaded.
   let transformSky: TransformSky | undefined;
   try {
@@ -365,6 +380,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   } catch (cause) {
     hud.addWarning(`The transformation picture failed to load: ${String(cause)}`);
   }
+  await scenery?.treesReady;
 
   // The first change of form would otherwise compile the animal's and the orb's shaders and upload the panorama mid-game.
   // Do it now, while loading. A failure here only means the first change of form may stutter.
@@ -376,7 +392,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       renderer,
       scene,
       camera,
-      bodies: formBodies.bodies.values(),
+      bodies: bodies.values(),
       extras: sky === undefined ? [] : [{ show: () => sky.showForWarmUp(), hide: () => sky.hideAfterWarmUp() }],
     });
   } catch (cause) {
@@ -419,21 +435,20 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     return undefined;
   }
 
-  if (formBodies.bodies.size > 0) {
-    // Bodies that lie along the ground (the snake) find it with a short ray straight down on the collision mesh.
-    const probeFrom = { x: 0, y: 0, z: 0 };
-    const down = { x: 0, y: -1, z: 0 };
-    const groundHeight = (x: number, z: number, fromY: number): number | undefined => {
-      probeFrom.x = x;
-      probeFrom.y = fromY;
-      probeFrom.z = z;
-      return world.raycast(probeFrom, down, GROUND_PROBE_DEPTH)?.point.y;
-    };
-    actors = createActorRegistry(formBodies.bodies, { showHealthBar: mode.showHealthBars, effectSeconds: forms.transform.effectSeconds, localId: mode.selfId, groundHeight });
-    scene.add(actors.root);
-  }
-  // The player may change into every form that can be drawn, when the mode allows it at all.
-  const enabledForms = mode.formsEnabled && actors !== undefined ? forms.ids().filter((id) => formBodies.bodies.has(id)) : [SOLDIER_FORM];
+  // Bodies that lie along the ground (the snake) find it with a short ray straight down on the collision mesh.
+  const probeFrom = { x: 0, y: 0, z: 0 };
+  const down = { x: 0, y: -1, z: 0 };
+  const groundHeight = (x: number, z: number, fromY: number): number | undefined => {
+    probeFrom.x = x;
+    probeFrom.y = fromY;
+    probeFrom.z = z;
+    return world.raycast(probeFrom, down, GROUND_PROBE_DEPTH)?.point.y;
+  };
+  const actors: ActorRegistry | undefined = createActorRegistry(bodies, { showHealthBar: mode.showHealthBars, effectSeconds: forms.transform.effectSeconds, localId: mode.selfId, groundHeight });
+  scene.add(actors.root);
+  // The player may change into every form that can be drawn, when the mode allows it at all. Asked at each change of
+  // form, so an animal becomes available as soon as its body has loaded.
+  const enabledForms = (): readonly FormId[] => (mode.formsEnabled ? forms.ids().filter((id) => id === SOLDIER_FORM || bodies.has(id)) : [SOLDIER_FORM]);
   const sim: FormedPlayerSim = createFormedPlayerSim({ world, bounds: mesh.bounds, spawn: spawn.value, registry: forms, enabledForms, owner: mode.selfId });
   // Characters cannot walk through each other: before every step the physics gets the bodies of all living characters.
   // The local player's own body is in the list too (the NPC must not walk through it); each character passes through its own.
@@ -637,6 +652,16 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
 
   // Forms: the dive hit test, the chase camera, the blend between views and the HUD pieces that depend on the form.
   const diveAttack = createDiveAttack({ sim, registry: forms, actors: () => actors, selfId: mode.selfId });
+  // The same switch that keeps the dive from starting where form attacks are not allowed.
+  const slamAttack = createSlamAttack({ sim, registry: forms, actors: () => actors, selfId: mode.selfId, hurts: mode.formAttacks });
+  const SHAKE_SECONDS = 0.45;
+  const SHAKE_METRES = 0.2;
+  let shakeLeft = 0;
+  /** 0 to 1: how far the chase camera has risen to look over Kong at the ground ahead while a jump charges. */
+  let chargeLift = 0;
+  /** Kong's heading on the last frame of a charge, so the view turns with him when A or D aims the jump. */
+  let chargeYaw: number | undefined;
+  const CHARGE_LIFT_SECONDS = 0.25;
   const diveIndicator = createDiveIndicator(doc, deps.hudRoot);
   // The snake's bite on Space: its hit test, its cooldown and the ring on the ground where it would land.
   const biteAttack = createBiteAttack({ sim, registry: forms, actors: () => actors, selfId: mode.selfId, onBite: () => hud.showNotice('Venom bite!', 1.2) });
@@ -699,6 +724,29 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   let controlsLocked = false;
   /** A change of form the mode asked for, fed to the simulation on the next step. */
   let pendingTransform = false;
+  /** The animal the wheel picked, turned into on the next step. Only used when the T key changes the form here (offline). */
+  let pickedTransform = false;
+  // T as the soldier opens a ring of animals; letting go of T changes into the lit one. The view stays still while it is open.
+  const wheelView = createAnimalWheelView(doc, deps.hudRoot);
+  const wheel = createAnimalWheel({
+    win,
+    doc,
+    options: () => animalOptions(forms, options.assetBase).filter((option) => sim.enabledForms.includes(option.id) && (mode.allowedAnimals?.includes(option.id) ?? true)),
+    canOpen: () => mode.formsEnabled && !controlsLocked && sim.form === SOLDIER_FORM && !sim.transforming,
+    onPick: (id) => {
+      if (!mode.selectAnimal(id)) {
+        hud.showNotice(`The ${id} is not available`, 2);
+        return;
+      }
+      if (mode.transformsBy === 'mode') mode.onTransformKey();
+      else pickedTransform = true;
+    },
+    onOpenChange: (open) => rig.setLookFrozen(open),
+    view: wheelView,
+    radius: WHEEL_RADIUS_PX,
+  });
+  // Load the animal icons now, so the first time T opens the wheel it does not fetch and decode them mid-frame.
+  wheelView.preload(animalOptions(forms, options.assetBase).flatMap((option) => (option.icon === undefined ? [] : [option.icon])));
   let moveFov = options.fovDeg;
   let last = clock.nowMs();
   let fps = 60;
@@ -724,13 +772,13 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     weapon,
     rig,
     registry: actors,
-    rifle: rifleAsset,
+    rifle: rifleOrNothing,
     player: () => current,
     scene,
     setMapMarkers: (markers) => miniMap.setMarkers(markers),
   };
   mode.attach(modeContext);
-  if (enabledForms.length > 1) applyFormUi(sim.form);
+  if (enabledForms().length > 1) applyFormUi(sim.form);
 
   if (deps.loader !== undefined) {
     await deps.loader.finish();
@@ -756,7 +804,11 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     for (let i = 0; i < plan.steps; i += 1) {
       const stepSpec = forms.spec(sim.form);
       // A form seen from behind aims at the point under the screen centre, a first-person form along its view.
-      const sampled = input.sample(rig.yaw, stepSpec.view === 'chase' ? chaseAimPitch(current.position) : rig.pitch);
+      const raw = input.sample(rig.yaw, stepSpec.view === 'chase' ? chaseAimPitch(current.position) : rig.pitch);
+      // The T press that opened the wheel belongs to the wheel; the animal it picked asks for the change of form instead.
+      const openedWheel = raw.transform && wheel.takeOpeningPress();
+      const sampled: InputFrame = { ...raw, transform: (raw.transform && !openedWheel) || pickedTransform, fire: raw.fire && !wheel.isOpen };
+      pickedTransform = false;
       // In a match the T key is a request to the room; the form changes when the mode says so.
       const modeDecides = mode.transformsBy === 'mode';
       if (modeDecides && sampled.transform) mode.onTransformKey();
@@ -784,18 +836,21 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       if (actors !== undefined) handleActorEvents(actors.step());
       diveAttack.step(previous, current);
       biteAttack.step(previous, current);
+      if (slamAttack.step(current)) shakeLeft = SHAKE_SECONDS;
       const modeStep = mode.onFixedStep(current);
       controlsLocked = modeStep.controls === 'locked';
       pendingTransform = modeStep.transform === true;
-      if (spec.view === 'first-person') {
-        director.step({ previous, current, frame: stepInput, weaponEvents: weaponStep.events });
-      } else {
-        // The soldier's footsteps stop with the soldier; an animal has its own sounds.
-        sound.setLoop('walk', false);
-        sound.setLoop('sprint', false);
-      }
+      director.step({ previous, current, frame: stepInput, weaponEvents: weaponStep.events, form: sim.form, motion: sim.motion });
       formSounds.stepLocal({ form: sim.form, motion: sim.motion, current });
-      if (actors !== undefined) formSounds.stepOthers(actors.snapshots(), mode.selfId, current.position);
+      formSounds.stepOthers(actors.snapshots(), mode.selfId, current.position);
+    }
+    // While a jump charges, A and D turn Kong to aim it: the view turns with him, so the marker stays ahead.
+    if (sim.jumpCharge !== undefined && current.grounded) {
+      const yawNow = sim.facing.yaw;
+      if (chargeYaw !== undefined) rig.setYaw(rig.yaw + (yawNow - chargeYaw));
+      chargeYaw = yawNow;
+    } else {
+      chargeYaw = undefined;
     }
     const view = forms.spec(sim.form);
     const chase = view.view === 'chase' ? view.chase : undefined;
@@ -815,9 +870,23 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       rig.update(camera, feet, deltaSeconds);
       viewmodel?.update(deltaSeconds, { speed, sprinting, grounded: current.grounded, aiming });
     } else {
-      chaseCamera.update(camera, feet, rig.yaw, rig.pitch, deltaSeconds, chase, !current.grounded);
+      // While a jump charges on the ground the camera eases up and back and looks down more, to see the landing marker over Kong.
+      const charging = sim.jumpCharge !== undefined && current.grounded;
+      chargeLift += ((charging ? 1 : 0) - chargeLift) * (1 - Math.exp(-deltaSeconds / CHARGE_LIFT_SECONDS));
+      const lifted =
+        chargeLift < 0.001
+          ? chase
+          : { ...chase, groundHeight: chase.groundHeight + 2.2 * chargeLift, groundDistance: chase.groundDistance + 1.5 * chargeLift, groundMaxPitchDeg: chase.groundMaxPitchDeg - 15 * chargeLift };
+      chaseCamera.update(camera, feet, rig.yaw, rig.pitch, deltaSeconds, lifted, !current.grounded);
     }
     viewBlend.apply(camera, deltaSeconds);
+    if (shakeLeft > 0) {
+      // A slight shake that dies out; the chase camera sets its position fresh each frame, so the offset does not build up.
+      shakeLeft = Math.max(0, shakeLeft - deltaSeconds);
+      const amount = (SHAKE_METRES * shakeLeft) / SHAKE_SECONDS;
+      camera.position.y += amount * Math.sin(shakeLeft * 90);
+      camera.position.x += 0.5 * amount * Math.sin(shakeLeft * 70);
+    }
     // A test spot over the whole map puts the camera away from the eyes; the look angles still come from the rig.
     const routeEye = route?.eye;
     if (routeEye !== undefined) camera.position.set(routeEye.x, routeEye.y, routeEye.z);
@@ -839,6 +908,24 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     }
     rig.setLookScale(Math.tan((worldFov * Math.PI) / 360) / Math.tan((options.fovDeg * Math.PI) / 360));
     impacts.update(now / 1000);
+    // A charged jump shows where it will land: from the launch it would get now while charging, from the real arc in the air.
+    const jumpCharge = sim.jumpCharge;
+    if (jumpCharge === undefined) {
+      landingMarker.hide();
+    } else {
+      let velocity = current.velocity;
+      if (current.grounded) {
+        const launch = chargedLaunch(view, jumpCharge);
+        const yaw = sim.facing.yaw;
+        velocity = { x: -Math.sin(yaw) * launch.forwardSpeed, y: launch.upSpeed, z: -Math.cos(yaw) * launch.forwardSpeed };
+      }
+      const landing = predictLanding(world, current.position, velocity, view.ground.gravity, view.ground.airAcceleration);
+      // The arc lands on the solid ground, which under see-through water is the bed: the marker floats on the surface instead.
+      const surface = landing === null ? undefined : scenery?.waterSurfaceAt(landing.point.x, landing.point.z);
+      if (landing === null) landingMarker.hide();
+      else if (surface !== undefined && surface > landing.point.y) landingMarker.show({ x: landing.point.x, y: surface, z: landing.point.z }, { x: 0, y: 1, z: 0 });
+      else landingMarker.show(landing.point, landing.normal);
+    }
     tracers.update(now / 1000);
     actors?.update(plan.alpha, deltaSeconds);
     skyCenter.x = feet.x;
@@ -911,6 +998,8 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       diveIndicator.dispose();
       biteIndicator.dispose();
       biteMarker.dispose();
+      wheel.dispose();
+      wheelView.dispose();
       transformSky?.dispose();
       actors?.dispose();
       doc.removeEventListener('visibilitychange', onVisibility);
@@ -951,7 +1040,8 @@ function mapPainter(scenery: Environment | undefined, world: PhysicsWorld, bound
       const shade = 0.55 + 0.45 * Math.max(0, Math.min(1, probe.normalY));
       const w = Math.max(0, Math.min(1, probe.water));
       const channel = (value: number, water: number): number => Math.round(Math.min(255, (value * 255 * shade) * (1 - w) + water * w));
-      return [channel(probe.r, 46), channel(probe.g, 118), channel(probe.b, 178)];
+      // A muted slate blue-grey for water, so it sits with the terrain instead of a bright saturated blue.
+      return [channel(probe.r, 74), channel(probe.g, 104), channel(probe.b, 124)];
     };
   }
   const top = bounds.max.y + 5;
