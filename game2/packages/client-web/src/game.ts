@@ -1,6 +1,7 @@
 import type { ActorEvent, ByteSource, Clock, FormId, InputFrame, MovementConfig, PhysicsWorldFactory, PlayerState, RayHit, Vec3 } from '@game2/contracts';
 import { SOLDIER_FORM } from '@game2/contracts';
-import { DEFAULT_DAMAGE_CONFIG, DEFAULT_WEAPON_CONFIG, createFormedPlayerSim, createStepAccumulator, createWeaponSim, damageFor, findActorHit, isSprinting, resolveSpawn } from '@game2/sim';
+import { DEFAULT_RULE_NUMBERS, hitDamage } from '@game2/match-app';
+import { DEFAULT_WEAPON_CONFIG, createFormedPlayerSim, createStepAccumulator, createWeaponSim, findActorHit, isSprinting, resolveSpawn } from '@game2/sim';
 import type { FormedPlayerSim, TransformResult, WeaponEvent, WeaponState } from '@game2/sim';
 import { readCollisionFile } from '@game2/terrain-assets';
 import {
@@ -571,7 +572,9 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     const along = (distance: number): Vec3 => ({ x: eye.x + direction.x * distance, y: eye.y + direction.y * distance, z: eye.z + direction.z * distance });
     if (actors !== undefined && actorHit !== null) {
       const head = actorHit.part === 'head';
-      const answer = actors.feed(actorHit.id)?.reportHit({ shooter: mode.selfId, target: actorHit.id, part: actorHit.part, damage: damageFor(actorHit.part, DEFAULT_DAMAGE_CONFIG) });
+      // Less damage from farther away, and never more than the cap. In a match the room works it out the same way.
+      const damage = hitDamage(DEFAULT_RULE_NUMBERS, actorHit.part, Math.round(actorHit.distance * 100));
+      const answer = actors.feed(actorHit.id)?.reportHit({ shooter: mode.selfId, target: actorHit.id, part: actorHit.part, damage, distanceMeters: actorHit.distance });
       // The marker shows once the actor says the hit counted: at once for the NPC, after the room's answer for a remote player.
       void Promise.resolve(answer).then((result) => {
         if (result?.accepted === true) hud.flashHit(head);

@@ -1,5 +1,6 @@
 import type { AppDefinition, Context, HashAlgorithm, Result } from '@syncengine/contracts';
 import { MATCH_ACTIONS } from './actions.js';
+import { hitDamage } from './damage.js';
 import { REFUSALS, formNotReady } from './refusals.js';
 import { MATCH_ID_PATTERN, SOLDIER, rulesFingerprint } from './rules.js';
 import type { MatchRules } from './rules.js';
@@ -11,8 +12,9 @@ import type { MatchAction, MatchPlayer, MatchRoom, MatchState } from './state.js
  * 2: rooms are created once, have a lobby that ends at `startsAt`, and players start on distinct spawn points.
  *    A player who leaves during the match goes absent and may rejoin.
  * 3: the `transform` action; animal forms last `maxFormMs`, need `formCooldownMs` between them, and cannot attack.
+ * 4: a hit carries `distanceCm`; its damage falls off with distance and is capped at `maxHitDamage`.
  */
-export const MATCH_APP_VERSION = 3;
+export const MATCH_APP_VERSION = 4;
 export const MATCH_APP_ID = 'game2-match';
 
 const OK: Result = { ok: true };
@@ -32,7 +34,6 @@ export interface MatchAppDeps {
 export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<MatchState, MatchAction> {
   const fingerprint = rulesFingerprint(rules, hash);
   const spawnCount = rules.spawnPoints.length;
-  const headDamage = rules.bodyDamage * rules.headMultiplier;
 
   function validate(state: MatchState, action: MatchAction, ctx: Context): Result {
     const me = getPlayer(state, ctx.actor);
@@ -125,7 +126,7 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
       case 'hit': {
         const target = getPlayer(state, action.payload.target);
         if (me === undefined || target === undefined) return state;
-        const health = Math.max(0, target.health - (action.payload.part === 'head' ? headDamage : rules.bodyDamage));
+        const health = Math.max(0, target.health - hitDamage(rules, action.payload.part, action.payload.distanceCm));
         if (health > 0) return withPlayer(state, action.payload.target, { ...target, health });
         // A dead player is the soldier again. The cooldown keeps running, so dying does not reset it.
         const dead: MatchPlayer = { ...target, health: 0, alive: false, diedAt: ctx.time, killer: ctx.actor, deaths: target.deaths + 1, form: SOLDIER };

@@ -17,6 +17,13 @@ export interface MatchRules {
   readonly bodyDamage: number;
   /** A head hit does `bodyDamage * headMultiplier`. */
   readonly headMultiplier: number;
+  /** Up to this distance (cm) a hit does full damage; see `hitDamage`. */
+  readonly falloffStartCm: number;
+  /** From this distance (cm) on a hit does `falloffMinPercent` of its damage. */
+  readonly falloffEndCm: number;
+  readonly falloffMinPercent: number;
+  /** No single hit takes more health than this. */
+  readonly maxHitDamage: number;
   readonly respawnDelayMs: number;
   /** Time after the match start or a respawn during which a player cannot be hit. */
   readonly spawnProtectionMs: number;
@@ -46,6 +53,10 @@ export const DEFAULT_RULE_NUMBERS: MatchRuleNumbers = Object.freeze({
   maxHealth: 100,
   bodyDamage: 20,
   headMultiplier: 2,
+  falloffStartCm: 1500,
+  falloffEndCm: 6000,
+  falloffMinPercent: 50,
+  maxHitDamage: 50,
   respawnDelayMs: 3000,
   spawnProtectionMs: 1500,
   maxPlayers: 16,
@@ -79,6 +90,10 @@ const ruleNumbersShape = {
   maxHealth: z.number().int().min(1).max(10_000),
   bodyDamage: z.number().int().min(1).max(10_000),
   headMultiplier: z.number().int().min(1).max(10),
+  falloffStartCm: z.number().int().min(0).max(100_000),
+  falloffEndCm: z.number().int().min(1).max(100_000),
+  falloffMinPercent: z.number().int().min(1).max(100),
+  maxHitDamage: z.number().int().min(1).max(10_000),
   respawnDelayMs: z.number().int().min(0).max(600_000),
   spawnProtectionMs: z.number().int().min(0).max(60_000),
   maxPlayers: z.number().int().min(1).max(32),
@@ -139,7 +154,8 @@ export function validateMatchRules(raw: unknown): Result<MatchRules, readonly Co
   const parsed = matchRulesSchema.safeParse(raw);
   if (!parsed.success) return err(issuesOf(parsed.error));
   const rules: MatchRules = Object.freeze({ ...parsed.data, animalForms: Object.freeze([...parsed.data.animalForms]), spawnPoints: Object.freeze(parsed.data.spawnPoints.map((p) => Object.freeze({ x: p.x, z: p.z }))) });
-  const errors = spawnListErrors(rules);
+  const errors = [...spawnListErrors(rules)];
+  if (rules.falloffEndCm <= rules.falloffStartCm) errors.push({ key: 'falloffEndCm', message: `must be greater than falloffStartCm (${rules.falloffStartCm})` });
   if (errors.length > 0) return err(errors);
   return ok(rules);
 }
@@ -153,6 +169,10 @@ export function rulesFingerprint(rules: MatchRules, hash: HashAlgorithm): string
     maxHealth: rules.maxHealth,
     bodyDamage: rules.bodyDamage,
     headMultiplier: rules.headMultiplier,
+    falloffStartCm: rules.falloffStartCm,
+    falloffEndCm: rules.falloffEndCm,
+    falloffMinPercent: rules.falloffMinPercent,
+    maxHitDamage: rules.maxHitDamage,
     respawnDelayMs: rules.respawnDelayMs,
     spawnProtectionMs: rules.spawnProtectionMs,
     maxPlayers: rules.maxPlayers,

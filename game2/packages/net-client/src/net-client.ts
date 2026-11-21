@@ -308,7 +308,9 @@ export function createNetClient(deps: NetClientDeps): MatchSession {
       return () => void shotListeners.delete(listener);
     },
     reportHit(hit: HitReport) {
-      return outcomeOf(sync.submit({ type: 'hit', payload: { target: hit.target, part: hit.part } }));
+      // The rules use whole centimetres. A distance that is not a finite number counts as point-blank.
+      const distanceCm = Number.isFinite(hit.distanceMeters) ? Math.min(1_000_000, Math.max(0, Math.round(hit.distanceMeters * 100))) : 0;
+      return outcomeOf(sync.submit({ type: 'hit', payload: { target: hit.target, part: hit.part, distanceCm } }));
     },
     requestRespawn() {
       return outcomeOf(sync.submit({ type: 'respawn', payload: {} }));
