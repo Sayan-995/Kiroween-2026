@@ -17,6 +17,12 @@ export interface Locomotion {
   readonly diveActive: boolean;
   /** Unit direction of the dive while it runs. */
   readonly diveDirection: Vec3 | undefined;
+  /** True while the lunge of a bite runs. */
+  readonly biteActive: boolean;
+  /** Horizontal unit direction of the bite while its lunge runs. */
+  readonly biteDirection: Vec3 | undefined;
+  /** Stops a bite from hitting again (it reached a target); the lunge itself runs to its end. */
+  endBite(): void;
   step(input: InputFrame): PlayerState;
   /** Takes over a character that another form was moving: same place and heading, no velocity. */
   enter(feet: Vec3, yaw: number, velocity?: Vec3): PlayerState;
@@ -34,6 +40,8 @@ export interface LocomotionDeps {
   readonly spawn: Vec3;
   /** The dive cooldown of this player, shared by every form. */
   readonly cooldown: Cooldown | undefined;
+  /** The bite cooldown of this player, shared by every form. */
+  readonly biteCooldown?: Cooldown | undefined;
   /** Whose body this is (an actor id); the physics lets a character pass through its own obstacle. */
   readonly owner?: string | undefined;
 }

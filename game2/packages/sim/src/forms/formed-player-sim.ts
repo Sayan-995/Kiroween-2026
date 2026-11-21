@@ -52,6 +52,13 @@ export interface FormedPlayerSim extends PlayerSim {
   readonly diveDirection: Vec3 | undefined;
   /** Ends a running dive, for example after it hit something. */
   endDive(): void;
+  readonly biteCooldown: { readonly ticksLeft: number; readonly ticksTotal: number };
+  /** True while the lunge of a bite runs. */
+  readonly biteActive: boolean;
+  /** Horizontal direction of a bite that can still hit; undefined otherwise. */
+  readonly biteDirection: Vec3 | undefined;
+  /** The running bite reached a target and hits nothing more. */
+  endBite(): void;
   /** The result of the last transform request since this was last called (it clears it), or undefined when there was none. */
   takeTransformResult(): TransformResult | undefined;
 }
@@ -77,13 +84,15 @@ export function createFormedPlayerSim(deps: FormedPlayerSimDeps): FormedPlayerSi
   const diveConfig = registry.dive();
   const cooldown: Cooldown | undefined = diveConfig === undefined ? undefined : createCooldown(Math.round(diveConfig.cooldownSeconds * hz));
   const lockTicks = Math.round(registry.transform.lockSeconds * hz);
+  const biteConfig = registry.bite();
+  const biteCooldown: Cooldown | undefined = biteConfig === undefined ? undefined : createCooldown(Math.round(biteConfig.cooldownSeconds * hz));
 
   const locomotions = new Map<FormId, Locomotion>();
   const locomotionOf = (id: FormId, spawn: Vec3): Locomotion => {
     let found = locomotions.get(id);
     if (found === undefined) {
       const spec = registry.spec(id);
-      const parts: LocomotionDeps = { world, bounds, spec, spawn, cooldown, owner: deps.owner };
+      const parts: LocomotionDeps = { world, bounds, spec, spawn, cooldown, biteCooldown, owner: deps.owner };
       found = spec.locomotion === 'flier' ? createFlier(parts) : createWalker(parts);
       locomotions.set(id, found);
     }
@@ -179,8 +188,26 @@ export function createFormedPlayerSim(deps: FormedPlayerSimDeps): FormedPlayerSi
     get diveDirection(): Vec3 | undefined {
       return active.diveDirection;
     },
+    biteCooldown: {
+      get ticksLeft(): number {
+        return biteCooldown?.ticksLeft ?? 0;
+      },
+      get ticksTotal(): number {
+        return biteCooldown?.ticksTotal ?? 0;
+      },
+    },
+    get biteActive(): boolean {
+      return active.biteActive;
+    },
+    get biteDirection(): Vec3 | undefined {
+      return active.biteDirection;
+    },
+    endBite(): void {
+      active.endBite();
+    },
     step(input: InputFrame): PlayerState {
       cooldown?.tick();
+      biteCooldown?.tick();
       if (input.transform) lastResult = transform();
       let frame = input;
       if (lockLeft > 0) {

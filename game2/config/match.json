@@ -19,7 +19,10 @@
     "animalForms": ["eagle", "snake"],
     "healthKitCount": 4,
     "healthKitPercent": 1,
-    "healthKitRespawnMs": 20000
+    "healthKitRespawnMs": 20000,
+    "biteDamage": 10,
+    "venomDamagePerSecond": 5,
+    "biteCooldownMs": 5000
   },
   "net": {
     "poseHz": 20,

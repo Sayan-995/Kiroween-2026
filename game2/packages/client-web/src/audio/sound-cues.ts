@@ -23,8 +23,8 @@ export interface Loop {
   readonly loopEnd: number;
 }
 
-export type OneShotId = 'shot' | 'reload' | 'reloadBolt' | 'jump' | 'land';
-export type LoopId = 'ambience' | 'walk' | 'sprint';
+export type OneShotId = 'shot' | 'reload' | 'reloadBolt' | 'jump' | 'land' | 'snakeBite' | 'snakeTransform';
+export type LoopId = 'ambience' | 'walk' | 'sprint' | 'snakeSlither';
 
 export const ONE_SHOTS: Readonly<Record<OneShotId, readonly Clip[]>> = Object.freeze({
   // gunshot1 holds several shots 1 to 1.5 s apart. Only the two slices with a single crack are used: the slices at 2.91 s and
@@ -40,6 +40,10 @@ export const ONE_SHOTS: Readonly<Record<OneShotId, readonly Clip[]>> = Object.fr
   jump: [{ file: 'jump1.mp3', gain: 0.8 }],
   // shortcut: no landing recording was provided, so this is one heavy step from the running file, slowed down, upgrade by adding a land sound.
   land: [{ file: 'running1.mp3', gain: 0.9, start: 7.08, duration: 0.3, rate: 0.75 }],
+  // The snake's strike, at the start of its lunge.
+  snakeBite: [{ file: 'snake_bite.ogg', gain: 0.8, jitter: 0.05 }],
+  // A hiss as a player turns into the snake.
+  snakeTransform: [{ file: 'snake_transform.ogg', gain: 0.7 }],
 });
 
 export const LOOPS: Readonly<Record<LoopId, Loop>> = Object.freeze({
@@ -49,6 +53,8 @@ export const LOOPS: Readonly<Record<LoopId, Loop>> = Object.freeze({
   walk: { file: 'walking2.wav', gain: 0.17, loopStart: 0, loopEnd: 0 },
   // The one stretch of the recording with evenly spaced steps: 7 steps about 0.34 s apart.
   sprint: { file: 'running1.mp3', gain: 0.5, loopStart: 21.04, loopEnd: 23.42 },
+  // The snake sliding over the ground, the whole file over and over while it moves.
+  snakeSlither: { file: 'Snake_walk.ogg', gain: 0.45, loopStart: 0, loopEnd: 0 },
 });
 
 /** Every file the cues use, so each is loaded once. */

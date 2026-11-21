@@ -49,6 +49,11 @@ export interface HitReport {
   readonly damage: number;
   /** Metres from the shooter to the point hit. Damage falls off with distance. */
   readonly distanceMeters: number;
+  /**
+   * Set for a venomous bite: after `damage` the target loses this much health every second until it is cured or dies.
+   * In a match the room's bite rule decides both numbers.
+   */
+  readonly venomPerSecond?: number;
 }
 
 export type ActorEvent =

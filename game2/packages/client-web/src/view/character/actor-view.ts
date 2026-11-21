@@ -1,7 +1,7 @@
 import type { ActorId, ActorSnapshot, FormId } from '@game2/contracts';
 import { Group, Vector3 } from 'three';
 import type { Object3D } from 'three';
-import type { ActorBody, BodyFactory } from './actor-body.js';
+import type { ActorBody, BodyFactory, GroundHeight } from './actor-body.js';
 import { createNameplate } from './nameplate.js';
 import { createTransformEffect } from './transform-effect.js';
 
@@ -40,6 +40,8 @@ export interface ActorViewOptions {
   readonly effectSeconds?: number;
   /** Name drawn over the character, read every frame. Shown even when the health bar is hidden. */
   readonly label?: () => string;
+  /** The ground under a point, for bodies that follow it (see `BodyFrame.groundHeight`). */
+  readonly groundHeight?: GroundHeight;
 }
 
 interface Holder {
@@ -126,7 +128,7 @@ export function createActorView(id: ActorId, bodies: ReadonlyMap<FormId, BodyFac
       }
 
       root.updateMatrixWorld(true);
-      shown?.body.update({ previous, current, yaw, pitch, deltaSeconds });
+      shown?.body.update({ previous, current, yaw, pitch, deltaSeconds, ...(options.groundHeight === undefined ? {} : { groundHeight: options.groundHeight }) });
 
       const label = options.label?.() ?? '';
       nameplate.set({ label, health: current.health, maxHealth: current.maxHealth, showBar: options.showHealthBar });

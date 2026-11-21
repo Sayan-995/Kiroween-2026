@@ -32,6 +32,15 @@ export interface MatchPlayer {
   readonly formSince: number;
   /** Logical time from which the next transformation into an animal is allowed. */
   readonly formReadyAt: number;
+  /**
+   * Null unless a venomous bite is working on the player. Otherwise the logical time from which `health` loses
+   * `venomDamagePerSecond` every whole second (see `venomHealthAt`). A health kit, a respawn or death ends it.
+   */
+  readonly poisonedAt: number | null;
+  /** Who bit the player last: the kill goes to that player when the venom kills. */
+  readonly poisonedBy: string | null;
+  /** Logical time from which this player may bite again. */
+  readonly biteReadyAt: number;
 }
 
 /** The room itself: when it was created, when the lobby ends, and who created it. */
@@ -72,7 +81,41 @@ export type MatchAction =
   | { readonly type: 'respawn'; readonly payload: Record<string, never> }
   | { readonly type: 'transform'; readonly payload: { readonly to: string } }
   | { readonly type: 'pickup'; readonly payload: { readonly kit: number } }
-  | { readonly type: 'start'; readonly payload: Record<string, never> };
+  | { readonly type: 'start'; readonly payload: Record<string, never> }
+  /** A venomous bite: some health at once, then the venom (see `MatchPlayer.poisonedAt`). */
+  | { readonly type: 'bite'; readonly payload: { readonly target: string } }
+  /** Records the death of `target`, whose venom has taken its last health. Any player in the room may send it. */
+  | { readonly type: 'succumb'; readonly payload: { readonly target: string } };
+
+/** What the venom functions need of a player. */
+export type VenomHolder = Pick<MatchPlayer, 'health' | 'poisonedAt'>;
+
+/**
+ * The player's health at logical time `time` with the venom counted: `health` minus `perSecond` for every whole
+ * `VENOM_TICK_MS` since `poisonedAt`, never below 0. Like the end of an animal form, the venom needs no timer.
+ */
+export function venomHealthAt(player: VenomHolder, time: number, perSecond: number, tickMs: number): number {
+  if (player.poisonedAt === null || time <= player.poisonedAt) return player.health;
+  const ticks = Math.floor((time - player.poisonedAt) / tickMs);
+  return Math.max(0, player.health - ticks * perSecond);
+}
+
+/** Logical time at which the venom takes the last health, or null when it never will (no venom, or none that hurts). */
+export function venomDeathAt(player: VenomHolder, perSecond: number, tickMs: number): number | null {
+  if (player.poisonedAt === null || perSecond <= 0) return null;
+  return player.poisonedAt + Math.ceil(player.health / perSecond) * tickMs;
+}
+
+/**
+ * The player with the venom of the past written into `health`, as of `time`: the whole seconds that have passed are
+ * taken off and `poisonedAt` moves on by as many, so the next second still comes at the same moment.
+ */
+export function settleVenom<T extends VenomHolder>(player: T, time: number, perSecond: number, tickMs: number): T {
+  if (player.poisonedAt === null || time <= player.poisonedAt) return player;
+  const ticks = Math.floor((time - player.poisonedAt) / tickMs);
+  if (ticks === 0) return player;
+  return { ...player, health: Math.max(0, player.health - ticks * perSecond), poisonedAt: player.poisonedAt + ticks * tickMs };
+}
 
 /**
  * The form the rules use at logical time `time`: the logged animal form until it reaches `maxFormMs`, then the

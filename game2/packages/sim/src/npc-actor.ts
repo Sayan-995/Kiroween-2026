@@ -104,6 +104,22 @@ export function createNpcActor(deps: NpcActorDeps): NpcActor {
   let pitch = 0;
   let lastShotTick = -Infinity;
   let pending: ActorEvent[] = [];
+  /** Health the venom of a bite takes every second; 0 while the NPC is not poisoned. It has no kit, so only death or a respawn cures it. */
+  let venomPerSecond = 0;
+  let venomTicks = 0;
+  const ticksPerSecond = Math.max(1, Math.round(deps.movement.fixedStepHz));
+
+  /** Takes health and reports it; the NPC dies at 0. */
+  function takeHealth(amount: number): void {
+    const taken = Math.min(health, amount);
+    health -= taken;
+    pending.push({ kind: 'damaged', actor: id, amount: taken, health });
+    if (health <= 0) {
+      alive = false;
+      venomPerSecond = 0;
+      pending.push({ kind: 'died', actor: id });
+    }
+  }
 
   function lineOfSight(eye: Vec3, aimPoint: Vec3): boolean {
     const direction = normalize({ x: aimPoint.x - eye.x, y: aimPoint.y - eye.y, z: aimPoint.z - eye.z });
@@ -163,6 +179,13 @@ export function createNpcActor(deps: NpcActorDeps): NpcActor {
   }
 
   function step(): ActorUpdate {
+    if (alive && venomPerSecond > 0) {
+      venomTicks += 1;
+      if (venomTicks >= ticksPerSecond) {
+        venomTicks = 0;
+        takeHealth(venomPerSecond);
+      }
+    }
     const events = pending;
     pending = [];
     const before = sim.state;
@@ -205,13 +228,13 @@ export function createNpcActor(deps: NpcActorDeps): NpcActor {
     },
     step,
     reportHit(hit: HitReport): HitResult {
-      if (!alive || hit.target !== id || hit.damage <= 0) return { accepted: false };
-      const taken = Math.min(health, hit.damage);
-      health -= taken;
-      pending.push({ kind: 'damaged', actor: id, amount: taken, health });
-      if (health <= 0) {
-        alive = false;
-        pending.push({ kind: 'died', actor: id });
+      const venom = hit.venomPerSecond ?? 0;
+      if (!alive || hit.target !== id || (hit.damage <= 0 && venom <= 0)) return { accepted: false };
+      if (hit.damage > 0) takeHealth(hit.damage);
+      // A second bite keeps the rhythm of the venom that is already working.
+      if (alive && venom > 0) {
+        if (venomPerSecond === 0) venomTicks = 0;
+        venomPerSecond = Math.max(venomPerSecond, venom);
       }
       return { accepted: true };
     },
@@ -221,6 +244,8 @@ export function createNpcActor(deps: NpcActorDeps): NpcActor {
       brain.reset();
       health = maxHealth;
       alive = true;
+      venomPerSecond = 0;
+      venomTicks = 0;
       pitch = 0;
       lastShotTick = -Infinity;
       pending = [{ kind: 'respawned', actor: id }];

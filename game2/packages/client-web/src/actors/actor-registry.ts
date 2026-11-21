@@ -1,7 +1,7 @@
 import type { ActorEvent, ActorFeed, ActorId, ActorSnapshot, FormId } from '@game2/contracts';
 import { Group } from 'three';
 import type { Object3D, Vector3 } from 'three';
-import type { BodyFactory } from '../view/character/actor-body.js';
+import type { BodyFactory, GroundHeight } from '../view/character/actor-body.js';
 import { createActorView } from '../view/character/actor-view.js';
 import type { ActorView } from '../view/character/actor-view.js';
 
@@ -50,6 +50,8 @@ export interface ActorRegistryOptions {
   readonly effectSeconds?: number;
   /** Id of the local player. Its body has no health bar. */
   readonly localId?: ActorId;
+  /** The ground under a point, for bodies that lie along it (the snake). */
+  readonly groundHeight?: GroundHeight;
 }
 
 export function createActorRegistry(bodies: ReadonlyMap<FormId, BodyFactory>, options: ActorRegistryOptions = {}): ActorRegistry {
@@ -72,6 +74,7 @@ export function createActorRegistry(bodies: ReadonlyMap<FormId, BodyFactory>, op
         showHealthBar: feed.id === options.localId ? false : showHealthBar,
         ...(options.effectSeconds === undefined ? {} : { effectSeconds: options.effectSeconds }),
         ...(feed.label === undefined ? {} : { label: () => feed.label?.() ?? '' }),
+        ...(options.groundHeight === undefined ? {} : { groundHeight: options.groundHeight }),
       });
       view.root.visible = first.hidden !== true;
       root.add(view.root);

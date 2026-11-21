@@ -72,6 +72,22 @@ export interface DiveConfig {
   readonly pullUpSpeed: number;
 }
 
+/** A venomous bite on Space: a short lunge toward where the player looks, which hurts the first character it reaches. */
+export interface BiteConfig {
+  /** Wait after a bite before the next one. */
+  readonly cooldownSeconds: number;
+  /** Health the bite takes at once (outside a match; in a match the room's rules decide). */
+  readonly damage: number;
+  /** Health the venom takes every second afterwards (outside a match). */
+  readonly venomPerSecond: number;
+  /** How long the lunge lasts. The body moves at its sprint speed meanwhile. */
+  readonly lungeSeconds: number;
+  /** How far in front of the head the bite reaches. */
+  readonly reach: number;
+  /** Height of the bite above the ground, as a share of the form's height. */
+  readonly heightRatio: number;
+}
+
 export interface ChaseConfig {
   /** Distance behind the bird and height above it while it flies. */
   readonly distance: number;
@@ -130,6 +146,8 @@ export interface FormSpec {
   readonly keyHint: string;
   readonly flight?: FlightConfig;
   readonly dive?: DiveConfig;
+  /** A walker with a bite uses Space for it instead of jumping. */
+  readonly bite?: BiteConfig;
   readonly chase?: ChaseConfig;
   readonly posture?: PostureConfig;
   readonly asset?: FormAsset;
@@ -227,6 +245,15 @@ const diveSchema = z.strictObject({
   pullUpSpeed: positive(100),
 });
 
+const biteSchema = z.strictObject({
+  cooldownSeconds: nonNegative(600),
+  damage: nonNegative(100000),
+  venomPerSecond: nonNegative(100000),
+  lungeSeconds: positive(5),
+  reach: positive(10),
+  heightRatio: z.number().min(0).max(1),
+});
+
 const formSchema = z
   .strictObject({
     heightMeters: z.number().min(0.2).max(5),
@@ -254,6 +281,7 @@ const formSchema = z
     ground: z.record(z.string(), z.number()),
     flight: flightSchema.optional(),
     dive: diveSchema.optional(),
+    bite: biteSchema.optional(),
     chase: z
       .strictObject({
         distance: positive(50),
@@ -267,7 +295,8 @@ const formSchema = z
       .optional(),
   })
   .refine((f) => f.locomotion !== 'flier' || f.flight !== undefined, { path: ['flight'], message: 'a flier needs a flight section' })
-  .refine((f) => f.view !== 'chase' || f.chase !== undefined, { path: ['chase'], message: 'a chase view needs a chase section' });
+  .refine((f) => f.view !== 'chase' || f.chase !== undefined, { path: ['chase'], message: 'a chase view needs a chase section' })
+  .refine((f) => f.bite === undefined || f.locomotion === 'walker', { path: ['bite'], message: 'only a walker can bite' });
 
 const fileSchema = z.strictObject({
   transform: z.strictObject({ lockSeconds: nonNegative(10), effectSeconds: positive(10), cameraBlendSeconds: nonNegative(10) }).optional(),
@@ -319,6 +348,7 @@ export function resolveFormsConfig(raw: unknown, soldierGround: MovementConfig):
         keyHint: data.keyHint,
         ...(data.flight ? { flight: Object.freeze({ ...data.flight }) } : {}),
         ...(data.dive ? { dive: Object.freeze({ ...data.dive }) } : {}),
+        ...(data.bite ? { bite: Object.freeze({ ...data.bite }) } : {}),
         ...(data.chase ? { chase: Object.freeze({ ...data.chase }) } : {}),
         ...(data.asset
           ? {

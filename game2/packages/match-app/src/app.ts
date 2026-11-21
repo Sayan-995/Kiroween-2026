@@ -2,9 +2,9 @@ import type { AppDefinition, Context, HashAlgorithm, Result } from '@syncengine/
 import { MATCH_ACTIONS } from './actions.js';
 import { hitDamage } from './damage.js';
 import { REFUSALS, formNotReady } from './refusals.js';
-import { MATCH_ID_PATTERN, SOLDIER, START_DELAY_MS, rulesFingerprint } from './rules.js';
+import { MATCH_ID_PATTERN, SOLDIER, START_DELAY_MS, VENOM_FORM, VENOM_TICK_MS, rulesFingerprint } from './rules.js';
 import type { MatchRules } from './rules.js';
-import { formAt, getPlayer, getPresentPlayer, hasEnded, hasStarted, playerCount } from './state.js';
+import { formAt, getPlayer, getPresentPlayer, hasEnded, hasStarted, playerCount, settleVenom, venomDeathAt, venomHealthAt } from './state.js';
 import type { MatchAction, MatchKit, MatchPlayer, MatchRoom, MatchState } from './state.js';
 
 /**
@@ -16,8 +16,10 @@ import type { MatchAction, MatchKit, MatchPlayer, MatchRoom, MatchState } from '
  * 5: the match ends `matchDurationMs` after the start; then hits, respawns and transformations are refused.
  * 6: health kits: placed on random spawn points at room creation; `pickup` heals and moves the kit.
  * 7: the `start` action: the host ends the lobby early, and the match (and the kits) start `START_DELAY_MS` later.
+ * 8: the snake's `bite` and its venom (health lost every second until a kit, a respawn or death), and `succumb`,
+ *    which records a death by venom.
  */
-export const MATCH_APP_VERSION = 7;
+export const MATCH_APP_VERSION = 8;
 export const MATCH_APP_ID = 'game2-match';
 
 const OK: Result = { ok: true };
@@ -40,6 +42,23 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
   const ended = (state: MatchState, ctx: Context): boolean => hasEnded(state, ctx.time, rules.matchDurationMs);
   /** Whole health a kit gives: the percent of the maximum, rounded down, at least 1. */
   const kitHealth = Math.max(1, Math.floor((rules.maxHealth * rules.healthKitPercent) / 100));
+  /** The venom stops working when the match ends, so the final health and scores stay as they were. */
+  const venomTime = (state: MatchState, time: number): number => (state.room === null ? time : Math.min(time, state.room.startsAt + rules.matchDurationMs));
+  const healthNow = (state: MatchState, player: MatchPlayer, time: number): number =>
+    venomHealthAt(player, venomTime(state, time), rules.venomDamagePerSecond, VENOM_TICK_MS);
+  /** Alive in the state and not yet killed by venom whose death has not been recorded. */
+  const livingAt = (state: MatchState, player: MatchPlayer, time: number): boolean => player.alive && healthNow(state, player, time) > 0;
+  const settled = (state: MatchState, player: MatchPlayer, time: number): MatchPlayer =>
+    settleVenom(player, venomTime(state, time), rules.venomDamagePerSecond, VENOM_TICK_MS);
+
+  /** `target` dies at `time`; the kill goes to `killerId` when that is another player of the room. */
+  function kill(state: MatchState, targetId: string, target: MatchPlayer, killerId: string | null, time: number): MatchState {
+    // A dead player is the soldier again, and the venom ends. The cooldown keeps running, so dying does not reset it.
+    const dead: MatchPlayer = { ...target, health: 0, alive: false, diedAt: time, killer: killerId, deaths: target.deaths + 1, form: SOLDIER, poisonedAt: null, poisonedBy: null };
+    const next = withPlayer(state, targetId, dead);
+    const killer = killerId === null || killerId === targetId ? undefined : getPlayer(next, killerId);
+    return killer === undefined || killerId === null ? next : withPlayer(next, killerId, { ...killer, kills: killer.kills + 1 });
+  }
 
   function validate(state: MatchState, action: MatchAction, ctx: Context): Result {
     const me = getPlayer(state, ctx.actor);
@@ -64,11 +83,11 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
         if (!hasStarted(state, ctx.time)) return refuse(REFUSALS.notStarted);
         if (ended(state, ctx)) return refuse(REFUSALS.ended);
         const shooter = getPresentPlayer(state, ctx.actor);
-        if (shooter === undefined || !shooter.alive) return refuse('The shooter is not alive.');
+        if (shooter === undefined || !livingAt(state, shooter, ctx.time)) return refuse('The shooter is not alive.');
         if (action.payload.target === ctx.actor) return refuse('A player cannot hit itself.');
         const target = getPresentPlayer(state, action.payload.target);
         if (target === undefined) return refuse('The target is not in the room.');
-        if (!target.alive) return refuse('The target is already dead.');
+        if (!livingAt(state, target, ctx.time)) return refuse('The target is already dead.');
         // Checked after the target, so a shot at nobody keeps its old answer; an eagle never fires, so this is rare.
         if (formAt(shooter, ctx.time, rules.maxFormMs) !== SOLDIER) return refuse(REFUSALS.transformedAttack);
         if (ctx.time < target.spawnedAt + rules.spawnProtectionMs) return refuse('The target is protected after its spawn.');
@@ -85,7 +104,7 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
         if (!hasStarted(state, ctx.time)) return refuse(REFUSALS.notStarted);
         if (ended(state, ctx)) return refuse(REFUSALS.ended);
         if (me === undefined || !me.present) return refuse('Not in the room.');
-        if (!me.alive) return refuse(REFUSALS.deadTransform);
+        if (!livingAt(state, me, ctx.time)) return refuse(REFUSALS.deadTransform);
         const to = action.payload.to;
         if (to !== SOLDIER && !rules.animalForms.includes(to)) return refuse(REFUSALS.unknownForm);
         if (to === formAt(me, ctx.time, rules.maxFormMs)) return refuse(REFUSALS.sameForm);
@@ -96,11 +115,36 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
         // Like a hit, the player's own game decides that it reached the kit; the rules check only the state.
         if (!hasStarted(state, ctx.time)) return refuse(REFUSALS.notStarted);
         if (ended(state, ctx)) return refuse(REFUSALS.ended);
-        if (me === undefined || !me.present || !me.alive) return refuse('The player is not alive.');
+        if (me === undefined || !me.present || !livingAt(state, me, ctx.time)) return refuse('The player is not alive.');
         const kit = state.kits[action.payload.kit];
         if (kit === undefined) return refuse(REFUSALS.noKit);
         if (ctx.time < kit.availableAt) return refuse(REFUSALS.kitNotReady);
-        if (me.health >= rules.maxHealth) return refuse(REFUSALS.healthFull);
+        // A kit always cures the venom, even when the health is still full.
+        if (me.poisonedAt === null && me.health >= rules.maxHealth) return refuse(REFUSALS.healthFull);
+        return OK;
+      }
+      case 'bite': {
+        if (!hasStarted(state, ctx.time)) return refuse(REFUSALS.notStarted);
+        if (ended(state, ctx)) return refuse(REFUSALS.ended);
+        const biter = getPresentPlayer(state, ctx.actor);
+        if (biter === undefined || !livingAt(state, biter, ctx.time)) return refuse('The biter is not alive.');
+        if (action.payload.target === ctx.actor) return refuse('A player cannot bite itself.');
+        const target = getPresentPlayer(state, action.payload.target);
+        if (target === undefined) return refuse('The target is not in the room.');
+        if (!livingAt(state, target, ctx.time)) return refuse('The target is already dead.');
+        if (formAt(biter, ctx.time, rules.maxFormMs) !== VENOM_FORM) return refuse(REFUSALS.notVenomous);
+        if (ctx.time < biter.biteReadyAt) return refuse(REFUSALS.biteNotReady);
+        if (ctx.time < target.spawnedAt + rules.spawnProtectionMs) return refuse('The target is protected after its spawn.');
+        return OK;
+      }
+      case 'succumb': {
+        // Not refused after the end: the venom stops at the end, so only a death before it can be recorded then.
+        if (!hasStarted(state, ctx.time)) return refuse(REFUSALS.notStarted);
+        if (me === undefined || !me.present) return refuse('Not in the room.');
+        const target = getPlayer(state, action.payload.target);
+        if (target === undefined) return refuse('The target is not in the room.');
+        if (!target.alive) return refuse('The target is already dead.');
+        if (target.poisonedAt === null || healthNow(state, target, ctx.time) > 0) return refuse(REFUSALS.venomNotDone);
         return OK;
       }
       case 'start': {
@@ -141,6 +185,9 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
           form: SOLDIER,
           formSince: 0,
           formReadyAt: 0,
+          poisonedAt: null,
+          poisonedBy: null,
+          biteReadyAt: 0,
         };
         // The kits are laid out once, when the room is created, and can be picked up from the match start.
         const kits = state.room === null ? placeKits(rules.healthKitCount, spawnCount, room.startsAt, ctx) : state.kits;
@@ -152,13 +199,31 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
         if (me === undefined) return state;
         return hasStarted(state, ctx.time) ? withPlayer(state, ctx.actor, { ...me, present: false }) : withoutPlayer(state, ctx.actor);
       case 'hit': {
-        const target = getPlayer(state, action.payload.target);
-        if (me === undefined || target === undefined) return state;
+        const found = getPlayer(state, action.payload.target);
+        if (me === undefined || found === undefined) return state;
+        // The venom of the past seconds first, so the hit takes its damage from the health the target has now.
+        const target = settled(state, found, ctx.time);
         const health = Math.max(0, target.health - hitDamage(rules, action.payload.part, action.payload.distanceCm));
         if (health > 0) return withPlayer(state, action.payload.target, { ...target, health });
-        // A dead player is the soldier again. The cooldown keeps running, so dying does not reset it.
-        const dead: MatchPlayer = { ...target, health: 0, alive: false, diedAt: ctx.time, killer: ctx.actor, deaths: target.deaths + 1, form: SOLDIER };
-        return withPlayer(withPlayer(state, action.payload.target, dead), ctx.actor, { ...me, kills: me.kills + 1 });
+        return kill(state, action.payload.target, target, ctx.actor, ctx.time);
+      }
+      case 'bite': {
+        const found = getPlayer(state, action.payload.target);
+        if (me === undefined || found === undefined) return state;
+        const bitten = withPlayer(state, ctx.actor, { ...me, biteReadyAt: ctx.time + rules.biteCooldownMs });
+        const target = settled(bitten, found, ctx.time);
+        const health = Math.max(0, target.health - rules.biteDamage);
+        if (health <= 0) return kill(bitten, action.payload.target, target, ctx.actor, ctx.time);
+        // A second bite keeps the venom's rhythm; the kill goes to whoever bit last.
+        const poisonedAt = rules.venomDamagePerSecond > 0 ? (target.poisonedAt ?? ctx.time) : null;
+        return withPlayer(bitten, action.payload.target, { ...target, health, poisonedAt, poisonedBy: poisonedAt === null ? null : ctx.actor });
+      }
+      case 'succumb': {
+        const target = getPlayer(state, action.payload.target);
+        if (target === undefined) return state;
+        // The death counts from the moment the venom took the last health, so the respawn wait is the same on every screen.
+        const diedAt = Math.min(ctx.time, venomDeathAt(target, rules.venomDamagePerSecond, VENOM_TICK_MS) ?? ctx.time);
+        return kill(state, action.payload.target, target, target.poisonedBy, diedAt);
       }
       case 'respawn': {
         if (me === undefined) return state;
@@ -172,17 +237,21 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
           spawnIndex: nextSpawnIndex(me.spawnIndex, spawnCount, ctx),
           respawns: me.respawns + 1,
           form: SOLDIER,
+          poisonedAt: null,
+          poisonedBy: null,
         });
       }
       case 'pickup': {
         const kit = state.kits[action.payload.kit];
         if (me === undefined || kit === undefined) return state;
-        const health = Math.min(rules.maxHealth, me.health + kitHealth);
+        // The kit heals and ends the venom.
+        const now = settled(state, me, ctx.time);
+        const health = Math.min(rules.maxHealth, now.health + kitHealth);
         // The kit moves to a point no other kit holds, and is back after the wait.
         const kits = state.kits.map((k, index) =>
           index === action.payload.kit ? { spot: otherSpot(state.kits, kit.spot, spawnCount, ctx), availableAt: ctx.time + rules.healthKitRespawnMs } : k,
         );
-        return withPlayer({ ...state, kits }, ctx.actor, { ...me, health });
+        return withPlayer({ ...state, kits }, ctx.actor, { ...now, health, poisonedAt: null, poisonedBy: null });
       }
       case 'transform': {
         if (me === undefined) return state;
@@ -232,6 +301,10 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
           return `picked up health kit ${action.payload.kit}`;
         case 'start':
           return 'started the match';
+        case 'bite':
+          return `bit ${action.payload.target}`;
+        case 'succumb':
+          return `recorded that ${action.payload.target} died of venom`;
       }
     },
   };

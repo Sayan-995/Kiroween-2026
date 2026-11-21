@@ -21,6 +21,7 @@ import type { Mesh, Object3D } from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createActorRegistry } from './actors/actor-registry.js';
 import type { ActorRegistry } from './actors/actor-registry.js';
+import { createFormSounds } from './audio/form-sounds.js';
 import { createSoundDirector } from './audio/sound-director.js';
 import type { SoundPlayer } from './audio/sound-player.js';
 import { createChaseCamera } from './camera/chase-camera.js';
@@ -29,6 +30,7 @@ import { createViewBlend } from './camera/view-blend.js';
 import { DEFAULT_CLIENT_OPTIONS, validateClientOptions } from './client-options.js';
 import type { ClientOptions } from './client-options.js';
 import { characterObstacles } from './forms/character-obstacles.js';
+import { createBiteAttack } from './forms/bite-attack.js';
 import { createDiveAttack } from './forms/dive-attack.js';
 import { loadFormBodies } from './forms/form-bodies.js';
 import { loadForms } from './forms/forms-config.js';
@@ -40,6 +42,7 @@ import { FIRST_RUN_RULE } from './quality/quality-preferences.js';
 import type { QualityController } from './quality/quality-controller.js';
 import { createPlayerInput } from './input/player-input.js';
 import type { GameMode, ModeContext } from './modes/game-mode.js';
+import { createBiteMarker } from './view/bite-marker.js';
 import { createCollisionOverlay } from './view/collision-overlay.js';
 import type { BodyFactory } from './view/character/actor-body.js';
 import { loadCharacterAssets } from './view/character/character-assets.js';
@@ -103,6 +106,8 @@ export interface GameHandle {
 }
 
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
+/** How far below its start a ray looks for the ground under a body part or the bite marker (metres). */
+const GROUND_PROBE_DEPTH = 4;
 
 /**
  * Lets a load run from now on, to be awaited later where its result is used; awaiting it still throws its failure.
@@ -415,7 +420,16 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   }
 
   if (formBodies.bodies.size > 0) {
-    actors = createActorRegistry(formBodies.bodies, { showHealthBar: mode.showHealthBars, effectSeconds: forms.transform.effectSeconds, localId: mode.selfId });
+    // Bodies that lie along the ground (the snake) find it with a short ray straight down on the collision mesh.
+    const probeFrom = { x: 0, y: 0, z: 0 };
+    const down = { x: 0, y: -1, z: 0 };
+    const groundHeight = (x: number, z: number, fromY: number): number | undefined => {
+      probeFrom.x = x;
+      probeFrom.y = fromY;
+      probeFrom.z = z;
+      return world.raycast(probeFrom, down, GROUND_PROBE_DEPTH)?.point.y;
+    };
+    actors = createActorRegistry(formBodies.bodies, { showHealthBar: mode.showHealthBars, effectSeconds: forms.transform.effectSeconds, localId: mode.selfId, groundHeight });
     scene.add(actors.root);
   }
   // The player may change into every form that can be drawn, when the mode allows it at all.
@@ -437,6 +451,8 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     sprintSpeed: movementConfig.sprintSpeed,
   });
   sound.setLoop('ambience', true);
+  // The animals' own sounds (the snake's slither, bite and hiss), for the local player and the others nearby.
+  const formSounds = createFormSounds(sound);
   let muted = false;
   const unlockSound = (): void => {
     sound.resume();
@@ -622,6 +638,25 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   // Forms: the dive hit test, the chase camera, the blend between views and the HUD pieces that depend on the form.
   const diveAttack = createDiveAttack({ sim, registry: forms, actors: () => actors, selfId: mode.selfId });
   const diveIndicator = createDiveIndicator(doc, deps.hudRoot);
+  // The snake's bite on Space: its hit test, its cooldown and the ring on the ground where it would land.
+  const biteAttack = createBiteAttack({ sim, registry: forms, actors: () => actors, selfId: mode.selfId, onBite: () => hud.showNotice('Venom bite!', 1.2) });
+  const biteIndicator = createDiveIndicator(doc, deps.hudRoot, { label: 'Bite', id: 'hud-bite', bottomPx: 96 });
+  const biteMarker = createBiteMarker();
+  scene.add(biteMarker.root);
+  const markerFrom = { x: 0, y: 0, z: 0 };
+  const markerDown = { x: 0, y: -1, z: 0 };
+  /** The ground point in front of the snake's head that a bite reaches, toward where the camera looks. */
+  const bitePoint = (feet: Vec3): Vec3 | undefined => {
+    const spec = forms.spec(sim.form);
+    const bite = spec.bite;
+    if (bite === undefined) return undefined;
+    const reach = spec.ground.sprintSpeed * bite.lungeSeconds + bite.reach;
+    markerFrom.x = feet.x - Math.sin(rig.yaw) * reach;
+    markerFrom.y = feet.y + 1.5;
+    markerFrom.z = feet.z - Math.cos(rig.yaw) * reach;
+    const ground = world.raycast(markerFrom, markerDown, GROUND_PROBE_DEPTH);
+    return { x: markerFrom.x, y: ground?.point.y ?? feet.y, z: markerFrom.z };
+  };
   const chaseCamera = createChaseCamera(world);
   const viewBlend = createViewBlend(forms.transform.cameraBlendSeconds);
   const applyFormUi = (id: string): void => {
@@ -636,6 +671,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     if (!result.ok) return;
     // The orb belongs to the change into an animal: the way back to the soldier has none.
     if (result.to !== SOLDIER_FORM) transformSky?.play();
+    formSounds.transformed(result.to);
     viewBlend.begin(camera);
     chaseCamera.reset();
     applyFormUi(result.to);
@@ -747,10 +783,19 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       for (const event of weaponStep.events) handleWeaponEvent(event, current);
       if (actors !== undefined) handleActorEvents(actors.step());
       diveAttack.step(previous, current);
+      biteAttack.step(previous, current);
       const modeStep = mode.onFixedStep(current);
       controlsLocked = modeStep.controls === 'locked';
       pendingTransform = modeStep.transform === true;
-      if (spec.view === 'first-person') director.step({ previous, current, frame: stepInput, weaponEvents: weaponStep.events });
+      if (spec.view === 'first-person') {
+        director.step({ previous, current, frame: stepInput, weaponEvents: weaponStep.events });
+      } else {
+        // The soldier's footsteps stop with the soldier; an animal has its own sounds.
+        sound.setLoop('walk', false);
+        sound.setLoop('sprint', false);
+      }
+      formSounds.stepLocal({ form: sim.form, motion: sim.motion, current });
+      if (actors !== undefined) formSounds.stepOthers(actors.snapshots(), mode.selfId, current.position);
     }
     const view = forms.spec(sim.form);
     const chase = view.view === 'chase' ? view.chase : undefined;
@@ -827,6 +872,12 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     });
 
     diveIndicator.update(sim.diveCooldown.ticksLeft, sim.diveCooldown.ticksTotal, movementConfig.fixedStepHz, view.dive !== undefined && mode.formAttacks);
+    biteIndicator.update(sim.biteCooldown.ticksLeft, sim.biteCooldown.ticksTotal, movementConfig.fixedStepHz, view.bite !== undefined);
+    // The ring shows where Space bites: red when a character is in reach, amber while the bite is not ready.
+    const biting = view.bite !== undefined && !controlsLocked && !sim.transforming;
+    const ringAt = biting ? bitePoint(feet) : undefined;
+    const ringState = sim.biteCooldown.ticksLeft > 0 ? 'cooldown' : biteAttack.preview(feet, rig.yaw) !== undefined ? 'target' : 'ready';
+    biteMarker.update(ringAt, ringState, now / 1000);
 
     renderer.info.reset();
     stats.beginFrame();
@@ -858,6 +909,8 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       settingsPanel.dispose();
       mode.dispose();
       diveIndicator.dispose();
+      biteIndicator.dispose();
+      biteMarker.dispose();
       transformSky?.dispose();
       actors?.dispose();
       doc.removeEventListener('visibilitychange', onVisibility);

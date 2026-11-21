@@ -73,7 +73,7 @@ Other scripts: `pnpm lint`, `pnpm test` (no tests yet), `pnpm spike` (headless p
 | Right mouse button | Hold to aim down the iron sights (zoom to 50°, walk at 2.75 m/s, no sprint, not while reloading) |
 | Left mouse button | Fire (hold for automatic fire, 10 rounds per second) |
 | R | Reload (30-round magazine, 90 in reserve, 3.75 s) |
-| Space | Jump (one jump per press, no double jump). As the eagle on the ground: take off |
+| Space | Jump (one jump per press, no double jump). As the eagle on the ground: take off. As the snake: venomous bite |
 | T | Change into the animal picked on the start screen (eagle or snake) and back, see Transformation. In a match the animal lasts 30 s |
 | Mouse | Look around (click the game first to lock the pointer, Esc releases it) |
 | Tab (hold) | Leaderboard (in a match). The mini map in the top right corner shows the whole island from above (north up) with you as a yellow arrow that turns with your view; other players are not on it |
@@ -183,11 +183,14 @@ Press **T** and the soldier becomes the animal you picked; press **T** again to 
 
 - **Eagle**: flies, uses the animations of `creatures/`.
 - **Snake** (`assets/animals/Snake/exported-model.glb`, skin pictures in `assets/animals/Snake/textures`): moves on the ground. Its look comes from two pictures named in `asset.files` of its `forms.json` entry: the python scale pattern is laid round the body like a sleeve (a second UV set made at load from the straight bind pose, the back in the middle of the picture), with a cream belly blended in under it and a slight relief from the same picture; an eye disc with the eye picture sits on each side of the head and moves with it. The inside of the mouth keeps the model's colours, toned down. Without the pictures the snake keeps the model's flat colours and the HUD console says why (`view/character/snake-skin.ts`).
-- The snake rears up with its head raised while it stands (the model's `Idle` clip) and slithers while it moves (`Side_winding`, played faster with the speed). The model is about 4 units long; the game scales it so the raised head is at `heightMeters` (0.8 m, so the snake is about 2.5 m long), puts its head over the movement capsule and its belly on the ground, and turns it to face where it goes. Its numbers (speed 3 m/s, Shift 5 m/s, a small hop on Space, a movement capsule 0.5 m tall and 0.4 m wide, the hit volumes and the camera) are the `snake` entry in `config/forms.json`. The body is `packages/client-web/src/view/character/snake-body.ts`.
+- The snake rears up with its head raised while it stands (the model's `Idle` clip) and slithers while it moves (`Side_winding`, played faster with the speed). The model is about 4 units long; the game scales it so the raised head is at `heightMeters` (0.8 m, so the snake is about 2.5 m long), puts its head over the movement capsule and its belly on the ground, and turns it to face where it goes. Its numbers (speed 3 m/s, Shift 5 m/s, the bite, a movement capsule 0.5 m tall and 0.4 m wide, the hit volumes and the camera) are the `snake` entry in `config/forms.json`. The body is `packages/client-web/src/view/character/snake-body.ts`.
+- **Staying on the ground:** the clips are made for flat ground and the simulation only knows where the head is. So the body is tilted, about the head, to the slope between the head and a centre bone in the middle of the body (`tail10`), and then every bone of the chain from the head to the tail tip is lifted wherever the pose would put the belly under the terrain (short rays down on the collision mesh). Bones are only ever raised, so no part of the snake goes under the ground, on slopes or in the fast slither.
+- **Venomous bite (Space):** a ring on the ground in front of the snake shows where the bite lands, toward where the camera looks; it turns red when a character is in reach and amber while the bite is not ready. Space turns the snake that way and lunges about 1.5 m in 0.35 s (the model's `Bite` clip); the first character in front of the head takes **10 damage**, and then the **venom takes 5 health every second until the player touches a health kit** (a kit always cures, even at full health), respawns or dies. The bite is then not ready for **6 seconds** (the "Bite" bar at the bottom of the screen). A kill by venom counts for the snake that bit last. Outside a match the NPC takes the same bite and venom (it has no kit, so the venom kills it). The numbers are `bite` in the snake's `forms.json` entry and, in a match, `biteDamage`, `venomDamagePerSecond` and `biteCooldownMs` (5 s, a little below the client's 6 s so a bite is never refused for clock jitter) in `config/match.json`.
+- **Sounds:** `assets/audio/Snake_walk.ogg` loops while the snake slithers (faster with the speed), `snake_bite.ogg` plays on each bite and `snake_transform.ogg` when a player turns into the snake; you also hear other players' snakes bite and transform within 35 m. The cues are in `packages/client-web/src/audio/sound-cues.ts` and `form-sounds.ts`.
 
 **In a match** (spec: `.kiro/specs/match-transformation/`) the room decides, so the rules hold for everyone:
 
-- An animal **cannot attack**: no rifle, no dive. A hit claimed by a transformed player is refused.
+- An animal **cannot shoot**: no rifle, no dive. A hit claimed by a transformed player is refused. The snake's **bite** is the one animal attack, and it is its own action (`bite`): the room checks that the biter is the snake and its bite is ready, takes `biteDamage` and starts the venom. The venom needs no timer on the server: the health at any moment is worked out from when it started, every page shows it dropping, and the bitten player's page (or the biter's) sends `succumb` when it reaches 0 so the death and the kill are recorded.
 - It lasts at most **30 seconds**, then you are the soldier again by yourself (also in the air). T changes back early.
 - After the animal form ends there is a **15 second** wait before the next change. The timer under the room chip shows the seconds left in the form, or until T works again.
 - Not in the lobby and not while dead. Dying makes you the soldier again.
@@ -208,7 +211,8 @@ The numbers are `maxFormMs`, `formCooldownMs` and `animalForms` in `config/match
 |---|---|
 | W, A, S, D | Slither relative to the camera; the snake turns to face where it goes |
 | Shift | Faster |
-| Space | A small hop |
+| Mouse | Aim the bite: the ring on the ground shows where it lands |
+| Space | Venomous bite toward the ring: 10 damage, then 5 health per second until the target touches a health kit. Ready again after 6 s |
 
 All numbers are in `config/forms.json` (reload the page to apply, no asset step); the animal models (`.gltf` or `.glb`, with a `license.txt` in the folder) are copied by `pnpm assets:prepare`. A new animal is a folder under `assets/animals`, one entry in that file, a movement (`walker` or `flier`), and a body in `packages/client-web/src/forms/form-bodies.ts`; it then shows on the start screen. Add it to `animalForms` in `config/match.json` to allow it in matches. The simulation is in `packages/sim/src/forms/`.
 

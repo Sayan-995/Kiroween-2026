@@ -112,7 +112,9 @@ export function createRemoteActor(deps: RemoteActorDeps): RemoteActor {
     step,
     label: () => previous?.name ?? '',
     reportHit(hit: HitReport): Promise<HitResult> {
-      return session.reportHit(hit).then((outcome) => ({ accepted: outcome.ok }));
+      // A bite is its own action: the room's bite rule decides its damage and venom.
+      const outcome = hit.venomPerSecond === undefined ? session.reportHit(hit) : session.reportBite(hit.target);
+      return outcome.then((result) => ({ accepted: result.ok }));
     },
     dispose() {
       offPose();

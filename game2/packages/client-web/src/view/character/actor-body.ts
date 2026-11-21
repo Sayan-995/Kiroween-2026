@@ -9,7 +9,14 @@ export interface BodyFrame {
   readonly yaw: number;
   readonly pitch: number;
   readonly deltaSeconds: number;
+  /**
+   * Height of the ground under the world point (`x`, `z`), looked for from a little above `fromY` down, or undefined
+   * when there is none near. Bodies that lie along the ground (the snake) use it to keep every part above it.
+   */
+  readonly groundHeight?: GroundHeight;
 }
+
+export type GroundHeight = (x: number, z: number, fromY: number) => number | undefined;
 
 /**
  * The part of a character's view that depends on its form: the model, its animator and what it carries.

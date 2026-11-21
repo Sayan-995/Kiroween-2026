@@ -51,6 +51,10 @@ export interface MatchPlayerView {
   readonly formEndsAt: number | null;
   /** Server time from which the next transformation into an animal is allowed. */
   readonly formReadyAt: number;
+  /** True while a venomous bite is taking health every second. `health` already counts the venom up to now. */
+  readonly poisoned: boolean;
+  /** Server time from which this player may bite again. */
+  readonly biteReadyAt: number;
 }
 
 /** A health kit on the island. Ground position in metres; the game puts it on the ground there. */
@@ -86,6 +90,10 @@ export interface MatchRulesView {
   readonly animalForms: readonly FormId[];
   readonly respawnDelayMs: number;
   readonly spawnProtectionMs: number;
+  /** Least time between two bites of one player. */
+  readonly biteCooldownMs: number;
+  /** Health a bitten player loses every second until it touches a health kit. */
+  readonly venomDamagePerSecond: number;
   readonly spawnPoints: readonly { readonly x: number; readonly z: number }[];
 }
 
@@ -142,6 +150,8 @@ export interface MatchSession {
   onPose(listener: (from: ActorId, pose: PoseSample) => void): () => void;
   onShot(listener: (from: ActorId, shot: ShotNotice) => void): () => void;
   reportHit(hit: HitReport): Promise<ActionOutcome>;
+  /** The local player (as the snake) bit `target`. The room takes the bite's health and starts the venom. */
+  reportBite(target: ActorId): Promise<ActionOutcome>;
   requestRespawn(): Promise<ActionOutcome>;
   /** Asks the room to change the local player's form. */
   requestTransform(to: FormId): Promise<ActionOutcome>;

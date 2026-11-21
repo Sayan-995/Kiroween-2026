@@ -299,6 +299,9 @@ export function createFlier(deps: LocomotionDeps): Locomotion {
     get diveDirection(): Vec3 | undefined {
       return phase === 'dive' ? dir : undefined;
     },
+    biteActive: false,
+    biteDirection: undefined,
+    endBite(): void {},
     step(input: InputFrame): PlayerState {
       switch (phase) {
         case 'ground': {

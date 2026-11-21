@@ -1,7 +1,8 @@
 export interface PlayerPanel {
   /** Shows the weapon. `iconUrl` is an image; without it the name is shown as text. */
   setWeapon(name: string, iconUrl: string | undefined): void;
-  setHealth(health: number, maxHealth: number): void;
+  /** `poisoned`: a venomous bite is taking health every second; the bar turns venom green and says so. */
+  setHealth(health: number, maxHealth: number, poisoned?: boolean): void;
   /** Distance from the top of the screen to the bottom of the panel, so other HUD pieces can sit below it. */
   readonly bottomPx: number;
   dispose(): void;
@@ -38,7 +39,11 @@ export function createPlayerPanel(doc: Document, root: HTMLElement): PlayerPanel
   fill.id = 'hud-health-fill';
   fill.style.cssText = 'height:100%;width:100%;background:#4cd964;transition:width 0.15s;';
   bar.append(fill);
-  health.append(healthNumber, bar);
+  const venom = doc.createElement('div');
+  venom.id = 'hud-venom';
+  venom.textContent = 'POISONED: find a health kit';
+  venom.style.cssText = 'display:none;color:#9dff57;font:700 11px system-ui,sans-serif;letter-spacing:0.4px;text-shadow:0 1px 2px #000;';
+  health.append(healthNumber, bar, venom);
 
   panel.append(weapon, health);
   root.append(panel);
@@ -53,12 +58,13 @@ export function createPlayerPanel(doc: Document, root: HTMLElement): PlayerPanel
       image.src = iconUrl;
       image.style.display = 'block';
     },
-    setHealth(value, maxHealth) {
+    setHealth(value, maxHealth, poisoned = false) {
       const fraction = maxHealth > 0 ? Math.max(0, Math.min(1, value / maxHealth)) : 0;
       healthNumber.textContent = String(Math.max(0, Math.ceil(value)));
-      healthNumber.style.color = fraction > 0.5 ? '#ffffff' : fraction > 0.25 ? '#ffcc00' : '#ff453a';
+      healthNumber.style.color = poisoned ? '#9dff57' : fraction > 0.5 ? '#ffffff' : fraction > 0.25 ? '#ffcc00' : '#ff453a';
       fill.style.width = `${fraction * 100}%`;
-      fill.style.background = fraction > 0.5 ? '#4cd964' : fraction > 0.25 ? '#ffcc00' : '#ff3b30';
+      fill.style.background = poisoned ? '#7dd321' : fraction > 0.5 ? '#4cd964' : fraction > 0.25 ? '#ffcc00' : '#ff3b30';
+      venom.style.display = poisoned ? 'block' : 'none';
     },
     bottomPx: TOP_PX + HEIGHT_PX,
     dispose() {

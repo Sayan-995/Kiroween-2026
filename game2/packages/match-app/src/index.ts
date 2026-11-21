@@ -5,9 +5,20 @@ export { MATCH_ACTIONS } from './actions.js';
 export { falloffPercent, hitDamage } from './damage.js';
 export type { DamageRules, HitPartName } from './damage.js';
 export { REFUSALS, formNotReady } from './refusals.js';
-export { formAt, getPlayer, getPresentPlayer, hasEnded, hasStarted, playerCount } from './state.js';
-export type { JoinMode, MatchAction, MatchKit, MatchPlayer, MatchRoom, MatchState } from './state.js';
-export { DEFAULT_RULE_NUMBERS, DISPLAY_NAME_PATTERN, FORM_NAME_PATTERN, MATCH_ID_PATTERN, SOLDIER, START_DELAY_MS, rulesFingerprint, validateMatchRules } from './rules.js';
+export { formAt, getPlayer, getPresentPlayer, hasEnded, hasStarted, playerCount, settleVenom, venomDeathAt, venomHealthAt } from './state.js';
+export type { JoinMode, MatchAction, MatchKit, MatchPlayer, MatchRoom, MatchState, VenomHolder } from './state.js';
+export {
+  DEFAULT_RULE_NUMBERS,
+  DISPLAY_NAME_PATTERN,
+  FORM_NAME_PATTERN,
+  MATCH_ID_PATTERN,
+  SOLDIER,
+  START_DELAY_MS,
+  VENOM_FORM,
+  VENOM_TICK_MS,
+  rulesFingerprint,
+  validateMatchRules,
+} from './rules.js';
 export type { ConfigError, MatchRuleNumbers, MatchRules, SpawnPoint } from './rules.js';
 export {
   DEFAULT_NET_OPTIONS,

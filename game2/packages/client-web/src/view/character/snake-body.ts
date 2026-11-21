@@ -1,8 +1,8 @@
-import { AnimationMixer, Box3, Group, ImageLoader, Matrix3, Matrix4, MeshStandardMaterial, Vector3, VectorKeyframeTrack } from 'three';
+import { AnimationMixer, Box3, Group, ImageLoader, LoopOnce, Matrix3, Matrix4, MeshStandardMaterial, Vector3, VectorKeyframeTrack } from 'three';
 import type { AnimationClip, Material, Mesh, Object3D, SkinnedMesh } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import type { ActorBody, BodyFactory, BodyFrame } from './actor-body.js';
+import type { ActorBody, BodyFactory, BodyFrame, GroundHeight } from './actor-body.js';
 import { applySnakeSkin } from './snake-skin.js';
 
 /**
@@ -15,9 +15,24 @@ const SNAKE_RIG = {
   standClip: 'Idle',
   /** Slithering in place: played while it moves. */
   moveClip: 'Side_winding',
+  /** The strike: played once when the motion becomes `bite`. */
+  biteClip: 'Bite',
   chainRoot: 'head',
   headTip: 'head_tip',
+  /** The bone in the middle of the body. With the head it gives the slope the body lies on. */
+  centre: 'tail10',
 } as const;
+
+/** The chain from the head to the tip of the tail, in order. Every one of them is kept above the ground. */
+const CHAIN_BONES: readonly string[] = ['head', 'neck', ...Array.from({ length: 20 }, (_, i) => `tail${String(i + 1).padStart(2, '0')}`), 'tail_tip'];
+/** How long the strike is shown, in seconds (the clip is played at the speed that fits). */
+const BITE_PLAY_SECONDS = 0.6;
+/** Steepest slope the body tilts to, in radians. */
+const MAX_TILT = 0.7;
+/** Seconds the tilt takes to follow the ground. */
+const TILT_SECONDS = 0.08;
+/** The ground is looked for from this far above a bone, and this far below it (metres). */
+const GROUND_PROBE_ABOVE = 1.2;
 
 /** Frames sampled per clip to measure it. */
 const SAMPLES = 48;
@@ -40,8 +55,12 @@ export interface SnakeModel {
   readonly scene: Object3D;
   readonly stand: AnimationClip;
   readonly move: AnimationClip;
+  /** The strike, or undefined when the model has no such clip. */
+  readonly bite: AnimationClip | undefined;
   /** Height of the raised head while standing, in model units. A body is scaled so that this is the snapshot's height. */
   readonly standHeight: number;
+  /** How far the chain of bones runs above the belly, in model units: a bone this close to the ground has its belly on it. */
+  readonly boneClearance: number;
 }
 
 /**
@@ -83,11 +102,32 @@ export async function loadSnakeModel(url: string, skin?: SnakeSkinUrls, warn: (m
   const rig: MeasureRig = { scene, skinned, chainRoot, headTip, reset: saveTransforms(scene) };
   const stand = anchorClip(clip(SNAKE_RIG.standClip), rig);
   const move = anchorClip(clip(SNAKE_RIG.moveClip), rig);
+  const biteSource = gltf.animations.find((candidate) => candidate.name === SNAKE_RIG.biteClip);
+  const bite = biteSource === undefined ? undefined : anchorClip(biteSource, rig);
   // The raised head of the anchored stand clip sets the size of the snake.
   const standHeight = measure(stand, rig).top;
   rig.reset();
   if (!(standHeight > 0)) throw new Error('the snake model has no height');
-  return { scene, stand, move, standHeight };
+  return { scene, stand, move, bite, standHeight, boneClearance: measureBoneClearance(rig, standHeight) };
+}
+
+/**
+ * In the rest pose the lowest bone of the chain lies above the bottom of the body by about the body's radius. A bone
+ * kept at least that high above the ground keeps the belly out of it.
+ */
+function measureBoneClearance(rig: MeasureRig, standHeight: number): number {
+  const { scene, skinned } = rig;
+  rig.reset();
+  skinned.computeBoundingBox();
+  const bottom = skinned.boundingBox?.min.y ?? 0;
+  const point = new Vector3();
+  let lowest = Infinity;
+  for (const name of CHAIN_BONES) {
+    const bone = scene.getObjectByName(name);
+    if (bone !== undefined) lowest = Math.min(lowest, bone.getWorldPosition(point).y);
+  }
+  const clearance = Number.isFinite(lowest) ? lowest - bottom : 0;
+  return Math.min(0.25 * standHeight, Math.max(0.01 * standHeight, clearance));
 }
 
 /**
@@ -100,32 +140,59 @@ export function createSnakeBodyFactory(model: SnakeModel): BodyFactory {
     const mixer = new AnimationMixer(clone);
     const stand = mixer.clipAction(model.stand);
     const move = mixer.clipAction(model.move);
+    const bite = model.bite === undefined ? undefined : mixer.clipAction(model.bite);
+    if (bite !== undefined) {
+      bite.setLoop(LoopOnce, 1);
+      bite.clampWhenFinished = false;
+    }
     stand.play();
     move.play();
     let moveWeight = 0;
+    let biteWeight = 0;
+    /** Seconds left of the strike being shown. */
+    let biteLeft = 0;
+    let lastMotion = '';
     stand.setEffectiveWeight(1);
     move.setEffectiveWeight(0);
 
+    // The tilt group turns the body about the head (the origin) to the slope under it.
     const root = new Group();
-    root.add(clone);
+    const tilt = new Group();
+    root.add(tilt);
+    tilt.add(clone);
     let scale = Number.NaN;
+    const conform = createGroundConform(clone, root, tilt, model);
 
     return {
       root,
-      update({ current, deltaSeconds }: BodyFrame): void {
+      update({ current, deltaSeconds, groundHeight }: BodyFrame): void {
         const bodyScale = current.height / model.standHeight;
         if (bodyScale !== scale) {
           scale = bodyScale;
           clone.scale.setScalar(bodyScale);
         }
+        // The strike starts on the step the motion turns into a bite.
+        if (bite !== undefined && current.motion === 'bite' && lastMotion !== 'bite') {
+          biteLeft = BITE_PLAY_SECONDS;
+          bite.reset();
+          bite.setEffectiveTimeScale(bite.getClip().duration / BITE_PLAY_SECONDS);
+          bite.play();
+        }
+        lastMotion = current.motion;
+        biteLeft = Math.max(0, biteLeft - deltaSeconds);
         const moving = current.motion === 'walk' || current.motion === 'run';
         const follow = deltaSeconds <= 0 ? 0 : 1 - Math.exp(-deltaSeconds / BLEND_SECONDS);
         moveWeight += ((moving ? 1 : 0) - moveWeight) * follow;
-        stand.setEffectiveWeight(1 - moveWeight);
-        move.setEffectiveWeight(moveWeight);
+        const strikeFollow = deltaSeconds <= 0 ? 0 : 1 - Math.exp(-deltaSeconds / (BLEND_SECONDS / 3));
+        biteWeight += ((biteLeft > 0 ? 1 : 0) - biteWeight) * strikeFollow;
+        stand.setEffectiveWeight((1 - moveWeight) * (1 - biteWeight));
+        move.setEffectiveWeight(moveWeight * (1 - biteWeight));
+        bite?.setEffectiveWeight(biteWeight);
         const speed = Math.hypot(current.velocity.x, current.velocity.z);
         move.setEffectiveTimeScale(Math.max(MIN_SLITHER_RATE, Math.min(MAX_SLITHER_RATE, speed / (SLITHER_UNITS_PER_SECOND * bodyScale))));
+        conform.restore();
         mixer.update(deltaSeconds);
+        conform.apply(groundHeight, current.grounded, deltaSeconds);
       },
       onShot(): void {},
       muzzleWorld(): Vector3 | undefined {
@@ -137,6 +204,93 @@ export function createSnakeBodyFactory(model: SnakeModel): BodyFactory {
         root.removeFromParent();
       },
     };
+  };
+}
+
+interface GroundConform {
+  /** Puts the chain bones back where the model has them, before the clips pose them again. */
+  restore(): void;
+  /** Tilts the body to the slope and lifts every bone of the chain that the pose puts in the ground. */
+  apply(groundHeight: GroundHeight | undefined, grounded: boolean, deltaSeconds: number): void;
+}
+
+/**
+ * Keeps the whole snake on top of the terrain. The clips are made for flat ground and the simulation only knows where
+ * the head is, so on a slope, and in the fast slither whose bends dip below the belly line, parts of the body would sink
+ * into the soil. Two points fix that: the head (the origin, on the ground where the capsule is) and the centre bone in
+ * the middle of the body give the slope, and the body is tilted to it about the head. Then each bone of the chain,
+ * from the head to the tail tip, is lifted as far as needed to keep it the belly's height above the ground under it,
+ * and never lowered, so the drawn snake never goes under the terrain.
+ */
+function createGroundConform(clone: Object3D, root: Object3D, tilt: Object3D, model: SnakeModel): GroundConform {
+  const chain = CHAIN_BONES.flatMap((name) => {
+    const bone = clone.getObjectByName(name);
+    return bone === undefined ? [] : [{ bone, rest: bone.position.clone() }];
+  });
+  const centre = clone.getObjectByName(SNAKE_RIG.centre);
+  const point = new Vector3();
+  const feet = new Vector3();
+  const scaleOf = new Vector3();
+  const lift: number[] = new Array<number>(chain.length).fill(0);
+  const toParent = new Matrix3();
+  const inverse = new Matrix4();
+  const step = new Vector3();
+  let angle = 0;
+
+  return {
+    restore(): void {
+      for (const { bone, rest } of chain) bone.position.copy(rest);
+    },
+    apply(groundHeight, grounded, deltaSeconds): void {
+      root.updateMatrixWorld(true);
+      // Hidden or still growing in after a change of form: nothing to fix that anyone sees.
+      if (groundHeight === undefined || chain.length === 0 || root.getWorldScale(scaleOf).x < 0.2) return;
+      root.getWorldPosition(feet);
+
+      // The slope between the head and the centre of the body. In the air the body levels out.
+      let wanted = 0;
+      if (grounded && centre !== undefined) {
+        centre.getWorldPosition(point);
+        const ground = groundHeight(point.x, point.z, feet.y + GROUND_PROBE_ABOVE);
+        const distance = Math.hypot(point.x - feet.x, point.z - feet.z);
+        if (ground !== undefined && distance > 1e-3) wanted = Math.max(-MAX_TILT, Math.min(MAX_TILT, Math.atan2(ground - feet.y, distance)));
+      }
+      const follow = deltaSeconds <= 0 ? 1 : 1 - Math.exp(-deltaSeconds / TILT_SECONDS);
+      angle += (wanted - angle) * follow;
+      // The tail lies along -Z of the body, so turning about +X by a positive angle raises it.
+      tilt.rotation.x = angle;
+      tilt.updateMatrixWorld(true);
+
+      // How far each bone must rise, from the pose as the clips and the tilt left it.
+      const clearance = model.boneClearance * clone.getWorldScale(scaleOf).y;
+      let any = false;
+      for (let i = 0; i < chain.length; i += 1) {
+        const entry = chain[i];
+        if (entry === undefined) continue;
+        entry.bone.getWorldPosition(point);
+        const ground = groundHeight(point.x, point.z, point.y + GROUND_PROBE_ABOVE);
+        const need = ground === undefined ? 0 : ground + clearance - point.y;
+        lift[i] = Math.max(0, need);
+        if (need > 0) any = true;
+      }
+      if (!any) return;
+
+      // A bone moves its children with it, so each one moves by its own lift less the lift its parent already gave it.
+      // The parents only move (they do not turn), so the conversion into each parent's space stays right.
+      let given = 0;
+      for (let i = 0; i < chain.length; i += 1) {
+        const entry = chain[i];
+        const wantedLift = lift[i] ?? 0;
+        const parent = entry?.bone.parent;
+        if (entry === undefined || parent === null || parent === undefined) continue;
+        const delta = wantedLift - given;
+        given = wantedLift;
+        if (Math.abs(delta) < 1e-5) continue;
+        toParent.setFromMatrix4(inverse.copy(parent.matrixWorld).invert());
+        entry.bone.position.add(step.set(0, delta, 0).applyMatrix3(toParent));
+      }
+      clone.updateMatrixWorld(true);
+    },
   };
 }
 

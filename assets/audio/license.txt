@@ -10,5 +10,8 @@ reload2.wav       - author: TO FILL IN, license: TO FILL IN, url: TO FILL IN
 jump1.wav         - author: TO FILL IN, license: TO FILL IN, url: TO FILL IN
 walking2.wav      - author: TO FILL IN, license: TO FILL IN, url: TO FILL IN
 running1.wav      - author: TO FILL IN, license: TO FILL IN, url: TO FILL IN
+Snake_walk.ogg    - author: TO FILL IN, license: TO FILL IN, url: TO FILL IN
+snake_bite.ogg    - author: TO FILL IN, license: TO FILL IN, url: TO FILL IN
+snake_transform.ogg - author: TO FILL IN, license: TO FILL IN, url: TO FILL IN
 
 Files in this folder that the game does not use: ambience1.wav, gunshot2.m4a, gunshot3.wav, gunshotdistant.wav, jump2.wav, jumping2.m4a, walking1.wav.
