@@ -41,6 +41,12 @@ export interface StartScreen extends ProgressView {
   setBusy(busy: boolean, text?: string): void;
   /** Shows a problem, for example a refusal from the server. */
   showMessage(text: string): void;
+  /** The island is drawn on the canvas: the poster fades out and is removed. Safe to call twice. */
+  backdropReady(): void;
+  /** Fades the screen to black (200 ms) when a mode that will start has been chosen. Safe to call twice. */
+  raiseDip(): void;
+  /** Fades the black away (200 ms) and removes it. Call it on the first real frame. Works after `dispose`. */
+  lowerDip(): void;
   dispose(): void;
 }
 
@@ -50,6 +56,10 @@ export const DONE_HOLD_MS = 400;
 export const TIP_INTERVAL_MS = 5000;
 /** The fade between screens; it is the Theme's `fade` duration. */
 export const FADE_MS = Number.parseInt(THEME.motion.fade, 10);
+/** The poster's fade into the canvas (the `.ent-poster` transition in the Theme). */
+export const POSTER_FADE_MS = 800;
+/** Each half of the black dip when a mode is chosen (the `.ent-black` transition in the Theme). */
+export const DIP_MS = 200;
 
 /** Checks a display name typed by the player. Returns the reason it is not valid, or undefined. */
 export function displayNameProblem(name: string): string | undefined {
@@ -184,7 +194,32 @@ export function createStartScreen(doc: Document, options: StartScreenOptions): S
     }
   };
 
+  // The dip belongs to the page, not to the shell: the shell is disposed when the mode starts, and the dip must outlive it
+  // until the first real frame.
+  let dip: HTMLElement | undefined;
+
   return {
+    backdropReady() {
+      if (disposed || poster.classList.contains('ent-fading')) return;
+      poster.classList.add('ent-fading');
+      later(reduced ? 0 : POSTER_FADE_MS, () => poster.remove());
+    },
+    raiseDip() {
+      if (dip === undefined) {
+        dip = el(doc, 'div', 'ent-black');
+        dip.setAttribute('aria-hidden', 'true');
+        doc.body.append(dip);
+        void dip.offsetWidth;
+      }
+      dip.classList.add('ent-on');
+    },
+    lowerDip() {
+      const current = dip;
+      if (current === undefined) return;
+      dip = undefined;
+      current.classList.remove('ent-on');
+      schedule(reduced ? 0 : DIP_MS, () => current.remove());
+    },
     choose() {
       return new Promise<StartChoice>((resolve) => {
         pending = resolve;

@@ -113,6 +113,8 @@ export interface GameDeps {
   readonly reducedMotion?: boolean;
   /** Called once, when the menu camera has drawn its first frame of the island. */
   readonly onBackdropReady?: () => void;
+  /** Called once, after the first frame of the real game loop has been drawn (the entrance lowers its black dip then). */
+  readonly onFirstFrame?: () => void;
   /** Called once, when the Settings and Credits panels exist, so the entrance can open them. */
   readonly onPanels?: (panels: EntrancePanels) => void;
 }
@@ -783,6 +785,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   };
   doc.addEventListener('visibilitychange', onVisibility);
 
+  let firstFrameAnnounced = false;
   const frame = (): void => {
     if (!running) return;
     frameHandle = win.requestAnimationFrame(frame);
@@ -919,6 +922,10 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     }
     frameTimer.endRender();
     stats.endFrame(renderer.info.render);
+    if (!firstFrameAnnounced) {
+      firstFrameAnnounced = true;
+      deps.onFirstFrame?.();
+    }
     // The per-group list and the timing lines are rebuilt a few times a second: they make new strings, and the numbers need no more than that to be read.
     if (frameCount % 15 === 0) {
       breakdown = formatRenderStats(stats).join('\n');
