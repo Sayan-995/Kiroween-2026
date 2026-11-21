@@ -601,7 +601,11 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
 
   // Forms: the dive hit test, the chase camera, the blend between views and the HUD pieces that depend on the form.
   const diveAttack = createDiveAttack({ sim, registry: forms, actors: () => actors, selfId: mode.selfId });
-  const slamAttack = createSlamAttack({ sim, registry: forms, actors: () => actors, selfId: mode.selfId });
+  // The same switch that keeps the dive from starting where form attacks are not allowed.
+  const slamAttack = createSlamAttack({ sim, registry: forms, actors: () => actors, selfId: mode.selfId, hurts: mode.formAttacks });
+  const SHAKE_SECONDS = 0.35;
+  const SHAKE_METRES = 0.12;
+  let shakeLeft = 0;
   const diveIndicator = createDiveIndicator(doc, deps.hudRoot);
   const chaseCamera = createChaseCamera(world);
   const viewBlend = createViewBlend(forms.transform.cameraBlendSeconds);
@@ -725,8 +729,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       for (const event of weaponStep.events) handleWeaponEvent(event, current);
       if (actors !== undefined) handleActorEvents(actors.step());
       diveAttack.step(previous, current);
-      // The same switch that keeps the dive from starting where form attacks are not allowed.
-      if (mode.formAttacks) slamAttack.step(current);
+      if (slamAttack.step(current)) shakeLeft = SHAKE_SECONDS;
       const modeStep = mode.onFixedStep(current);
       controlsLocked = modeStep.controls === 'locked';
       pendingTransform = modeStep.transform === true;
@@ -753,6 +756,13 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       chaseCamera.update(camera, feet, rig.yaw, rig.pitch, deltaSeconds, chase, !current.grounded);
     }
     viewBlend.apply(camera, deltaSeconds);
+    if (shakeLeft > 0) {
+      // A slight shake that dies out; the chase camera sets its position fresh each frame, so the offset does not build up.
+      shakeLeft = Math.max(0, shakeLeft - deltaSeconds);
+      const amount = (SHAKE_METRES * shakeLeft) / SHAKE_SECONDS;
+      camera.position.y += amount * Math.sin(shakeLeft * 90);
+      camera.position.x += 0.5 * amount * Math.sin(shakeLeft * 70);
+    }
     // A test spot over the whole map puts the camera away from the eyes; the look angles still come from the rig.
     const routeEye = route?.eye;
     if (routeEye !== undefined) camera.position.set(routeEye.x, routeEye.y, routeEye.z);

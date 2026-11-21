@@ -7,7 +7,7 @@ const KONG = { heightMeters: 2.2, slam: { damage: 40, radius: 3 } } as FormSpec;
 const at = (x: number, y = 0): PlayerState => ({ position: { x, y, z: 0 } }) as PlayerState;
 const actor = (id: string, x: number, y = 0, alive = true): ActorSnapshot => ({ id, position: { x, y, z: 0 }, alive }) as ActorSnapshot;
 
-function setup(form = 'kong'): { sim: { form: string; motion: string }; hits: HitReport[]; step: () => void } {
+function setup(form = 'kong', hurts = true): { sim: { form: string; motion: string }; hits: HitReport[]; step: () => boolean } {
   const sim = { form, motion: 'stand' };
   const hits: HitReport[] = [];
   const snapshots = [actor('me', 0), actor('near', 2.5), actor('far', 3.5), actor('dead', 1, 0, false), actor('above', 1, 5)];
@@ -17,6 +17,7 @@ function setup(form = 'kong'): { sim: { form: string; motion: string }; hits: Hi
     registry: { spec: (id) => (id === 'kong' ? KONG : ({ heightMeters: 1.8 } as FormSpec)) },
     actors: () => ({ snapshots: () => snapshots, feed: () => feed }),
     selfId: 'me',
+    hurts,
   });
   return { sim, hits, step: () => slam.step(at(0)) };
 }
@@ -24,10 +25,10 @@ function setup(form = 'kong'): { sim: { form: string; motion: string }; hits: Hi
 describe('slam attack', () => {
   it('hits the living characters within the radius once per landing', () => {
     const { sim, hits, step } = setup();
-    step();
+    expect(step()).toBe(false);
     sim.motion = 'land';
-    step();
-    step();
+    expect(step()).toBe(true);
+    expect(step()).toBe(false);
     expect(hits).toEqual([{ shooter: 'me', target: 'near', part: 'body', damage: 40 }]);
     sim.motion = 'stand';
     step();
@@ -39,7 +40,14 @@ describe('slam attack', () => {
   it('does nothing for a form without a slam', () => {
     const { sim, hits, step } = setup('soldier');
     sim.motion = 'land';
-    step();
+    expect(step()).toBe(false);
+    expect(hits).toEqual([]);
+  });
+
+  it('reports the landing but hurts nobody where form attacks are off', () => {
+    const { sim, hits, step } = setup('kong', false);
+    sim.motion = 'land';
+    expect(step()).toBe(true);
     expect(hits).toEqual([]);
   });
 });

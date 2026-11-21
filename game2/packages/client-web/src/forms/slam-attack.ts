@@ -6,10 +6,12 @@ export interface SlamAttackDeps {
   readonly registry: Pick<FormRegistry, 'spec'>;
   readonly actors: () => Pick<ActorRegistry, 'snapshots' | 'feed'> | undefined;
   readonly selfId: ActorId;
+  /** Whether the slam may hurt anyone: false where the mode forbids form attacks. The landing is still reported. */
+  readonly hurts: boolean;
 }
 export interface SlamAttack {
-  /** Call once per fixed step, after the player has stepped. Does nothing unless the form has a slam and just landed. */
-  step(current: PlayerState): void;
+  /** Call once per fixed step, after the player has stepped. True on the step a form with a slam lands from a jump. */
+  step(current: PlayerState): boolean;
 }
 /**
  * The landing of a jump hurts every living character within the slam's radius of the feet, once per landing. The walker
@@ -19,14 +21,15 @@ export function createSlamAttack(deps: SlamAttackDeps): SlamAttack {
   const { sim, registry, selfId } = deps;
   let wasLanding = false;
   return {
-    step(current): void {
+    step(current): boolean {
       const landing = sim.motion === 'land';
       const started = landing && !wasLanding;
       wasLanding = landing;
       const spec = registry.spec(sim.form);
       const slam = spec.slam;
       const actors = deps.actors();
-      if (!started || slam === undefined || actors === undefined) return;
+      if (!started || slam === undefined) return false;
+      if (!deps.hurts || actors === undefined) return true;
       const feet = current.position;
       for (const target of actors.snapshots()) {
         if (target.id === selfId || !target.alive) continue;
@@ -35,6 +38,7 @@ export function createSlamAttack(deps: SlamAttackDeps): SlamAttack {
         if (Math.hypot(target.position.x - feet.x, target.position.z - feet.z) > slam.radius) continue;
         void actors.feed(target.id)?.reportHit({ shooter: selfId, target: target.id, part: 'body', damage: slam.damage });
       }
+      return true;
     },
   };
 }
