@@ -22,7 +22,8 @@ import { DEFAULT_CLIENT_OPTIONS } from './client-options.js';
 import { chooseDefaultServer } from './default-server.js';
 import { startGame } from './game.js';
 import { createLoadProgress } from './hud/load-progress.js';
-import type { LoadProgress, LoadReporter } from './hud/load-progress.js';
+import type { LoadProgress, LoadReporter, ProgressView } from './hud/load-progress.js';
+import type { EntrancePanels } from './hud/panel-handle.js';
 import { createTacticalLoader } from './hud/tactical-loader.js';
 import { createLobbyScreen } from './hud/lobby-screen.js';
 import type { LobbyScreen } from './hud/lobby-screen.js';
@@ -37,6 +38,7 @@ import { joinRoom } from './start/join-room.js';
 import type { JoinRequest } from './start/join-room.js';
 import { newRoomCode } from './start/room-code.js';
 import { createStartScreen, displayNameProblem } from './start/start-screen.js';
+import type { EntrancePanelHandles, StartScreen } from './start/start-screen.js';
 import { readUrlParams } from './url-params.js';
 import type { PageParams } from './url-params.js';
 import { parseTestRoute } from './view/test-route.js';
@@ -197,12 +199,29 @@ function leaveRoom(): void {
   location.assign(search === '' ? location.pathname : `${location.pathname}?${search}`);
 }
 
+/** What the page and the game tell each other about the entrance. One per page load, made in `main`. */
+interface EntranceLink {
+  /** The entrance shell, once `chooseMode` has made it. */
+  screen: StartScreen | undefined;
+  /** The Settings and Credits panels, once the game has made them. */
+  panels: EntrancePanels | undefined;
+  /** The island was drawn on the canvas before the shell existed. */
+  backdropReady: boolean;
+  readonly reducedMotion: boolean;
+  readonly hudRoot: HTMLElement;
+}
+
+/** Opens a panel the game hands out later than the shell is made; before that, a press does nothing. */
+const lazyPanels = (link: EntranceLink): EntrancePanelHandles => ({
+  open: (which) => link.panels?.[which].open(),
+});
+
 /**
  * The first page: practise offline, create a room or join one. When the address names a room and a name is remembered,
  * the page joins that room directly (a refresh), and falls back to the start screen if that fails. The island loads
  * meanwhile; `progress` says how far, and the lobby shows it.
  */
-async function chooseMode(progress: LoadProgress): Promise<GameMode | undefined> {
+async function chooseMode(progress: LoadProgress, entrance: EntranceLink): Promise<GameMode | undefined> {
   const config = parseMatchConfig(matchConfigFile);
   if (!config.ok) {
     showProblem('config/match.json is not valid:', describe(config.error));
@@ -219,10 +238,45 @@ async function chooseMode(progress: LoadProgress): Promise<GameMode | undefined>
     return undefined;
   }
   const params: PageParams = url.params;
-  if (params.offline) return createOfflineMode();
+
+  // The shell is always a follower of the load progress, from here until the game starts, so the full-screen loader never
+  // appears. When a mode is chosen without the menu (`?mode=offline`, a direct join) the shell stays until the island is loaded.
+  const remembered = localStorage.getItem(NAME_KEY) ?? '';
+  const screen = createStartScreen(document, {
+    name: remembered,
+    code: params.room ?? '',
+    reducedMotion: entrance.reducedMotion,
+    hudRoot: entrance.hudRoot,
+    panels: lazyPanels(entrance),
+  });
+  entrance.screen = screen;
+  if (entrance.backdropReady) screen.backdropReady();
+  let loaded = false;
+  let released = false;
+  const view: ProgressView = {
+    setProgress(share, stage) {
+      if (share >= 1) loaded = true;
+      if (released && loaded) screen.dispose();
+      else screen.setProgress(share, stage);
+    },
+    setLoadFailed: () => screen.setLoadFailed(),
+  };
+  progress.follow(view);
+  /** The shell is no longer needed: it goes now, or as soon as the island is loaded. */
+  const release = (): void => {
+    released = true;
+    if (loaded) screen.dispose();
+  };
+  if (params.offline) {
+    release();
+    return createOfflineMode();
+  }
 
   const online = readOnlineConfig(config.value);
-  if (online === undefined) return undefined;
+  if (online === undefined) {
+    screen.dispose();
+    return undefined;
+  }
 
   const scheduler = createTimerScheduler();
   const connect = (name: string) => (code: string, intent: JoinMode) =>
@@ -243,40 +297,38 @@ async function chooseMode(progress: LoadProgress): Promise<GameMode | undefined>
   const attempt = (request: JoinRequest, name: string) =>
     joinRoom(request, { connect: connect(name), newCode: newRoomCode, schedule: (ms, cb) => scheduler.schedule(ms, cb), serverLabel: params.server });
 
-  const remembered = localStorage.getItem(NAME_KEY) ?? '';
   let message = '';
   if (params.room !== undefined && displayNameProblem(remembered) === undefined) {
     const direct = await attempt({ kind: 'join', code: params.room }, remembered);
-    if (direct.ok) return enterRoom(direct.session, online, progress);
+    if (direct.ok) {
+      release();
+      return enterRoom(direct.session, online, progress);
+    }
     message = direct.message;
   }
 
-  const screen = createStartScreen(document, { name: remembered, code: params.room ?? '' });
-  const stopShowingProgress = progress.follow(screen);
-  const closeScreen = (): void => {
-    stopShowingProgress();
-    screen.dispose();
-  };
   screen.showMessage(message);
   for (;;) {
     const choice = await screen.choose();
     if (choice.kind === 'offline') {
-      closeScreen();
+      screen.raiseDip();
+      release();
       return createOfflineMode();
     }
     localStorage.setItem(NAME_KEY, choice.name);
     screen.setBusy(true, choice.kind === 'create' ? 'Creating a room…' : `Joining ${choice.code}…`);
     const result = await attempt(choice.kind === 'create' ? { kind: 'create' } : { kind: 'join', code: choice.code }, choice.name);
     if (result.ok) {
-      closeScreen();
-      return enterRoom(result.session, online, progress);
+      release();
+      // With a lobby the match starts after its countdown; the dip is for a match that starts at once.
+      return enterRoom(result.session, online, progress, () => screen.raiseDip());
     }
     screen.setBusy(false, result.message);
   }
 }
 
 /** The page is in a room: show the lobby (with how far the island has loaded) while it lasts and build the match mode on the joined session. */
-function enterRoom(session: MatchSession, online: OnlineConfig, progress: LoadProgress): GameMode {
+function enterRoom(session: MatchSession, online: OnlineConfig, progress: LoadProgress, onNoLobby?: () => void): GameMode {
   rememberRoomInAddress(session.roomId);
   let lobby: LobbyScreen | undefined;
   if (phaseOf(session.view(), session.serverNow()) === 'lobby') {
@@ -297,6 +349,8 @@ function enterRoom(session: MatchSession, online: OnlineConfig, progress: LoadPr
       },
     });
     progress.follow(lobby);
+  } else {
+    onNoLobby?.();
   }
   return createMatchMode({ session, net: online.config.net, ui: online.config.ui, weapons: online.weapons, lobby, onLeave: leaveRoom });
 }
@@ -361,15 +415,15 @@ async function main(): Promise<void> {
       ...(at === undefined ? {} : { dropCoordinates: `${at.x.toFixed(1)}m E, ${at.z.toFixed(1)}m N` }),
     });
   });
-  const modeChoice = chooseMode(progress);
-  // The player has chosen and now waits for the game: without a lobby on screen, the full-screen loader shows the rest,
-  // the pack downloads included.
-  void modeChoice.then(
-    (mode) => {
-      if (mode !== undefined) progress.showLoader();
-    },
-    () => undefined,
-  );
+  const entrance: EntranceLink = {
+    screen: undefined,
+    panels: undefined,
+    backdropReady: false,
+    reducedMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
+    hudRoot,
+  };
+  // The entrance shell follows the progress from the start, so `showLoader` is never needed and the full-screen loader stays down.
+  const modeChoice = chooseMode(progress, entrance);
 
   // Two downloads instead of dozens: the pack the game needs to start, then, in the background, the rest. `?packs=0`
   // loads every file on its own, as do builds whose assets were prepared without packs.
@@ -414,6 +468,15 @@ async function main(): Promise<void> {
       movementConfig: config.value,
       spawnPoint: spawn,
       mode: modeChoice,
+      reducedMotion: entrance.reducedMotion,
+      onPanels: (panels) => {
+        entrance.panels = panels;
+      },
+      onBackdropReady: () => {
+        entrance.backdropReady = true;
+        entrance.screen?.backdropReady();
+      },
+      onFirstFrame: () => entrance.screen?.lowerDip(),
       loader: gameLoader,
       ...(extrasReady === undefined ? {} : { extrasReady }),
       createSoundPlayer: ({ masterVolume, warn }) =>
