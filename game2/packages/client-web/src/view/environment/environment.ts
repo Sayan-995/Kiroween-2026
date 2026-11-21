@@ -30,7 +30,9 @@ import { downloadTreeModels, loadTreeModels } from './tree-models.js';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { startEarly } from '../../start-early.js';
 import {
+  SEA_LEVEL_M,
   SEA_NONE_M,
+  SEA_SHORE_M,
   createGroundShadowMaterial,
   createWaterBedMaterial,
   enhanceBark,
@@ -40,6 +42,8 @@ import {
   isStandardMaterial,
 } from './terrain-materials.js';
 import { buildWaterBedGeometry } from './water-bed.js';
+import { createSea, loadSeaPictures } from './sea.js';
+import type { Sea, SeaPictures } from './sea.js';
 import type { BedSource } from './water-bed.js';
 import type { TerrainShaderInputs } from './terrain-materials.js';
 import { createShadowSchedule } from './shadow-schedule.js';
@@ -83,6 +87,8 @@ export interface EnvironmentDownloads {
   /** The ground colours for placing plants, or undefined when no picture could be read. */
   readonly groundColor: Promise<GroundColorImage | undefined>;
   readonly trees: Promise<GLTF>;
+  /** The water pack's pictures for the sea; never fails (a missing picture is null). */
+  readonly sea: Promise<SeaPictures>;
 }
 
 export interface Environment {
@@ -158,7 +164,7 @@ function createBed(
   waterSimple: IUniform<number>,
 ): { mesh: Mesh; dispose(): void } | undefined {
   if (collision === undefined) return undefined;
-  const geometry = buildWaterBedGeometry({ collision, ground, bounds, maxSurfaceHeight: SEA_NONE_M });
+  const geometry = buildWaterBedGeometry({ collision, ground, bounds, maxSurfaceHeight: SEA_NONE_M, sea: { level: SEA_LEVEL_M, shore: SEA_SHORE_M } });
   if (geometry === undefined) return undefined;
   const material = createWaterBedMaterial(inputs, waterSimple);
   const mesh = new Mesh(geometry, material);
@@ -200,6 +206,7 @@ export function startEnvironmentDownloads(assetBase: string, doc: Document, text
   return {
     groundColor: startEarly(async () => (await readGroundColor(doc, `${groundTextures}/TerrainShader_baseColor.ground-1024.png`)) ?? (await readGroundColor(doc, `${groundTextures}/TerrainShader_baseColor.png`))),
     trees: startEarly(() => downloadTreeModels(`${assetBase}/trees/trees.glb`, textures)),
+    sea: startEarly(() => loadSeaPictures(assetBase, 8)),
   };
 }
 /** Sky, haze, sunlight with shadows, better ground, tree and rock materials, and scattered plants. Visual only. */
@@ -276,8 +283,10 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
     waterSimple.value = waterSimpleOf(next);
   });
 
-  // 1 once the bed under the water is drawn, which makes the painted water a see-through surface.
+  // 1 once the bed under the water is drawn, which makes the painted water a see-through surface, and leaves the painted
+  // sea to the sea plane.
   const seeThrough: IUniform<number> = { value: 0 };
+  const seaOn: IUniform<number> = { value: 0 };
   const groundMeshes: Mesh[] = [];
   const groundMaterials = new Set<MeshStandardMaterial>();
 
@@ -297,7 +306,7 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
       if (patched.has(material)) continue;
       patched.add(material);
       if (material.name === 'TerrainShader') {
-        enhanceGround(material, inputs, waterSimple, seeThrough);
+        enhanceGround(material, inputs, waterSimple, seeThrough, seaOn);
         groundMaterials.add(material);
       }
       else if (material.name === 'Rock') enhanceRock(material, inputs);
@@ -322,9 +331,14 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
 
   // The bed under the water, from the solid ground, so whatever stands in the water shows through the surface.
   const bed = createBed(options.collision, ground, mapBounds, inputs, waterSimple);
+  // The sea: a flat plane at sea level with the water pack's pictures, out to the haze. Over the island it is only seen
+  // where the ground leaves the painted sea to it (with the bed); otherwise the painted sea stays in front of it.
+  const sea: Sea = createSea({ inputs, waterSimple, bounds: mapBounds, level: SEA_LEVEL_M, pictures: await downloads.sea });
+  scene.add(sea.mesh);
   if (bed !== undefined) {
     scene.add(bed.mesh);
     seeThrough.value = 1;
+    seaOn.value = 1;
     // The ground is blended now. It is drawn first among the blended things, so the water rings and the light shafts
     // still land on top of it, and its water throws no shadow.
     for (const material of groundMaterials) {
@@ -523,6 +537,7 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
       renderer.shadowMap.autoUpdate = previousShadowAutoUpdate;
       vegetation.dispose();
       bed?.dispose();
+      sea.dispose();
       for (const mesh of groundMeshes) mesh.customDepthMaterial?.dispose();
       forest?.dispose();
       atmosphere.dispose();

@@ -46,6 +46,16 @@ const transformTexture = join(assetsRoot, 'Transformation', 'textures', 'texture
 const transformTarget = join(publicAssets, 'transform');
 // GPU-compressed (KTX2) copies of the textures are made next to the plain ones, see config/texture-compression.json.
 const textureConfigPath = join(game2, 'config', 'texture-compression.json');
+// The water pack ("small flat cube of water", CC-BY-4.0), unzipped. The client uses its water picture and its roughness
+// noise on the sea; its model (a flat 160 x 40 x 171 m box) is not used, since the sea is one flat plane at sea level.
+const waterPackRoot = join(terrainSource, 'water');
+const waterPackSource = join(waterPackRoot, 'small_flat_cube_of_water');
+const waterTarget = join(publicAssets, 'water');
+const waterPackFiles: readonly (readonly [string, string])[] = [
+  ['textures/material_0_emissive.jpeg', 'water-color.jpeg'],
+  ['textures/material_0_metallicRoughness.png', 'water-roughness.png'],
+  ['license.txt', 'license.txt'],
+];
 const audioSource = join(assetsRoot, 'audio');
 const audioTarget = join(publicAssets, 'audio');
 
@@ -173,7 +183,18 @@ mkdirSync(terrainTarget, { recursive: true });
 rmSync(fppTarget, { recursive: true, force: true });
 mkdirSync(join(fppTarget, 'textures'), { recursive: true });
 
-cpSync(terrainSource, terrainTarget, { recursive: true });
+// The water pack lives in the terrain folder but is not part of the terrain model; only its pictures are copied, below.
+cpSync(terrainSource, terrainTarget, { recursive: true, filter: (from) => resolve(from) !== resolve(waterPackRoot) });
+rmSync(join(terrainTarget, 'water'), { recursive: true, force: true });
+// The sea's pictures from the water pack, when it is there. Without them the client draws the sea in a plain colour.
+rmSync(waterTarget, { recursive: true, force: true });
+const waterCopied = waterPackFiles.every(([from]) => existsSync(join(waterPackSource, from)));
+if (waterCopied) {
+  mkdirSync(waterTarget, { recursive: true });
+  for (const [from, to] of waterPackFiles) cpSync(join(waterPackSource, from), join(waterTarget, to));
+} else {
+  console.warn(`Water pack not found in ${waterPackSource} (unzip small_flat_cube_of_water.zip there); the sea gets a plain colour`);
+}
 // With thinning, the model the client draws is the thinned document, written over the copied scene.gltf and scene.bin.
 if (thinning !== undefined) await io.write(join(terrainTarget, 'scene.gltf'), document);
 // The FBX refers to its textures by absolute paths on the author's machine; the client maps them to textures/<name>.
@@ -248,6 +269,7 @@ console.log(`Terrain copied to ${terrainTarget}`);
 console.log(`First-person weapon copied to ${fppTarget}`);
 console.log(`Third-person character (${tppFiles.length} files) copied to ${tppTarget}`);
 console.log(`Rifle copied to ${rifleTarget}`);
+if (waterCopied) console.log(`Water pictures copied to ${waterTarget}`);
 console.log(`${animalCopies.length} animal model folder(s) copied to ${join(publicAssets, 'animals')}`);
 for (const line of describeLoadAssets(audioReports, groundReport)) console.log(line);
 for (const line of describeTextures(textureLines)) console.log(line);

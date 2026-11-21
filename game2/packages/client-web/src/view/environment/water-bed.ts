@@ -14,6 +14,11 @@ export interface WaterBedOptions {
   readonly bounds: { readonly minX: number; readonly maxX: number; readonly minZ: number; readonly maxZ: number };
   /** Painted water above this height is drawn as plain ground (see the ground shader), so it needs no bed. */
   readonly maxSurfaceHeight: number;
+  /**
+   * With a sea plane: its height, and how far above it painted water still belongs to it. There the water above the bed
+   * reaches up to the sea plane, not to the drawn ground, so a bed above sea level is dry.
+   */
+  readonly sea?: { readonly level: number; readonly shore: number };
 }
 
 /** A spot counts as near water above this `GroundSample.water` value; low, so the bed reaches under the faintest drawn water. */
@@ -143,7 +148,13 @@ export function buildWaterBedGeometry(options: WaterBedOptions): BufferGeometry 
     positions[i * 3] = x;
     positions[i * 3 + 1] = y;
     positions[i * 3 + 2] = z;
-    depth[i] = ground.sample(x, z, sample) ? Math.max(0, sample.height - y) : 0;
+    if (!ground.sample(x, z, sample)) {
+      depth[i] = 0;
+      continue;
+    }
+    const sea = options.sea;
+    const surface = sea !== undefined && sample.height < sea.level + sea.shore ? sea.level : sample.height;
+    depth[i] = Math.max(0, surface - y);
   }
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(positions, 3));
