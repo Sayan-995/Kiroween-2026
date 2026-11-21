@@ -52,6 +52,8 @@ import type { RifleAsset } from './view/character/rifle-asset.js';
 import { createEnvironment, startEnvironmentDownloads } from './view/environment/environment.js';
 import type { Environment } from './view/environment/environment.js';
 import { createImpactEffects } from './view/impact-effects.js';
+import { createMenuCamera } from './view/menu-camera.js';
+import type { MenuCamera } from './view/menu-camera.js';
 import { createPostProcessing } from './view/post-processing.js';
 import type { PostProcessing } from './view/post-processing.js';
 import { createRenderStats, formatRenderStats } from './view/render-stats.js';
@@ -105,6 +107,10 @@ export interface GameDeps {
    * Without it they are asked for at once. The game waits for them before it starts either way.
    */
   readonly extrasReady?: Promise<void>;
+  /** The visitor asked for less motion: the menu camera holds still instead of orbiting. Default: false. */
+  readonly reducedMotion?: boolean;
+  /** Called once, when the menu camera has drawn its first frame of the island. */
+  readonly onBackdropReady?: () => void;
 }
 
 export interface GameHandle {
@@ -136,6 +142,14 @@ function yieldToPage(): Promise<void> {
     };
     channel.port2.postMessage(null);
   });
+}
+
+/** Height of the ground under the island centre, found with a ray from above; the lowest point when the ray misses. */
+function groundAtCenter(world: PhysicsWorld, bounds: Bounds3): number {
+  const x = (bounds.min.x + bounds.max.x) / 2;
+  const z = (bounds.min.z + bounds.max.z) / 2;
+  const hit = world.raycast({ x, y: bounds.max.y + 1, z }, { x: 0, y: -1, z: 0 }, bounds.max.y - bounds.min.y + 2);
+  return hit === null ? bounds.min.y : hit.point.y;
 }
 
 /**
@@ -332,6 +346,32 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   const tracers = createShotTracers();
   scene.add(tracers.root);
 
+  // While the player chooses a mode, the island is drawn from a slow orbit through the same camera, sky and post path as
+  // the game, without the weapon layer. It runs beside the remaining loading steps and stops when the mode is known.
+  const menuCamera: MenuCamera = createMenuCamera({
+    render: (pose) => {
+      camera.position.set(pose.position.x, pose.position.y, pose.position.z);
+      camera.lookAt(pose.target.x, pose.target.y, pose.target.z);
+      camera.updateMatrixWorld();
+      scenery?.update(0, camera, pose.position);
+      post.render();
+    },
+    raf: (callback) => win.requestAnimationFrame(callback),
+    cancel: (handle) => win.cancelAnimationFrame(handle),
+    now: () => clock.nowMs(),
+    bounds: {
+      minX: mesh.bounds.min.x,
+      maxX: mesh.bounds.max.x,
+      minZ: mesh.bounds.min.z,
+      maxZ: mesh.bounds.max.z,
+      centerGroundY: groundAtCenter(world, mesh.bounds),
+    },
+    reducedMotion: deps.reducedMotion ?? false,
+    onFirstFrame: () => deps.onBackdropReady?.(),
+    onError: (cause) => console.warn(`The menu view of the island could not be drawn: ${String(cause)}`),
+  });
+  menuCamera.start();
+
   // First-person weapon. The game stays playable (without the weapon picture) if it cannot be loaded.
   deps.loader?.setProgress(0.82, 'ARMING WEAPON PLATFORMS', 'Loading first-person M16 weapon rig & CQB optics...');
   await yieldToPage();
@@ -403,6 +443,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
 
   // The island is loaded. The rest depends on how the player plays, which the start screen and the lobby decide.
   const mode = await deps.mode;
+  menuCamera.stop();
   await yieldToPage();
   if (mode === undefined) {
     // Nothing to play: the start screen or the address had a problem, which is shown already.
