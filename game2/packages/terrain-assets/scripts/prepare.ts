@@ -75,7 +75,7 @@ const tppParsed = z
   .strictObject({
     sourceFolder: z.string().min(1),
     model: z.string().min(1),
-    selfLight: z.number().min(0).max(1),
+    selfLight: z.number().min(0).max(3),
     rifleGrip: z.strictObject({
       position: z.tuple([z.number(), z.number(), z.number()]),
       axes: z.strictObject({

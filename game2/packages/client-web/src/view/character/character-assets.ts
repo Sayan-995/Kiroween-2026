@@ -1,5 +1,5 @@
 import { REFERENCE_ACTOR_HEIGHT } from '@game2/sim';
-import { AnimationClip, Box3, DefaultLoadingManager, Group } from 'three';
+import { AnimationClip, AnimationMixer, Box3, DefaultLoadingManager, Group } from 'three';
 import type { KeyframeTrack, Mesh, MeshPhongMaterial, Object3D, SkinnedMesh } from 'three';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
@@ -23,7 +23,7 @@ export type ClipId = (typeof CLIP_IDS)[number];
 /** The content of `manifest.json`, written by `pnpm assets:prepare` from `config/tpp-assets.json`. */
 export interface CharacterManifest {
   readonly model: string;
-  /** Share of the texture colour that is always visible, whatever the light (0 to 1). Lifts a dark model to match the scene. */
+  /** Share of the texture colour that is always visible, whatever the light (0 to 3; 1 is the plain texture colour). Lifts a dark model to match the scene. */
   readonly selfLight: number;
   /** Where the rifle sits in the right-hand bone's space; measured per rig and pose, see rifle-prop.ts. */
   readonly rifleGrip: RiflePlacement;
@@ -90,7 +90,7 @@ export function parseCharacterManifest(raw: unknown): CharacterManifest {
   const clips = record['clips'];
   if (typeof record['model'] !== 'string') fail('model must be a string');
   if (typeof clips !== 'object' || clips === null) return fail('clips must be an object');
-  if (typeof record['selfLight'] !== 'number' || record['selfLight'] < 0 || record['selfLight'] > 1) fail('selfLight must be a number from 0 to 1');
+  if (typeof record['selfLight'] !== 'number' || record['selfLight'] < 0 || record['selfLight'] > 3) fail('selfLight must be a number from 0 to 3');
   const grip = parseGrip(record['rifleGrip']);
   const files = clips as Record<string, unknown>;
   const result: Partial<Record<ClipId, string>> = {};
@@ -167,6 +167,19 @@ function brightenMaterials(model: Object3D, selfLight: number): void {
   });
 }
 
+/** Lowest point of the model, in model units, with the first frame of the idle clip applied. Falls back to the bind pose value. */
+function idleFeetY(template: Object3D, idle: AnimationClip | undefined, bindPoseMinY: number): number {
+  if (idle === undefined) return bindPoseMinY;
+  const probe = clone(template);
+  const mixer = new AnimationMixer(probe);
+  mixer.clipAction(idle).play();
+  mixer.update(0);
+  probe.updateMatrixWorld(true);
+  const posed = new Box3().setFromObject(probe, true);
+  mixer.stopAllAction();
+  return Number.isFinite(posed.min.y) ? posed.min.y : bindPoseMinY;
+}
+
 export interface LoadCharacterOptions {
   /** Prefix of the prepared character files, for example `/assets/tpp`. */
   readonly baseUrl: string;
@@ -197,7 +210,6 @@ export async function loadCharacterAssets({ baseUrl }: LoadCharacterOptions): Pr
   const height = bounds.max.y - bounds.min.y;
   if (!(height > 0)) throw new Error('The character model has no height');
   const scale = REFERENCE_ACTOR_HEIGHT / height;
-  const feetOffset = -bounds.min.y * scale;
   brightenMaterials(template, manifest.selfLight);
 
   const clips = {} as Record<ClipId, PreparedClip>;
@@ -206,6 +218,10 @@ export async function loadCharacterAssets({ baseUrl }: LoadCharacterOptions): Pr
     if (source === undefined) throw new Error(`Missing clip ${id}`);
     clips[id] = prepareClip(id, source, scale);
   });
+
+  // The feet are measured in the idle pose, not the bind pose: the clips set the hips height, and it can differ from the bind pose.
+  const idleSource = sources[CLIP_IDS.indexOf('idle')];
+  const feetOffset = -idleFeetY(template, idleSource, bounds.min.y) * scale;
 
   return {
     manifest,
