@@ -26,7 +26,13 @@ const modelUrl = (spec: FormSpec, assetBase: string): string => {
 /** The bodies of the animals, by form id. A new animal adds one entry here and one entry in `config/forms.json`. */
 const BODY_LOADERS: Readonly<Record<FormId, BodyLoader>> = {
   eagle: async ({ spec, assetBase, textures }) => createEagleBodyFactory(await loadEagleModel(modelUrl(spec, assetBase), textures), spec.posture),
-  snake: async ({ spec, assetBase }) => createSnakeBodyFactory(await loadSnakeModel(modelUrl(spec, assetBase))),
+  snake: async ({ spec, assetBase }) => {
+    // The skin pictures named in the form's `asset.files`; without both the snake keeps the model's flat colours.
+    const files = spec.asset?.files;
+    const folder = `${assetBase}/${spec.asset?.folder ?? ''}`;
+    const skin = files?.['skin'] !== undefined && files['eye'] !== undefined ? { skin: `${folder}/${files['skin']}`, eye: `${folder}/${files['eye']}` } : undefined;
+    return createSnakeBodyFactory(await loadSnakeModel(modelUrl(spec, assetBase), skin));
+  },
 };
 
 export interface FormBodies {

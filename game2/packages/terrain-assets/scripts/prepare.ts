@@ -117,7 +117,12 @@ interface AnimalCopy {
 const animalCopies: AnimalCopy[] = [];
 if (existsSync(formsManifest)) {
   const formsParsed = z
-    .object({ forms: z.record(z.string(), z.object({ asset: z.object({ folder: z.string().min(1), model: z.string().min(1) }).optional() }).passthrough()) })
+    .object({
+      forms: z.record(
+        z.string(),
+        z.object({ asset: z.object({ folder: z.string().min(1), model: z.string().min(1), files: z.record(z.string(), z.string().min(1)).optional() }).optional() }).passthrough(),
+      ),
+    })
     .passthrough()
     .safeParse(JSON.parse(readFileSync(formsManifest, 'utf8')));
   if (!formsParsed.success) fail(`invalid ${formsManifest}: ${formsParsed.error.message}`);
@@ -128,7 +133,8 @@ if (existsSync(formsManifest)) {
     if (!existsSync(modelPath)) fail(`missing model file ${modelPath} (form ${formId})`);
     const gltf = readGltfJson(modelPath) as { buffers?: { uri?: string }[]; images?: { uri?: string }[] };
     const referenced = [...(gltf.buffers ?? []), ...(gltf.images ?? [])].flatMap((entry) => (entry.uri === undefined || entry.uri.startsWith('data:') ? [] : [decodeURIComponent(entry.uri)]));
-    const files = [form.asset.model, 'license.txt', ...referenced];
+    // The extra files the body loads itself (skin pictures and the like), named in the form's `asset.files`.
+    const files = [form.asset.model, 'license.txt', ...referenced, ...Object.values(form.asset.files ?? {})];
     for (const file of files) {
       if (!existsSync(join(from, file))) fail(`missing file ${join(from, file)} (form ${formId})`);
     }

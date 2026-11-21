@@ -73,7 +73,11 @@
       "aimHeightRatio": 0.35,
       "locomotion": "walker",
       "keyHint": "WASD slither  Shift fast  Space hop",
-      "asset": { "folder": "animals/Snake", "model": "exported-model.glb" },
+      "asset": {
+        "folder": "animals/Snake",
+        "model": "exported-model.glb",
+        "files": { "skin": "textures/snake_body_texture.webp", "eye": "textures/snake_eye_texture.webp" }
+      },
       "hitbox": { "bodyRadius": 0.35, "bodyBottom": 0, "bodyTop": 0.45, "headCenter": 0.62, "headRadius": 0.14 },
       "ground": {
         "moveSpeed": 3,
