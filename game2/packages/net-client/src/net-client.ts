@@ -81,7 +81,7 @@ function watchJoinRefusals(inner: Transport, onRefused: (message: string) => voi
   };
 }
 
-function viewOf(state: MatchState, seq: number, selfId: ActorId, maxHealth: number, maxFormMs: number, code: string): MatchView {
+function viewOf(state: MatchState, seq: number, selfId: ActorId, maxHealth: number, maxFormMs: number, matchDurationMs: number, code: string): MatchView {
   // Players whose page left during the match keep their seat in the state but are not shown until they come back.
   const players: MatchPlayerView[] = Object.entries(state.players)
     .filter(([, p]) => p.present)
@@ -104,7 +104,8 @@ function viewOf(state: MatchState, seq: number, selfId: ActorId, maxHealth: numb
       formEndsAt: p.form === SOLDIER ? null : p.formSince + maxFormMs,
       formReadyAt: p.formReadyAt,
     }));
-  const room = state.room === null ? undefined : { code, createdAt: state.room.createdAt, startsAt: state.room.startsAt, host: state.room.host };
+  const room =
+    state.room === null ? undefined : { code, createdAt: state.room.createdAt, startsAt: state.room.startsAt, endsAt: state.room.startsAt + matchDurationMs, host: state.room.host };
   return { seq, players, self: players.find((p) => p.id === selfId), room };
 }
 
@@ -117,6 +118,7 @@ export function createNetClient(deps: NetClientDeps): MatchSession {
     maxHealth: rules.maxHealth,
     maxPlayers: rules.maxPlayers,
     lobbyDurationMs: rules.lobbyDurationMs,
+    matchDurationMs: rules.matchDurationMs,
     maxFormMs: rules.maxFormMs,
     formCooldownMs: rules.formCooldownMs,
     animalForms: rules.animalForms,
@@ -224,7 +226,7 @@ export function createNetClient(deps: NetClientDeps): MatchSession {
   sync.onChange((state, seq) => {
     const previous = view;
     estimateClock(state);
-    view = viewOf(state, seq, playerId, rules.maxHealth, rules.maxFormMs, roomId);
+    view = viewOf(state, seq, playerId, rules.maxHealth, rules.maxFormMs, rules.matchDurationMs, roomId);
     for (const listener of [...viewListeners]) listener(view, previous);
     ensureJoined();
   });

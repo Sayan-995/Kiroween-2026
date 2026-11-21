@@ -31,6 +31,8 @@ export interface MatchRules {
   readonly playerHeightMm: number;
   /** Length of the lobby: the match starts this long after the room is created. */
   readonly lobbyDurationMs: number;
+  /** Length of the match. From `startsAt + matchDurationMs` on nobody can hit, respawn or transform, and the scores are final. */
+  readonly matchDurationMs: number;
   /** Least distance between two points of the spawn list, in centimetres. Players start on distinct points. */
   readonly minSpawnDistanceCm: number;
   /** Longest time a player stays in an animal form. Then it counts as the soldier again. */
@@ -57,11 +59,12 @@ export const DEFAULT_RULE_NUMBERS: MatchRuleNumbers = Object.freeze({
   falloffEndCm: 6000,
   falloffMinPercent: 50,
   maxHitDamage: 50,
-  respawnDelayMs: 3000,
+  respawnDelayMs: 10_000,
   spawnProtectionMs: 1500,
   maxPlayers: 16,
   playerHeightMm: 1800,
   lobbyDurationMs: 180_000,
+  matchDurationMs: 600_000,
   minSpawnDistanceCm: 2000,
   maxFormMs: 30_000,
   formCooldownMs: 15_000,
@@ -99,6 +102,7 @@ const ruleNumbersShape = {
   maxPlayers: z.number().int().min(1).max(32),
   playerHeightMm: z.number().int().min(500).max(5000),
   lobbyDurationMs: z.number().int().min(1000).max(600_000),
+  matchDurationMs: z.number().int().min(10_000).max(7_200_000),
   minSpawnDistanceCm: z.number().int().min(0).max(100_000),
   maxFormMs: z.number().int().min(1000).max(600_000),
   formCooldownMs: z.number().int().min(0).max(600_000),
@@ -178,6 +182,7 @@ export function rulesFingerprint(rules: MatchRules, hash: HashAlgorithm): string
     maxPlayers: rules.maxPlayers,
     playerHeightMm: rules.playerHeightMm,
     lobbyDurationMs: rules.lobbyDurationMs,
+    matchDurationMs: rules.matchDurationMs,
     minSpawnDistanceCm: rules.minSpawnDistanceCm,
     maxFormMs: rules.maxFormMs,
     formCooldownMs: rules.formCooldownMs,

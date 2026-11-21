@@ -18,6 +18,8 @@ export interface MatchRoomView {
   readonly createdAt: number;
   /** End of the lobby and start of the match. */
   readonly startsAt: number;
+  /** End of the match: from then on the scores are final. */
+  readonly endsAt: number;
   /** The player who created the room. */
   readonly host: ActorId;
 }
@@ -66,6 +68,7 @@ export interface MatchRulesView {
   readonly maxHealth: number;
   readonly maxPlayers: number;
   readonly lobbyDurationMs: number;
+  readonly matchDurationMs: number;
   readonly maxFormMs: number;
   readonly formCooldownMs: number;
   /** The forms other than the soldier a player may take in this match. */

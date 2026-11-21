@@ -320,6 +320,19 @@ try {
   );
   bobBack.close();
 
+  // 7b. The match ends matchDurationMs after the start.
+  const endsIn = alice.view().room;
+  check('the room view says when the match ends', endsIn !== undefined && endsIn.endsAt - endsIn.startsAt === rules.matchDurationMs, `${endsIn === undefined ? '?' : endsIn.endsAt - endsIn.startsAt} ms`);
+  skew.ms += rules.matchDurationMs;
+  const lateHit = await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'body', damage: 0, distanceMeters: 0 });
+  const lateRespawn = await alice.requestRespawn();
+  const lateTransform = await alice.requestTransform('eagle');
+  check(
+    'after the end hits, respawns and transformations are refused',
+    [lateHit, lateRespawn, lateTransform].every((o) => !o.ok && o.reason === REFUSALS.ended),
+    [lateHit, lateRespawn, lateTransform].map((o) => o.reason ?? 'accepted').join(' / '),
+  );
+
   // 8. Rooms are isolated.
   const loner = player('erin', 'W2X9RT', { intent: 'create' });
   await waitFor(() => inRoom(loner, 1), 'erin to create another room');

@@ -14,13 +14,17 @@ import { createDeathOverlay } from '../hud/death-overlay.js';
 import type { DeathOverlay } from '../hud/death-overlay.js';
 import { createPlayerPanel } from '../hud/player-panel.js';
 import type { PlayerPanel } from '../hud/player-panel.js';
+import { createLeaderboard, leaders, rankRows } from '../hud/leaderboard.js';
+import type { Leaderboard } from '../hud/leaderboard.js';
 import type { LobbyScreen } from '../hud/lobby-screen.js';
+import { createMatchOverScreen } from '../hud/match-over.js';
+import type { MatchOverScreen } from '../hud/match-over.js';
 import { createRoomChip } from '../hud/room-chip.js';
 import type { RoomChip } from '../hud/room-chip.js';
 import { renderWeaponIcon } from '../weapons/weapon-icon.js';
 import type { WeaponRegistry } from '../weapons/weapon-registry.js';
 import type { GameMode, LocalShot, ModeContext, ModeStep } from './game-mode.js';
-import { phaseOf } from './match-phase.js';
+import { formatClock, matchSecondsLeft, phaseOf } from './match-phase.js';
 
 export interface MatchModeDeps {
   readonly session: MatchSession;
@@ -31,6 +35,8 @@ export interface MatchModeDeps {
   readonly lobby?: LobbyScreen | undefined;
   /** The animal that T turns the player into, picked on the start screen. Undefined: the first one the rules allow. */
   readonly animal?: FormId | undefined;
+  /** The button on the final screen: leave the room and go back to the start screen. */
+  readonly onLeave?: () => void;
 }
 
 /** The firing pose is held this long after a shot (14 fixed steps at 60 per second, the same as the NPC). */
@@ -58,6 +64,10 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
   let overlay: DeathOverlay | undefined;
   let damage: DamageFlash | undefined;
   let formTimer: FormTimer | undefined;
+  let board: Leaderboard | undefined;
+  let overScreen: MatchOverScreen | undefined;
+  /** True while Tab is held: the leaderboard is open. */
+  let tabHeld = false;
   /** A transform request is on its way to the room; further T presses wait for its answer. */
   let transformRequested = false;
   let noRoomShown = false;
@@ -70,7 +80,32 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
   let lastShotAt = -Infinity;
 
   const refreshChip = (): void => {
-    chip?.update({ room: session.roomId, players: session.view().players.length, status: statusText(session.status()) });
+    const view = session.view();
+    const now = session.serverNow();
+    const left = phaseOf(view, now) === 'lobby' ? undefined : matchSecondsLeft(view, now);
+    chip?.update({ room: session.roomId, players: view.players.length, status: statusText(session.status()), clock: left === undefined ? undefined : formatClock(left) });
+  };
+
+  /** The display name of a player id, or the id when the player is not in the view (it left). */
+  const nameOf = (id: string): string => session.view().players.find((p) => p.id === id)?.name ?? id;
+
+  /** The board where it belongs now: the final screen after the end, under "eliminated" while dead, or while Tab is held. */
+  const placeBoard = (): void => {
+    if (board === undefined) return;
+    const view = session.view();
+    const phase = phaseOf(view, session.serverNow());
+    const rows = rankRows(view.players);
+    if (phase === 'ended') {
+      const top = leaders(rows);
+      overScreen?.show(top.length === 0 ? '' : top.length === 1 ? `${top[0]?.name ?? ''} wins with ${top[0]?.kills ?? 0} kills` : `Draw: ${top.map((r) => r.name).join(', ')}`);
+      board.show('final', rows, session.selfId);
+    } else if (phase === 'match' && view.self !== undefined && !view.self.alive) {
+      board.show('death', rows, session.selfId);
+    } else if (phase !== 'lobby' && tabHeld) {
+      board.show('tab', rows, session.selfId);
+    } else {
+      board.hide();
+    }
   };
 
   /** Keeps one Remote_Actor per other player in the room. */
@@ -171,6 +206,31 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
       formTimer = createFormTimer(doc, hudRoot);
       overlay = createDeathOverlay(doc, hudRoot);
       damage = createDamageFlash(doc, hudRoot);
+      board = createLeaderboard(doc, hudRoot);
+      overScreen = createMatchOverScreen(doc, hudRoot, board, () => {
+        session.close();
+        deps.onLeave?.();
+      });
+      // Tab holds the leaderboard open. The browser would move the focus with it, so it is kept for the game.
+      const onKeyDown = (event: KeyboardEvent): void => {
+        if (event.code !== 'Tab') return;
+        event.preventDefault();
+        tabHeld = true;
+      };
+      const onKeyUp = (event: KeyboardEvent): void => {
+        if (event.code === 'Tab') tabHeld = false;
+      };
+      const onBlur = (): void => {
+        tabHeld = false;
+      };
+      win.addEventListener('keydown', onKeyDown);
+      win.addEventListener('keyup', onKeyUp);
+      win.addEventListener('blur', onBlur);
+      cleanups.push(() => {
+        win.removeEventListener('keydown', onKeyDown);
+        win.removeEventListener('keyup', onKeyUp);
+        win.removeEventListener('blur', onBlur);
+      });
       hud.setStatsOffset(panel.bottomPx + 8);
       hud.setKeyHint('LMB fire  RMB aim  R reload  Shift sprint');
       showHealth(undefined);
@@ -239,10 +299,16 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
         applySpawn(context, self);
       }
 
+      if (phaseOf(session.view(), session.serverNow()) === 'ended') {
+        // The time is up: everyone stands still behind the final scores, which `onFrame` shows.
+        overlay?.hide();
+        return { controls: 'locked' };
+      }
+
       if (!self.alive) {
         if (deathObservedAt === undefined) {
           deathObservedAt = now;
-          overlay?.show(self.killer);
+          overlay?.show(self.killer === null ? null : nameOf(self.killer));
         }
         // The countdown runs on this browser's own clock from the moment it saw the death, so no two clocks are compared.
         const left = (session.rules.respawnDelayMs - (now - deathObservedAt)) / 1000;
@@ -287,6 +353,7 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
         context.hud.showNotice('You can transform once the match starts', 2);
         return;
       }
+      if (phaseOf(view, now) === 'ended') return;
       if (!self.alive || transformRequested) return;
       const to = effectiveForm(self, now) === SOLDIER_FORM ? animal : SOLDIER_FORM;
       if (to === undefined) {
@@ -313,8 +380,8 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
     },
 
     keyHint(spec) {
-      if (spec.id !== SOLDIER_FORM) return `${spec.keyHint.replace(/\s*LMB dive/, '')}  T soldier`;
-      return animal === undefined ? spec.keyHint : `${spec.keyHint}  T ${animal}`;
+      if (spec.id !== SOLDIER_FORM) return `${spec.keyHint.replace(/\s*LMB dive/, '')}  T soldier  Tab scores`;
+      return animal === undefined ? `${spec.keyHint}  Tab scores` : `${spec.keyHint}  T ${animal}  Tab scores`;
     },
 
     onActorEvents() {
@@ -329,6 +396,7 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
 
     onFrame() {
       refreshChip();
+      placeBoard();
       if (ctx !== undefined) formTimer?.set(formTimerState());
       // Shown in the debug panel (F3): where the other players are drawn.
       const lines = (ctx?.registry?.snapshots() ?? []).filter((s) => s.id !== session.selfId).map(
@@ -350,6 +418,8 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
       overlay?.dispose();
       damage?.dispose();
       formTimer?.dispose();
+      board?.dispose();
+      overScreen?.dispose();
     },
   };
 }

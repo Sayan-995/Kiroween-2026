@@ -10,6 +10,7 @@ export const REFUSALS = Object.freeze({
   started: 'The match has already started.',
   full: 'The room is full.',
   notStarted: 'The match has not started yet.',
+  ended: 'The match is over.',
   transformedAttack: 'A transformed player cannot attack.',
   deadTransform: 'A dead player cannot transform.',
   unknownForm: 'Unknown form.',

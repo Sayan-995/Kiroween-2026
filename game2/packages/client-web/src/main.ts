@@ -240,7 +240,7 @@ function enterRoom(session: MatchSession, online: OnlineConfig, progress: LoadPr
     });
     progress.follow(lobby);
   }
-  return createMatchMode({ session, net: online.config.net, ui: online.config.ui, weapons: online.weapons, lobby, animal });
+  return createMatchMode({ session, net: online.config.net, ui: online.config.ui, weapons: online.weapons, lobby, animal, onLeave: leaveRoom });
 }
 
 async function main(): Promise<void> {

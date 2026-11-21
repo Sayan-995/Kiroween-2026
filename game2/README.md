@@ -76,6 +76,7 @@ Other scripts: `pnpm lint`, `pnpm test` (no tests yet), `pnpm spike` (headless p
 | Space | Jump (one jump per press, no double jump). As the eagle on the ground: take off |
 | T | Change into the animal picked on the start screen (eagle or snake) and back, see Transformation. In a match the animal lasts 30 s |
 | Mouse | Look around (click the game first to lock the pointer, Esc releases it) |
+| Tab (hold) | Leaderboard (in a match) |
 | M | Mute or unmute all sound |
 | F3 | Show or hide the debug panel |
 | F4 | Show or hide the collision wireframe |
@@ -121,7 +122,9 @@ A page opened over plain http from another PC cannot use the clipboard, so "Copy
 
 ### The match
 
-**What it does:** every player has 100 health. Up close a body hit takes 20 and a head hit 40. Damage falls off with distance: full up to 15 m, then less in a straight line down to half at 60 m and beyond (a body hit from 37.5 m takes 15, from 100 m 10). No single hit takes more than 50 (`maxHitDamage`), and every hit takes at least 1. The shooter's game sends the distance with the hit and the room works out the damage (`hitDamage` in `match-app/src/damage.ts`, whole numbers only); offline the NPC takes the same damage. At 0 the player is eliminated, sees who did it, and respawns 3 seconds later at a random spawn point with 1.5 seconds of protection. Other players look like the NPC soldier. Their health bar is not shown. The top left shows your gun and your own health.
+**What it does:** every player has 100 health. Up close a body hit takes 20 and a head hit 40. Damage falls off with distance: full up to 15 m, then less in a straight line down to half at 60 m and beyond (a body hit from 37.5 m takes 15, from 100 m 10). No single hit takes more than 50 (`maxHitDamage`), and every hit takes at least 1. The shooter's game sends the distance with the hit and the room works out the damage (`hitDamage` in `match-app/src/damage.ts`, whole numbers only); offline the NPC takes the same damage. At 0 the player is eliminated, sees who did it and the current leaderboard, and respawns 10 seconds later (`respawnDelayMs`) at a random spawn point with 1.5 seconds of protection.
+
+**Timer and leaderboard:** a match lasts 10 minutes (`matchDurationMs`). The time left is at the left of the room chip at the top. Hold **Tab** for the leaderboard: every player with kills and deaths, most kills first (fewer deaths first on equal kills), your line in green. When the time is up nobody can shoot, respawn or transform any more (the rules refuse it), everyone stands still, and a final screen shows the winner (or a draw) with the final leaderboard and a button back to the start screen. Other players look like the NPC soldier. Their health bar is not shown. The top left shows your gun and your own health.
 
 **Bodies are solid:** you cannot walk or fly through another player or the NPC, and they cannot walk through you; you slide round them. Each living character blocks with the movement capsule of its current form (soldier, eagle or snake), scaled to its height. Bullets are not stopped by these capsules, they still hit the body's hit volumes. The capsules are given to the physics before every step (`world.setObstacles`, built in `client-web/src/forms/character-obstacles.ts`).
 
@@ -131,7 +134,7 @@ A page opened over plain http from another PC cannot use the clipboard, so "Copy
 
 | File | Content |
 |---|---|
-| `match.json` | `rules` (health, damage, `falloffStartCm`, `falloffEndCm`, `falloffMinPercent`, `maxHitDamage`, respawn delay, spawn protection, max players, player height, `lobbyDurationMs`, `minSpawnDistanceCm`), `net` (pose rate, interpolation delay, pose timeout), `server` (`host`, port, max rooms), `ui` (`enemyHealthBars`) |
+| `match.json` | `rules` (health, damage, `falloffStartCm`, `falloffEndCm`, `falloffMinPercent`, `maxHitDamage`, respawn delay, spawn protection, max players, player height, `lobbyDurationMs`, `matchDurationMs`, `minSpawnDistanceCm`), `net` (pose rate, interpolation delay, pose timeout), `server` (`host`, port, max rooms), `ui` (`enemyHealthBars`) |
 | `spawn-points.json` | The spawn points in centimetres. Regenerate with `pnpm spawn-points` (needs `pnpm assets:prepare`) |
 | `weapons.json` | The weapon list for the top-left picture. One entry today (`m16`); the picture is rendered from the rifle model |
 

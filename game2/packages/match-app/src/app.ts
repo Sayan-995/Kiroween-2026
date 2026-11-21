@@ -4,7 +4,7 @@ import { hitDamage } from './damage.js';
 import { REFUSALS, formNotReady } from './refusals.js';
 import { MATCH_ID_PATTERN, SOLDIER, rulesFingerprint } from './rules.js';
 import type { MatchRules } from './rules.js';
-import { formAt, getPlayer, getPresentPlayer, hasStarted, playerCount } from './state.js';
+import { formAt, getPlayer, getPresentPlayer, hasEnded, hasStarted, playerCount } from './state.js';
 import type { MatchAction, MatchPlayer, MatchRoom, MatchState } from './state.js';
 
 /**
@@ -13,8 +13,9 @@ import type { MatchAction, MatchPlayer, MatchRoom, MatchState } from './state.js
  *    A player who leaves during the match goes absent and may rejoin.
  * 3: the `transform` action; animal forms last `maxFormMs`, need `formCooldownMs` between them, and cannot attack.
  * 4: a hit carries `distanceCm`; its damage falls off with distance and is capped at `maxHitDamage`.
+ * 5: the match ends `matchDurationMs` after the start; then hits, respawns and transformations are refused.
  */
-export const MATCH_APP_VERSION = 4;
+export const MATCH_APP_VERSION = 5;
 export const MATCH_APP_ID = 'game2-match';
 
 const OK: Result = { ok: true };
@@ -34,6 +35,7 @@ export interface MatchAppDeps {
 export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<MatchState, MatchAction> {
   const fingerprint = rulesFingerprint(rules, hash);
   const spawnCount = rules.spawnPoints.length;
+  const ended = (state: MatchState, ctx: Context): boolean => hasEnded(state, ctx.time, rules.matchDurationMs);
 
   function validate(state: MatchState, action: MatchAction, ctx: Context): Result {
     const me = getPlayer(state, ctx.actor);
@@ -56,6 +58,7 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
         return OK;
       case 'hit': {
         if (!hasStarted(state, ctx.time)) return refuse(REFUSALS.notStarted);
+        if (ended(state, ctx)) return refuse(REFUSALS.ended);
         const shooter = getPresentPlayer(state, ctx.actor);
         if (shooter === undefined || !shooter.alive) return refuse('The shooter is not alive.');
         if (action.payload.target === ctx.actor) return refuse('A player cannot hit itself.');
@@ -69,12 +72,14 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
       }
       case 'respawn':
         if (!hasStarted(state, ctx.time)) return refuse(REFUSALS.notStarted);
+        if (ended(state, ctx)) return refuse(REFUSALS.ended);
         if (me === undefined || !me.present) return refuse('Not in the room.');
         if (me.alive) return refuse('Still alive.');
         if (me.diedAt !== null && ctx.time < me.diedAt + rules.respawnDelayMs) return refuse('Too early to respawn.');
         return OK;
       case 'transform': {
         if (!hasStarted(state, ctx.time)) return refuse(REFUSALS.notStarted);
+        if (ended(state, ctx)) return refuse(REFUSALS.ended);
         if (me === undefined || !me.present) return refuse('Not in the room.');
         if (!me.alive) return refuse(REFUSALS.deadTransform);
         const to = action.payload.to;

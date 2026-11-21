@@ -90,3 +90,11 @@ export function getPresentPlayer(state: MatchState, id: string): MatchPlayer | u
 export function hasStarted(state: MatchState, time: number): boolean {
   return state.room !== null && time >= state.room.startsAt;
 }
+
+/**
+ * True when the match has run its length at logical time `time`. Like the end of an animal form, it needs no action:
+ * every entry from then on is judged as after the end.
+ */
+export function hasEnded(state: MatchState, time: number, matchDurationMs: number): boolean {
+  return state.room !== null && time >= state.room.startsAt + matchDurationMs;
+}
