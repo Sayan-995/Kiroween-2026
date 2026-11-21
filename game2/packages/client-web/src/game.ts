@@ -689,6 +689,8 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     view: wheelView,
     radius: WHEEL_RADIUS_PX,
   });
+  // Load the animal icons now, so the first time T opens the wheel it does not fetch and decode them mid-frame.
+  wheelView.preload(animalOptions(forms, options.assetBase).flatMap((option) => (option.icon === undefined ? [] : [option.icon])));
   let moveFov = options.fovDeg;
   let last = clock.nowMs();
   let fps = 60;

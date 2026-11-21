@@ -12,6 +12,8 @@ const GREEN = '#9fe8b8';
 const GREEN_BRIGHT = '#caffdd';
 
 export interface AnimalWheelView {
+  /** Loads the given icon URLs into the browser now, so the wheel does not stall the first time it opens. */
+  preload(urls: readonly string[]): void;
   /** Shows the wheel with these animals, `selected` lit. */
   show(options: readonly AnimalOption[], selected: FormId): void;
   /** Lights one animal's wedge. */
@@ -113,6 +115,13 @@ export function createAnimalWheelView(doc: Document, parent: HTMLElement): Anima
   }
   let wedges = new Map<FormId, Wedge>();
 
+  // Icons kept decoded and in the DOM (off screen) from the first preload, so the first open does not fetch or decode them.
+  const warmed = new Map<string, SVGImageElement>();
+  const warmLayer = doc.createElementNS(SVG_NS, 'g');
+  warmLayer.setAttribute('opacity', '0');
+  warmLayer.style.pointerEvents = 'none';
+  svg.append(warmLayer);
+
   const light = (selected: FormId): void => {
     for (const [id, wedge] of wedges) {
       const on = id === selected;
@@ -125,6 +134,17 @@ export function createAnimalWheelView(doc: Document, parent: HTMLElement): Anima
   };
 
   return {
+    preload(urls) {
+      for (const url of urls) {
+        if (warmed.has(url)) continue;
+        const image = doc.createElementNS(SVG_NS, 'image');
+        image.setAttribute('href', url);
+        image.setAttribute('width', '1');
+        image.setAttribute('height', '1');
+        warmLayer.append(image);
+        warmed.set(url, image);
+      }
+    },
     show(options, selected) {
       wedgeLayer.replaceChildren();
       iconLayer.replaceChildren();
