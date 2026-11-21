@@ -1,5 +1,6 @@
 export interface RoomChip {
-  update(info: { readonly room: string; readonly players: number; readonly status: string }): void;
+  /** `clock` is the match time left, for example "9:05", or undefined before the match. */
+  update(info: { readonly room: string; readonly players: number; readonly status: string; readonly clock?: string | undefined }): void;
   dispose(): void;
 }
 
@@ -10,8 +11,8 @@ export function createRoomChip(doc: Document, root: HTMLElement): RoomChip {
   chip.style.cssText = 'position:absolute;top:8px;left:50%;transform:translateX(-50%);padding:6px 12px;background:rgba(0,0,0,0.45);border-radius:4px;font:600 13px system-ui,sans-serif;white-space:nowrap;';
   root.append(chip);
   return {
-    update({ room, players, status }) {
-      const text = `room ${room}  |  ${players} ${players === 1 ? 'player' : 'players'}  |  ${status}`;
+    update({ room, players, status, clock }) {
+      const text = `${clock === undefined ? '' : `${clock}  |  `}room ${room}  |  ${players} ${players === 1 ? 'player' : 'players'}  |  ${status}`;
       // Called every frame: only touch the page when the text changed.
       if (chip.textContent === text) return;
       chip.textContent = text;

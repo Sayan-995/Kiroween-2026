@@ -22,7 +22,7 @@ function turnToward(current: number, target: number, maxStep: number): number {
  */
 export function createWalker(deps: LocomotionDeps): Locomotion {
   const { spec } = deps;
-  const sim = createPlayerSim({ world: deps.world, config: spec.ground, spawn: deps.spawn, bounds: deps.bounds });
+  const sim = createPlayerSim({ world: deps.world, config: spec.ground, spawn: deps.spawn, bounds: deps.bounds, ...(deps.owner === undefined ? {} : { owner: deps.owner }) });
   const maxTurn = WALK_TURN_RATE / spec.ground.fixedStepHz;
   let yaw = 0;
   let pitch = 0;

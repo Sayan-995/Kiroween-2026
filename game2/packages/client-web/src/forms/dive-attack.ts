@@ -1,4 +1,5 @@
 import type { ActorId, PlayerState, Vec3 } from '@game2/contracts';
+import { DEFAULT_RULE_NUMBERS } from '@game2/match-app';
 import { findActorHit } from '@game2/sim';
 import type { FormedPlayerSim, FormRegistry } from '@game2/sim';
 import type { ActorRegistry } from '../actors/actor-registry.js';
@@ -47,7 +48,9 @@ export function createDiveAttack(deps: DiveAttackDeps): DiveAttack {
       lastDirection = undefined;
 
       // No hit marker: that belongs to the rifle. The target's health bar shows the damage.
-      void actors.feed(hit.id)?.reportHit({ shooter: selfId, target: hit.id, part: 'body', damage: dive.damage });
+      // A dive hits at point-blank range; like every hit it takes at most the cap of the rules.
+      const damage = Math.min(dive.damage, DEFAULT_RULE_NUMBERS.maxHitDamage);
+      void actors.feed(hit.id)?.reportHit({ shooter: selfId, target: hit.id, part: 'body', damage, distanceMeters: 0 });
       sim.endDive();
     },
   };

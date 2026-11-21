@@ -74,8 +74,9 @@ Other scripts: `pnpm lint`, `pnpm test` (no tests yet), `pnpm spike` (headless p
 | Left mouse button | Fire (hold for automatic fire, 10 rounds per second) |
 | R | Reload (30-round magazine, 90 in reserve, 3.75 s) |
 | Space | Jump (one jump per press, no double jump). As the eagle on the ground: take off |
-| T | Change into the next form (soldier to eagle and back), see Transformation. In a match the eagle lasts 30 s |
+| T | Change into the animal picked on the start screen (eagle or snake) and back, see Transformation. In a match the animal lasts 30 s |
 | Mouse | Look around (click the game first to lock the pointer, Esc releases it) |
+| Tab (hold) | Leaderboard (in a match). The mini map in the top right corner shows the whole island from above (north up) with you as a yellow arrow that turns with your view; other players are not on it |
 | M | Mute or unmute all sound |
 | F3 | Show or hide the debug panel |
 | F4 | Show or hide the collision wireframe |
@@ -89,6 +90,7 @@ Other scripts: `pnpm lint`, `pnpm test` (no tests yet), `pnpm spike` (headless p
 - First-person weapon: `../assets/Fpp_Fbx/source/HandWithGloves.fbx` with its textures in `../assets/Fpp_Fbx/textures` (arms and M16 with the clips Take, Shoot, Reload, Watch, Hide, Idle). The magazine and trigger meshes are children of the rifle body in the file, so the client rebinds them with the body's transform. The FBX links only base colours, so the client adds the normal, metalness and roughness maps. Placement, hidden helper nodes and texture names are in `client-web/src/view/viewmodel-placement.ts`; clip choices are in `client-web/src/view/viewmodel-animations.ts`. The FBX pack has no license file, so its credit is kept in `config/fpp-license.txt`.
 - Sounds: `../assets/audio` (needs a `license.txt`), copied by `pnpm assets:prepare`. Which part of which file plays for each action, and how loud, is in `client-web/src/audio/sound-cues.ts`. Only files directly in that folder are copied, so move files the game does not use into a subfolder. Sound starts after the first click or key press. `masterVolume` is in `client-options.ts`.
 - Collision: derived from the terrain by `pnpm assets:prepare` using `config/collision-set.json` (ground, cliffs, buildings, roads, base slab and the two tree-trunk meshes `Object_17` and `Object_19`). The foliage and the unplaced source models do not block. Change the list and rerun the command to change what blocks.
+- Water: the model's water is blue paint on the flat ground, so the collision ground under it is lowered into a bed (the `water` part of `config/collision-set.json`): it deepens from the shore to `maxDepth` (1 m, waist deep) over `shoreWidth` metres, and players wade into the sea and the rivers instead of walking on top. Blue paint higher than `maxHeight` (the patches on the hills, which the client draws as ground) gets no bed. The client draws that bed as sandy ground (`client-web/src/view/environment/water-bed.ts`, built from the collision data) and the painted water as a see-through light blue surface over it, so legs, bodies and the bed show through; the water casts no sun shadow. Without collision data the water stays opaque paint.
 - Spawn point: `config/spawn.json`.
 
 ## Multiplayer
@@ -121,7 +123,13 @@ A page opened over plain http from another PC cannot use the clipboard, so "Copy
 
 ### The match
 
-**What it does:** every player has 100 health. A body hit takes 20, a head hit 40. At 0 the player is eliminated, sees who did it, and respawns 3 seconds later at a random spawn point with 1.5 seconds of protection. Other players look like the NPC soldier. Their health bar is not shown. The top left shows your gun and your own health.
+**What it does:** every player has 100 health. Up close a body hit takes 20 and a head hit 40. Damage falls off with distance: full up to 15 m, then less in a straight line down to half at 60 m and beyond (a body hit from 37.5 m takes 15, from 100 m 10). No single hit takes more than 50 (`maxHitDamage`), and every hit takes at least 1. The shooter's game sends the distance with the hit and the room works out the damage (`hitDamage` in `match-app/src/damage.ts`, whole numbers only); offline the NPC takes the same damage. At 0 the player is eliminated, sees who did it and the current leaderboard, and respawns 10 seconds later (`respawnDelayMs`) at a random spawn point with 1.5 seconds of protection.
+
+**Health kits:** white cases with a red cross float above the ground at random spots (red dots on the mini map). Walk into one to pick it up: it gives `healthKitPercent` of the maximum health (1 percent, so 1 health), never above the maximum, and is refused while your health is full. The kit then moves to another random spot and appears there `healthKitRespawnMs` (20 s) later. `healthKitCount` (4) kits lie on the island at a time. The room places them on spawn points (open ground every player knows), so all players see them at the same places; your own game decides that you reached one, like a hit. Kits are a match feature: offline the player cannot be hurt.
+
+**Timer and leaderboard:** a match lasts 10 minutes (`matchDurationMs`). The time left is at the left of the room chip at the top. Hold **Tab** for the leaderboard: every player with kills and deaths, most kills first (fewer deaths first on equal kills), your line in green. When the time is up nobody can shoot, respawn or transform any more (the rules refuse it), everyone stands still, and a final screen shows the winner (or a draw) with the final leaderboard and a button back to the start screen. Other players look like the NPC soldier. Their health bar is not shown. The top left shows your gun and your own health.
+
+**Bodies are solid:** you cannot walk or fly through another player or the NPC, and they cannot walk through you; you slide round them. Each living character blocks with the movement capsule of its current form (soldier, eagle or snake), scaled to its height. Bullets are not stopped by these capsules, they still hit the body's hit volumes. The capsules are given to the physics before every step (`world.setObstacles`, built in `client-web/src/forms/character-obstacles.ts`).
 
 **What goes where:** the log of the room (SyncEngine) holds who is in the room, health, hits, deaths, kills and the spawn point of each respawn. Positions, aim and bullet streaks go over SyncEngine's unlogged channel, about 20 times per second.
 
@@ -129,7 +137,7 @@ A page opened over plain http from another PC cannot use the clipboard, so "Copy
 
 | File | Content |
 |---|---|
-| `match.json` | `rules` (health, damage, respawn delay, spawn protection, max players, player height, `lobbyDurationMs`, `minSpawnDistanceCm`), `net` (pose rate, interpolation delay, pose timeout), `server` (`host`, port, max rooms), `ui` (`enemyHealthBars`) |
+| `match.json` | `rules` (health, damage, `falloffStartCm`, `falloffEndCm`, `falloffMinPercent`, `maxHitDamage`, respawn delay, spawn protection, max players, player height, `lobbyDurationMs`, `matchDurationMs`, `minSpawnDistanceCm`, `healthKitCount`, `healthKitPercent`, `healthKitRespawnMs`), `net` (pose rate, interpolation delay, pose timeout), `server` (`host`, port, max rooms), `ui` (`enemyHealthBars`) |
 | `spawn-points.json` | The spawn points in centimetres. Regenerate with `pnpm spawn-points` (needs `pnpm assets:prepare`) |
 | `weapons.json` | The weapon list for the top-left picture. One entry today (`m16`); the picture is rendered from the rifle model |
 
@@ -168,15 +176,21 @@ Register it with `actors.add(feed)` in `game.ts`; nothing in the views changes. 
 
 ## Transformation
 
-Press **T** and the soldier becomes an eagle; press **T** again to change back (spec: `.kiro/specs/transformation/`). Health is one value for both forms. The eagle is drawn from behind (third person) and uses the animations of `creatures/`.
+Press **T** and the soldier becomes the animal you picked; press **T** again to change back (spec: `.kiro/specs/transformation/`). Health is one value for both forms. An animal is drawn from behind (third person).
+
+**Pick the animal on the start screen** under "Transform into": one button per animal in `config/forms.json` that has a model (today the **eagle** and the **snake**). The pick holds for Create room, Join and Practice offline, and the page remembers it (also for a refresh into a room and for `?mode=offline`). In a match the pick must also be in `animalForms` of `config/match.json`; otherwise the first allowed animal is used and the HUD says so.
+
+- **Eagle**: flies, uses the animations of `creatures/`.
+- **Snake** (`assets/animals/Snake/exported-model.glb`, skin pictures in `assets/animals/Snake/textures`): moves on the ground. Its look comes from two pictures named in `asset.files` of its `forms.json` entry: the python scale pattern is laid round the body like a sleeve (a second UV set made at load from the straight bind pose, the back in the middle of the picture), with a cream belly blended in under it and a slight relief from the same picture; an eye disc with the eye picture sits on each side of the head and moves with it. The inside of the mouth keeps the model's colours, toned down. Without the pictures the snake keeps the model's flat colours and the HUD console says why (`view/character/snake-skin.ts`).
+- The snake rears up with its head raised while it stands (the model's `Idle` clip) and slithers while it moves (`Side_winding`, played faster with the speed). The model is about 4 units long; the game scales it so the raised head is at `heightMeters` (0.8 m, so the snake is about 2.5 m long), puts its head over the movement capsule and its belly on the ground, and turns it to face where it goes. Its numbers (speed 3 m/s, Shift 5 m/s, a small hop on Space, a movement capsule 0.5 m tall and 0.4 m wide, the hit volumes and the camera) are the `snake` entry in `config/forms.json`. The body is `packages/client-web/src/view/character/snake-body.ts`.
 
 **In a match** (spec: `.kiro/specs/match-transformation/`) the room decides, so the rules hold for everyone:
 
-- The eagle **cannot attack**: no rifle, no dive. A hit claimed by a transformed player is refused.
+- An animal **cannot attack**: no rifle, no dive. A hit claimed by a transformed player is refused.
 - It lasts at most **30 seconds**, then you are the soldier again by yourself (also in the air). T changes back early.
-- After the eagle ends there is a **15 second** wait before the next change. The timer under the room chip shows the seconds left in the form, or until T works again.
+- After the animal form ends there is a **15 second** wait before the next change. The timer under the room chip shows the seconds left in the form, or until T works again.
 - Not in the lobby and not while dead. Dying makes you the soldier again.
-- Other players see your eagle fly and can shoot it with the eagle's hit volumes and the same damage.
+- Other players see your animal (each player picks their own) and can shoot it with that animal's hit volumes and the same damage.
 
 The numbers are `maxFormMs`, `formCooldownMs` and `animalForms` in `config/match.json` (restart the server and reload the pages after a change).
 
@@ -189,7 +203,13 @@ The numbers are `maxFormMs`, `formCooldownMs` and `animalForms` in `config/match
 | Left mouse button (in the air) | Dive attack along the aim: 50 damage to the first character hit, once every 10 s. Needs 4 m of height |
 | Fly down to the ground | Lands by itself |
 
-All numbers are in `config/forms.json` (reload the page to apply, no asset step); the eagle model is copied by `pnpm assets:prepare`. A form is one entry in that file, a movement (`walker` or `flier`), and a body in `packages/client-web/src/forms/form-bodies.ts`. The simulation is in `packages/sim/src/forms/`.
+| Snake control | Action |
+|---|---|
+| W, A, S, D | Slither relative to the camera; the snake turns to face where it goes |
+| Shift | Faster |
+| Space | A small hop |
+
+All numbers are in `config/forms.json` (reload the page to apply, no asset step); the animal models (`.gltf` or `.glb`, with a `license.txt` in the folder) are copied by `pnpm assets:prepare`. A new animal is a folder under `assets/animals`, one entry in that file, a movement (`walker` or `flier`), and a body in `packages/client-web/src/forms/form-bodies.ts`; it then shows on the start screen. Add it to `animalForms` in `config/match.json` to allow it in matches. The simulation is in `packages/sim/src/forms/`.
 
 ## Layout
 

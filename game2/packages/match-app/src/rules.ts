@@ -17,6 +17,13 @@ export interface MatchRules {
   readonly bodyDamage: number;
   /** A head hit does `bodyDamage * headMultiplier`. */
   readonly headMultiplier: number;
+  /** Up to this distance (cm) a hit does full damage; see `hitDamage`. */
+  readonly falloffStartCm: number;
+  /** From this distance (cm) on a hit does `falloffMinPercent` of its damage. */
+  readonly falloffEndCm: number;
+  readonly falloffMinPercent: number;
+  /** No single hit takes more health than this. */
+  readonly maxHitDamage: number;
   readonly respawnDelayMs: number;
   /** Time after the match start or a respawn during which a player cannot be hit. */
   readonly spawnProtectionMs: number;
@@ -24,6 +31,8 @@ export interface MatchRules {
   readonly playerHeightMm: number;
   /** Length of the lobby: the match starts this long after the room is created. */
   readonly lobbyDurationMs: number;
+  /** Length of the match. From `startsAt + matchDurationMs` on nobody can hit, respawn or transform, and the scores are final. */
+  readonly matchDurationMs: number;
   /** Least distance between two points of the spawn list, in centimetres. Players start on distinct points. */
   readonly minSpawnDistanceCm: number;
   /** Longest time a player stays in an animal form. Then it counts as the soldier again. */
@@ -32,6 +41,12 @@ export interface MatchRules {
   readonly formCooldownMs: number;
   /** The forms other than the soldier that a player may take, for example `eagle`. */
   readonly animalForms: readonly string[];
+  /** Health kits on the island at a time (0 turns them off). Each lies on a random spawn point. */
+  readonly healthKitCount: number;
+  /** Health a kit gives, in percent of `maxHealth` (at least 1 health). */
+  readonly healthKitPercent: number;
+  /** After a pickup the kit appears on another random point this much later. */
+  readonly healthKitRespawnMs: number;
   readonly spawnPoints: readonly SpawnPoint[];
 }
 
@@ -48,15 +63,23 @@ export const DEFAULT_RULE_NUMBERS: MatchRuleNumbers = Object.freeze({
   maxHealth: 100,
   bodyDamage: 20,
   headMultiplier: 2,
-  respawnDelayMs: 3000,
+  falloffStartCm: 1500,
+  falloffEndCm: 6000,
+  falloffMinPercent: 50,
+  maxHitDamage: 50,
+  respawnDelayMs: 10_000,
   spawnProtectionMs: 1500,
   maxPlayers: 16,
   playerHeightMm: 1800,
   lobbyDurationMs: 180_000,
+  matchDurationMs: 600_000,
   minSpawnDistanceCm: 2000,
   maxFormMs: 30_000,
   formCooldownMs: 15_000,
   animalForms: Object.freeze(['eagle']),
+  healthKitCount: 4,
+  healthKitPercent: 1,
+  healthKitRespawnMs: 20_000,
 });
 
 export interface ConfigError {
@@ -81,11 +104,16 @@ const ruleNumbersShape = {
   maxHealth: z.number().int().min(1).max(10_000),
   bodyDamage: z.number().int().min(1).max(10_000),
   headMultiplier: z.number().int().min(1).max(10),
+  falloffStartCm: z.number().int().min(0).max(100_000),
+  falloffEndCm: z.number().int().min(1).max(100_000),
+  falloffMinPercent: z.number().int().min(1).max(100),
+  maxHitDamage: z.number().int().min(1).max(10_000),
   respawnDelayMs: z.number().int().min(0).max(600_000),
   spawnProtectionMs: z.number().int().min(0).max(60_000),
   maxPlayers: z.number().int().min(1).max(32),
   playerHeightMm: z.number().int().min(500).max(5000),
   lobbyDurationMs: z.number().int().min(1000).max(600_000),
+  matchDurationMs: z.number().int().min(10_000).max(7_200_000),
   minSpawnDistanceCm: z.number().int().min(0).max(100_000),
   maxFormMs: z.number().int().min(1000).max(600_000),
   formCooldownMs: z.number().int().min(0).max(600_000),
@@ -93,6 +121,9 @@ const ruleNumbersShape = {
     .array(z.string().regex(FORM_NAME_PATTERN).refine((name) => name !== SOLDIER, 'the soldier is not an animal form'))
     .max(8)
     .refine((names) => new Set(names).size === names.length, 'names must not repeat'),
+  healthKitCount: z.number().int().min(0).max(16),
+  healthKitPercent: z.number().int().min(1).max(100),
+  healthKitRespawnMs: z.number().int().min(0).max(600_000),
 };
 
 export const ruleNumbersSchema = z.strictObject(ruleNumbersShape);
@@ -141,7 +172,12 @@ export function validateMatchRules(raw: unknown): Result<MatchRules, readonly Co
   const parsed = matchRulesSchema.safeParse(raw);
   if (!parsed.success) return err(issuesOf(parsed.error));
   const rules: MatchRules = Object.freeze({ ...parsed.data, animalForms: Object.freeze([...parsed.data.animalForms]), spawnPoints: Object.freeze(parsed.data.spawnPoints.map((p) => Object.freeze({ x: p.x, z: p.z }))) });
-  const errors = spawnListErrors(rules);
+  const errors = [...spawnListErrors(rules)];
+  if (rules.falloffEndCm <= rules.falloffStartCm) errors.push({ key: 'falloffEndCm', message: `must be greater than falloffStartCm (${rules.falloffStartCm})` });
+  // Every kit needs its own point, and one more so a picked-up kit can always move.
+  if (rules.healthKitCount > 0 && rules.healthKitCount >= rules.spawnPoints.length) {
+    errors.push({ key: 'healthKitCount', message: `must be less than the number of spawn points (${rules.spawnPoints.length})` });
+  }
   if (errors.length > 0) return err(errors);
   return ok(rules);
 }
@@ -155,15 +191,23 @@ export function rulesFingerprint(rules: MatchRules, hash: HashAlgorithm): string
     maxHealth: rules.maxHealth,
     bodyDamage: rules.bodyDamage,
     headMultiplier: rules.headMultiplier,
+    falloffStartCm: rules.falloffStartCm,
+    falloffEndCm: rules.falloffEndCm,
+    falloffMinPercent: rules.falloffMinPercent,
+    maxHitDamage: rules.maxHitDamage,
     respawnDelayMs: rules.respawnDelayMs,
     spawnProtectionMs: rules.spawnProtectionMs,
     maxPlayers: rules.maxPlayers,
     playerHeightMm: rules.playerHeightMm,
     lobbyDurationMs: rules.lobbyDurationMs,
+    matchDurationMs: rules.matchDurationMs,
     minSpawnDistanceCm: rules.minSpawnDistanceCm,
     maxFormMs: rules.maxFormMs,
     formCooldownMs: rules.formCooldownMs,
     animalForms: [...rules.animalForms],
+    healthKitCount: rules.healthKitCount,
+    healthKitPercent: rules.healthKitPercent,
+    healthKitRespawnMs: rules.healthKitRespawnMs,
     spawnPoints: rules.spawnPoints.map((p) => ({ x: p.x, z: p.z })),
   });
 }

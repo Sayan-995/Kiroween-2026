@@ -5,6 +5,8 @@ import type { FppCamera } from '../camera/fpp-camera.js';
 import type { RifleAsset } from '../view/character/rifle-asset.js';
 import type { ClientOptions } from '../client-options.js';
 import type { Hud } from '../hud/hud.js';
+import type { MapMarker } from '../hud/mini-map.js';
+import type { Object3D } from 'three';
 
 /** What a mode may use. Everything is injected; a mode keeps its own state in its closure. */
 export interface ModeContext {
@@ -33,6 +35,10 @@ export interface ModeContext {
   readonly rifle: Promise<RifleAsset | undefined>;
   /** The newest state of the local player. */
   readonly player: () => PlayerState;
+  /** The world scene, for things a mode draws itself (for example the health kits of a match). */
+  readonly scene: Object3D;
+  /** Dots on the mini map, for example the health kits. */
+  readonly setMapMarkers: (markers: readonly MapMarker[]) => void;
 }
 
 /** A shot of the local player, for modes that tell others about it. */

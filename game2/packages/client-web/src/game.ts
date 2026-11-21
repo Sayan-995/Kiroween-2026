@@ -1,6 +1,7 @@
-import type { ActorEvent, ByteSource, Clock, FormId, InputFrame, MovementConfig, PhysicsWorldFactory, PlayerState, RayHit, Vec3 } from '@game2/contracts';
+import type { ActorEvent, Bounds3, ByteSource, Clock, FormId, InputFrame, MovementConfig, PhysicsWorld, PhysicsWorldFactory, PlayerState, RayHit, Vec3 } from '@game2/contracts';
 import { SOLDIER_FORM } from '@game2/contracts';
-import { DEFAULT_DAMAGE_CONFIG, DEFAULT_WEAPON_CONFIG, createFormedPlayerSim, createStepAccumulator, createWeaponSim, damageFor, findActorHit, isSprinting, resolveSpawn } from '@game2/sim';
+import { DEFAULT_RULE_NUMBERS, hitDamage } from '@game2/match-app';
+import { DEFAULT_WEAPON_CONFIG, createFormedPlayerSim, createStepAccumulator, createWeaponSim, findActorHit, isSprinting, resolveSpawn } from '@game2/sim';
 import type { FormedPlayerSim, TransformResult, WeaponEvent, WeaponState } from '@game2/sim';
 import { readCollisionFile } from '@game2/terrain-assets';
 import {
@@ -27,6 +28,7 @@ import { createFppCamera } from './camera/fpp-camera.js';
 import { createViewBlend } from './camera/view-blend.js';
 import { DEFAULT_CLIENT_OPTIONS, validateClientOptions } from './client-options.js';
 import type { ClientOptions } from './client-options.js';
+import { characterObstacles } from './forms/character-obstacles.js';
 import { createDiveAttack } from './forms/dive-attack.js';
 import { loadFormBodies } from './forms/form-bodies.js';
 import { loadForms } from './forms/forms-config.js';
@@ -53,6 +55,8 @@ import { createRenderStats, formatRenderStats } from './view/render-stats.js';
 import { createFrameTimer, formatFrameTiming } from './view/frame-timing.js';
 import type { TimerGl } from './view/frame-timing.js';
 import { createCompass } from './hud/compass.js';
+import { createMiniMap } from './hud/mini-map.js';
+import type { MapPainter } from './hud/mini-map.js';
 import { createShotTracers } from './view/shot-tracers.js';
 import { createTestRoute, resolveTestSpots } from './view/test-route.js';
 import type { TestRoute, TestRouteConfig, TestSpot } from './view/test-route.js';
@@ -304,6 +308,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       quality,
       textures,
       downloads: sceneryDownloads,
+      collision: mesh,
     });
   } catch (cause) {
     hud.addWarning(`Scenery failed to load: ${String(cause)}`);
@@ -313,6 +318,8 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     fallbackSun.position.set(120, 220, 80);
     scene.add(fallbackSun);
   }
+
+  const miniMap = createMiniMap(doc, deps.hudRoot, { minX: mesh.bounds.min.x, maxX: mesh.bounds.max.x, minZ: mesh.bounds.min.z, maxZ: mesh.bounds.max.z }, mapPainter(scenery, world, mesh.bounds));
 
   const overlay = createCollisionOverlay(mesh);
   scene.add(overlay);
@@ -358,7 +365,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
 
   // The first change of form would otherwise compile the animal's and the orb's shaders and upload the panorama mid-game.
   // Do it now, while loading. A failure here only means the first change of form may stutter.
-  deps.loader?.setProgress(0.97, 'PRIMING SHADER CACHE', 'Compiling character, eagle & transformation shaders...');
+  deps.loader?.setProgress(0.97, 'PRIMING SHADER CACHE', 'Compiling character, animal & transformation shaders...');
   await yieldToPage();
   try {
     const sky = transformSky;
@@ -414,7 +421,13 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   // The player may change into every form that can be drawn, when the mode allows it at all. Asked at each change of
   // form, so an animal becomes available as soon as its body has loaded.
   const enabledForms = (): readonly FormId[] => (mode.formsEnabled ? forms.ids().filter((id) => id === SOLDIER_FORM || bodies.has(id)) : [SOLDIER_FORM]);
-  const sim: FormedPlayerSim = createFormedPlayerSim({ world, bounds: mesh.bounds, spawn: spawn.value, registry: forms, enabledForms });
+  const sim: FormedPlayerSim = createFormedPlayerSim({ world, bounds: mesh.bounds, spawn: spawn.value, registry: forms, enabledForms, owner: mode.selfId });
+  // Characters cannot walk through each other: before every step the physics gets the bodies of all living characters.
+  // The local player's own body is in the list too (the NPC must not walk through it); each character passes through its own.
+  const updateObstacles = (): void => {
+    const all = actors?.snapshots() ?? [];
+    world.setObstacles(characterObstacles(all, forms, (snapshot) => snapshot.id === mode.selfId || actors?.shown(snapshot.id) === true));
+  };
   // Sound. The files load in the background, and the browser starts the sound after the first click or key press.
   const sound = deps.createSoundPlayer({ masterVolume: options.masterVolume, warn: (message) => hud.addWarning(message) });
   const director = createSoundDirector({
@@ -571,7 +584,9 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     const along = (distance: number): Vec3 => ({ x: eye.x + direction.x * distance, y: eye.y + direction.y * distance, z: eye.z + direction.z * distance });
     if (actors !== undefined && actorHit !== null) {
       const head = actorHit.part === 'head';
-      const answer = actors.feed(actorHit.id)?.reportHit({ shooter: mode.selfId, target: actorHit.id, part: actorHit.part, damage: damageFor(actorHit.part, DEFAULT_DAMAGE_CONFIG) });
+      // Less damage from farther away, and never more than the cap. In a match the room works it out the same way.
+      const damage = hitDamage(DEFAULT_RULE_NUMBERS, actorHit.part, Math.round(actorHit.distance * 100));
+      const answer = actors.feed(actorHit.id)?.reportHit({ shooter: mode.selfId, target: actorHit.id, part: actorHit.part, damage, distanceMeters: actorHit.distance });
       // The marker shows once the actor says the hit counted: at once for the NPC, after the room's answer for a remote player.
       void Promise.resolve(answer).then((result) => {
         if (result?.accepted === true) hud.flashHit(head);
@@ -676,6 +691,8 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     registry: actors,
     rifle: rifleOrNothing,
     player: () => current,
+    scene,
+    setMapMarkers: (markers) => miniMap.setMarkers(markers),
   };
   mode.attach(modeContext);
   if (enabledForms().length > 1) applyFormUi(sim.form);
@@ -720,6 +737,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       previous = current;
       // A form without a rifle uses the fire button for its attack, unless the mode forbids attacks in that form.
       const simInput = !mode.formAttacks && !stepSpec.canFire ? { ...stepInput, fire: false } : stepInput;
+      updateObstacles();
       current = sim.step(simInput);
       const transformResult = sim.takeTransformResult();
       if (transformResult !== undefined) onTransform(transformResult);
@@ -784,6 +802,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     skyCenter.z = feet.z;
     transformSky?.update(skyCenter, deltaSeconds);
     compass.update(rig.yaw);
+    miniMap.update(feet, rig.yaw);
     mode.onFrame(feet, deltaSeconds);
     if (scenery !== undefined) {
       scenery.update(deltaSeconds, camera, feet);
@@ -848,6 +867,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       frameTimer.dispose();
       post.dispose();
       compass.dispose();
+      miniMap.dispose();
       win.removeEventListener('pointerdown', unlockSound);
       win.removeEventListener('keydown', unlockSound);
       sound.dispose();
@@ -864,6 +884,32 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
 function formatRenderScale(post: PostProcessing): string {
   const percent = `${Math.round(post.renderScale * 100)}%`;
   return post.quality === 'off' && post.renderScale < 1 ? `${percent} (not used while glow is off)` : percent;
+}
+
+/**
+ * Colours the mini map: the baked ground colour with slopes darker and water blue when the scenery loaded; otherwise
+ * a green ramp by height from rays cast down on the collision ground.
+ */
+function mapPainter(scenery: Environment | undefined, world: PhysicsWorld, bounds: Bounds3): MapPainter {
+  const ground = scenery?.ground;
+  if (ground !== undefined) {
+    const probe: GroundSample = { height: 0, normalY: 1, r: 0, g: 0, b: 0, blocked: false, nearRock: false, water: 0 };
+    return (x, z) => {
+      if (!ground.sample(x, z, probe)) return undefined;
+      const shade = 0.55 + 0.45 * Math.max(0, Math.min(1, probe.normalY));
+      const w = Math.max(0, Math.min(1, probe.water));
+      const channel = (value: number, water: number): number => Math.round(Math.min(255, (value * 255 * shade) * (1 - w) + water * w));
+      return [channel(probe.r, 46), channel(probe.g, 118), channel(probe.b, 178)];
+    };
+  }
+  const top = bounds.max.y + 5;
+  const span = Math.max(1, bounds.max.y - bounds.min.y);
+  return (x, z) => {
+    const hit = world.raycast({ x, y: top, z }, { x: 0, y: -1, z: 0 }, span + 10);
+    if (hit === null) return undefined;
+    const t = Math.max(0, Math.min(1, (hit.point.y - bounds.min.y) / span));
+    return [Math.round(60 + 120 * t), Math.round(110 + 100 * t), Math.round(60 + 80 * t)];
+  };
 }
 
 /** The surface normal turned to face the shooter, as the bullet mark uses it. */

@@ -4,12 +4,13 @@ import {
   DirectionalLight,
   FogExp2,
   HemisphereLight,
+  Mesh,
   PCFShadowMap,
   PMREMGenerator,
   Scene,
   Vector3,
 } from 'three';
-import type { BufferGeometry, Camera, IUniform, Material, Mesh, Object3D, WebGLRenderer } from 'three';
+import type { BufferGeometry, Camera, IUniform, Material, MeshStandardMaterial, Object3D, WebGLRenderer } from 'three';
 import { createAtmosphere } from './atmosphere.js';
 import { buildGroundMap, readImageBytes } from './ground-map.js';
 import type { GroundMap, GroundSample } from './ground-map.js';
@@ -29,7 +30,18 @@ import type { TreeImpostors } from './tree-impostor.js';
 import { downloadTreeModels, loadTreeModels } from './tree-models.js';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { startEarly } from '../../start-early.js';
-import { enhanceBark, enhanceGround, enhanceLeaves, enhanceRock, isStandardMaterial } from './terrain-materials.js';
+import {
+  SEA_NONE_M,
+  createGroundShadowMaterial,
+  createWaterBedMaterial,
+  enhanceBark,
+  enhanceGround,
+  enhanceLeaves,
+  enhanceRock,
+  isStandardMaterial,
+} from './terrain-materials.js';
+import { buildWaterBedGeometry } from './water-bed.js';
+import type { BedSource } from './water-bed.js';
 import type { TerrainShaderInputs } from './terrain-materials.js';
 import { createShadowSchedule } from './shadow-schedule.js';
 import { createVegetation } from './vegetation.js';
@@ -61,6 +73,11 @@ export interface EnvironmentOptions {
   readonly textures?: TextureSource;
   /** Downloads already started with `startEnvironmentDownloads`. Without them they start here. */
   readonly downloads?: EnvironmentDownloads;
+  /**
+   * The solid ground (the Collision_Mesh arrays), whose bed under the painted water is drawn below a see-through water
+   * surface. Without it the water stays an opaque painted surface.
+   */
+  readonly collision?: BedSource;
 }
 /** The files the scenery reads, started early so that they download while other parts load. */
 export interface EnvironmentDownloads {
@@ -133,6 +150,32 @@ function extractStone(root: Object3D): { geometry: BufferGeometry; material: Mat
   geometry.scale(1 / largest, 1 / largest, 1 / largest);
   const material = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
   return material === undefined ? undefined : { geometry, material };
+}
+
+/** The drawn bed under the water, or undefined without collision data or water. */
+function createBed(
+  collision: BedSource | undefined,
+  ground: GroundMap,
+  bounds: { readonly minX: number; readonly maxX: number; readonly minZ: number; readonly maxZ: number },
+  inputs: TerrainShaderInputs,
+  waterSimple: IUniform<number>,
+): { mesh: Mesh; dispose(): void } | undefined {
+  if (collision === undefined) return undefined;
+  const geometry = buildWaterBedGeometry({ collision, ground, bounds, maxSurfaceHeight: SEA_NONE_M });
+  if (geometry === undefined) return undefined;
+  const material = createWaterBedMaterial(inputs, waterSimple);
+  const mesh = new Mesh(geometry, material);
+  mesh.name = 'water-bed';
+  mesh.receiveShadow = true;
+  mesh.castShadow = false;
+  return {
+    mesh,
+    dispose(): void {
+      mesh.removeFromParent();
+      geometry.dispose();
+      material.dispose();
+    },
+  };
 }
 
 export interface GroundColorImage {
@@ -241,6 +284,11 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
     waterSimple.value = waterSimpleOf(next);
   });
 
+  // 1 once the bed under the water is drawn, which makes the painted water a see-through surface.
+  const seeThrough: IUniform<number> = { value: 0 };
+  const groundMeshes: Mesh[] = [];
+  const groundMaterials = new Set<MeshStandardMaterial>();
+
   // Materials of the terrain model, found by name so a different model is simply left alone.
   const patched = new Set<Material>();
   terrain.traverse((child) => {
@@ -253,9 +301,13 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
       for (const map of [material.map, material.normalMap, material.roughnessMap]) {
         if (map !== null) map.anisotropy = maxAnisotropy;
       }
+      if (material.name === 'TerrainShader' && !groundMeshes.includes(mesh)) groundMeshes.push(mesh);
       if (patched.has(material)) continue;
       patched.add(material);
-      if (material.name === 'TerrainShader') enhanceGround(material, inputs, waterSimple);
+      if (material.name === 'TerrainShader') {
+        enhanceGround(material, inputs, waterSimple, seeThrough);
+        groundMaterials.add(material);
+      }
       else if (material.name === 'Rock') enhanceRock(material, inputs);
       else if (LEAF_MATERIALS.includes(material.name)) enhanceLeaves(material, inputs);
       else if (TRUNK_MATERIALS.includes(material.name)) {
@@ -275,6 +327,24 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
     colorImage,
     trunkMaterials: TRUNK_MATERIALS,
   });
+
+  // The bed under the water, from the solid ground, so whatever stands in the water shows through the surface.
+  const bed = createBed(options.collision, ground, mapBounds, inputs, waterSimple);
+  if (bed !== undefined) {
+    scene.add(bed.mesh);
+    seeThrough.value = 1;
+    // The ground is blended now. It is drawn first among the blended things, so the water rings and the light shafts
+    // still land on top of it, and its water throws no shadow.
+    for (const material of groundMaterials) {
+      material.transparent = true;
+      material.needsUpdate = true;
+    }
+    for (const mesh of groundMeshes) {
+      mesh.renderOrder = -1;
+      const material = materialsOf(mesh)[0];
+      mesh.customDepthMaterial = createGroundShadowMaterial(material !== undefined && isStandardMaterial(material) ? material.map : null);
+    }
+  }
   const stone = extractStone(terrain);
   const vegetation = createVegetation({
     ground,
@@ -445,7 +515,9 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
       wasWading = wading;
     },
     impactAt(x, y, z): void {
-      if (waterAt(x, z) && Math.abs(y - waterSample.height) < 0.8) waterEffects.splash(x, waterSample.height, z);
+      // Under the water the solid ground is a bed up to about a metre below the drawn surface (see config/collision-set.json),
+      // so a bullet that stops there splashes on the surface above it.
+      if (waterAt(x, z) && y < waterSample.height + 0.8 && y > waterSample.height - 1.6) waterEffects.splash(x, waterSample.height, z);
     },
     toggleTrees(): void {
       treesShown = !treesShown;
@@ -466,6 +538,8 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
       stopShadowQuality?.();
       renderer.shadowMap.autoUpdate = previousShadowAutoUpdate;
       vegetation.dispose();
+      bed?.dispose();
+      for (const mesh of groundMeshes) mesh.customDepthMaterial?.dispose();
       forest?.dispose();
       atmosphere.dispose();
       waterEffects.dispose();

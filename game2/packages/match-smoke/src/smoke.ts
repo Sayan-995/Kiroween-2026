@@ -2,7 +2,7 @@
 // Not a test suite: it prints one PASS or FAIL line per check. Run: pnpm match-smoke
 import { randomUUID } from 'node:crypto';
 import type { MatchSession, PoseSample } from '@game2/contracts';
-import { DEFAULT_NET_OPTIONS, DEFAULT_RULE_NUMBERS, REFUSALS, START_DELAY_MS, formNotReady } from '@game2/match-app';
+import { DEFAULT_NET_OPTIONS, DEFAULT_RULE_NUMBERS, REFUSALS, START_DELAY_MS, formNotReady, hitDamage } from '@game2/match-app';
 import type { JoinMode, MatchRules } from '@game2/match-app';
 import { createMatchServer } from '@game2/match-server';
 import { createDefaultHash, createNetClient, createTimerScheduler } from '@game2/net-client';
@@ -29,6 +29,7 @@ const rules: MatchRules = {
   spawnProtectionMs: 200,
   lobbyDurationMs: 60_000,
   minSpawnDistanceCm: 2000,
+  healthKitCount: 2,
   spawnPoints: [
     { x: 0, z: 0 },
     { x: 2500, z: 0 },
@@ -137,12 +138,20 @@ try {
   const distinct = (s: MatchSession): boolean => new Set(s.view().players.map((p) => p.spawnIndex)).size === s.view().players.length;
   check('every player holds a different spawn point', distinct(alice), alice.view().players.map((p) => p.spawnIndex).join(','));
 
-  const earlyHit = await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'body', damage: 0 });
+  const earlyHit = await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'body', damage: 0, distanceMeters: 0 });
   check('a hit in the lobby is refused', !earlyHit.ok && earlyHit.reason === REFUSALS.notStarted, earlyHit.reason ?? '');
   const earlyRespawn = await bob.requestRespawn();
   check('a respawn in the lobby is refused', !earlyRespawn.ok && earlyRespawn.reason === REFUSALS.notStarted, earlyRespawn.reason ?? '');
   const earlyTransform = await alice.requestTransform('eagle');
   check('a transformation in the lobby is refused', !earlyTransform.ok && earlyTransform.reason === REFUSALS.notStarted, earlyTransform.reason ?? '');
+  const kitSpots = alice.view().kits;
+  check(
+    'the room lays out healthKitCount kits on distinct spawn points, available from the start',
+    kitSpots.length === rules.healthKitCount && new Set(kitSpots.map((k) => `${k.x},${k.z}`)).size === kitSpots.length && kitSpots.every((k) => k.availableAt === alice.view().room?.startsAt),
+    kitSpots.map((k) => `${k.x},${k.z}`).join(' '),
+  );
+  const earlyPickup = await alice.requestPickup(0);
+  check('a pickup in the lobby is refused', !earlyPickup.ok && earlyPickup.reason === REFUSALS.notStarted, earlyPickup.reason ?? '');
 
   const guestStart = await bob.requestStart();
   check('a player who is not the host cannot start the match', !guestStart.ok && guestStart.reason === REFUSALS.hostOnly && alice.view().room?.startsAt === room?.startsAt, guestStart.reason ?? '');
@@ -225,17 +234,17 @@ try {
   check('a new player is refused once the match has started', (await refusedWith(gina, 'the late joiner to be refused')) === REFUSALS.started, `"${gina.refusal()}"`);
 
   // 5. Combat.
-  const self = await alice.reportHit({ shooter: 'alice', target: 'alice', part: 'body', damage: 0 });
+  const self = await alice.reportHit({ shooter: 'alice', target: 'alice', part: 'body', damage: 0, distanceMeters: 0 });
   check('a player cannot hit itself', !self.ok, self.reason ?? '');
-  const first = await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'body', damage: 0 });
+  const first = await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'body', damage: 0, distanceMeters: 0 });
   await waitFor(() => bob.view().self?.health === 80 && alice.view().players.find((p) => p.id === 'bob')?.health === 80, 'bob at 80');
   check('after the start a body hit takes 20 health on both screens', first.ok, first.reason ?? '');
-  for (let i = 0; i < 4; i += 1) await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'body', damage: 0 });
+  for (let i = 0; i < 4; i += 1) await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'body', damage: 0, distanceMeters: 0 });
   await waitFor(() => bob.view().self?.alive === false, 'bob to die');
   const dead = bob.view().self;
   const killer = alice.view().players.find((p) => p.id === 'alice');
   check('five body hits kill: health 0, deaths 1, killer alice, and alice has 1 kill', dead?.health === 0 && dead.deaths === 1 && dead.killer === 'alice' && killer?.kills === 1);
-  const again = await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'body', damage: 0 });
+  const again = await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'body', damage: 0, distanceMeters: 0 });
   check('a dead player cannot be hit again', !again.ok, again.reason ?? '');
 
   // 6. Respawn.
@@ -246,10 +255,10 @@ try {
   const late = await bob.requestRespawn();
   await waitFor(() => bob.view().self?.alive === true, 'bob to respawn');
   check('respawn after the delay is accepted: full health, new spawn point, respawn count 1', late.ok && bob.view().self?.health === 100 && bob.view().self?.respawns === 1 && bob.view().self?.spawnIndex !== before, `spawn ${before} -> ${bob.view().self?.spawnIndex}`);
-  const protectedHit = await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'head', damage: 0 });
+  const protectedHit = await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'head', damage: 0, distanceMeters: 0 });
   check('a freshly respawned player is protected for a moment', !protectedHit.ok, protectedHit.reason ?? '');
   await sleep(250);
-  const head = await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'head', damage: 0 });
+  const head = await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'head', damage: 0, distanceMeters: 0 });
   await waitFor(() => bob.view().self?.health === 60, 'bob at 60 after a head hit');
   check('a head hit takes 40 health', head.ok);
 
@@ -265,9 +274,9 @@ try {
     toEagle.ok && eagleView?.formEndsAt !== null && eagleView !== undefined && eagleView.formEndsAt - serverClock() > rules.maxFormMs - 1000,
     `ends in ${eagleView?.formEndsAt === null || eagleView === undefined ? '?' : eagleView.formEndsAt - serverClock()} ms`,
   );
-  const eagleShot = await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'body', damage: 0 });
+  const eagleShot = await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'body', damage: 0, distanceMeters: 0 });
   check('a transformed player cannot attack', !eagleShot.ok && eagleShot.reason === REFUSALS.transformedAttack, eagleShot.reason ?? '');
-  const shotAtEagle = await bob.reportHit({ shooter: 'bob', target: 'alice', part: 'body', damage: 0 });
+  const shotAtEagle = await bob.reportHit({ shooter: 'bob', target: 'alice', part: 'body', damage: 0, distanceMeters: 0 });
   await waitFor(() => alice.view().self?.health === 80, 'alice at 80');
   check('the eagle can be hit and loses the same health', shotAtEagle.ok, shotAtEagle.reason ?? '');
   const twice = await alice.requestTransform('eagle');
@@ -279,7 +288,7 @@ try {
   skew.ms += rules.formCooldownMs + 100;
   const again2 = await alice.requestTransform('eagle');
   skew.ms += rules.maxFormMs + 100;
-  const afterLimit = await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'body', damage: 0 });
+  const afterLimit = await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'body', damage: 0, distanceMeters: 0 });
   await waitFor(() => bob.view().self?.health === 40, 'bob at 40');
   const stillSoldier = await alice.requestTransform('soldier');
   check(
@@ -289,7 +298,7 @@ try {
   );
   const bobEagle = await bob.requestTransform('eagle');
   await waitFor(() => formOf(alice, 'bob')?.form === 'eagle', 'alice to see bob as the eagle');
-  for (let i = 0; i < 2; i += 1) await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'body', damage: 0 });
+  for (let i = 0; i < 2; i += 1) await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'body', damage: 0, distanceMeters: 0 });
   await waitFor(() => bob.view().self?.alive === false, 'the eagle bob to die');
   check('a dead eagle is the soldier again', bobEagle.ok && bob.view().self?.form === 'soldier' && bob.view().self?.formEndsAt === null, `form ${bob.view().self?.form}`);
   skew.ms += rules.respawnDelayMs + 100;
@@ -297,8 +306,22 @@ try {
   await waitFor(() => bob.view().self?.alive === true, 'bob to respawn');
   check('the respawned player is the soldier with full health', revived.ok && bob.view().self?.form === 'soldier' && bob.view().self?.health === 100);
   skew.ms += rules.spawnProtectionMs + 100;
-  await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'head', damage: 0 });
+  await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'head', damage: 0, distanceMeters: 0 });
   await waitFor(() => bob.view().self?.health === 60, 'bob at 60 again');
+
+  // 6c. Damage falls off with distance and is capped.
+  const far = await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'body', damage: 0, distanceMeters: 100 });
+  await waitFor(() => bob.view().self?.health === 50, 'bob at 50 after a far hit');
+  check('a body hit from 100 m takes half damage (10)', far.ok, far.reason ?? '');
+  const middle = await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'body', damage: 0, distanceMeters: 37.5 });
+  await waitFor(() => bob.view().self?.health === 35, 'bob at 35 after a hit from 37.5 m');
+  check('a body hit from 37.5 m takes 75 percent (15)', middle.ok, middle.reason ?? '');
+  const strong = { ...rules, bodyDamage: 40 };
+  check(
+    'no hit takes more than maxHitDamage (50), and a far hit never drops below 1',
+    hitDamage(strong, 'head', 0) === 50 && hitDamage(strong, 'body', 0) === 40 && hitDamage({ ...rules, bodyDamage: 1 }, 'body', 1_000_000) === 1,
+    `head ${hitDamage(strong, 'head', 0)}, body ${hitDamage(strong, 'body', 0)}`,
+  );
 
   // 7. Refreshing and leaving during the match.
   const bobNew = player('bob', CODE, { session: 'bob-second-page' });
@@ -307,7 +330,7 @@ try {
   await sleep(500);
   check(
     'a refresh during the match is accepted, keeps the health, and the old page closing does not remove the player',
-    alice.view().players.some((p) => p.id === 'bob') && bobNew.view().self?.health === 60,
+    alice.view().players.some((p) => p.id === 'bob') && bobNew.view().self?.health === 35,
     `health ${bobNew.view().self?.health}`,
   );
   bobNew.close();
@@ -318,10 +341,47 @@ try {
   await waitFor(() => alice.view().players.some((p) => p.id === 'bob'), 'alice to see bob again');
   check(
     'a player whose page closed during the match can come back with its health, while new players stay refused',
-    bobBack.status() === 'connected' && bobBack.view().self?.health === 60,
+    bobBack.status() === 'connected' && bobBack.view().self?.health === 35,
     `status ${bobBack.status()}, health ${bobBack.view().self?.health}, refusal ${bobBack.refusal() ?? 'none'}`,
   );
   bobBack.close();
+
+  // 7a. Health kits.
+  const aliceHealth = alice.view().self?.health ?? 0;
+  const kitBefore = alice.view().kits[0];
+  const heal = await alice.requestPickup(0);
+  await waitFor(() => alice.view().self?.health === aliceHealth + 1, `alice at ${aliceHealth + 1} after a kit`);
+  const kitAfter = alice.view().kits[0];
+  check(
+    'a kit gives healthKitPercent of the maximum (1 health) and moves to another point, back after healthKitRespawnMs',
+    heal.ok && kitAfter !== undefined && kitBefore !== undefined && `${kitAfter.x},${kitAfter.z}` !== `${kitBefore.x},${kitBefore.z}` && kitAfter.availableAt - serverClock() > rules.healthKitRespawnMs - 1000,
+    `health ${aliceHealth} -> ${alice.view().self?.health}, kit ${kitBefore?.x},${kitBefore?.z} -> ${kitAfter?.x},${kitAfter?.z}`,
+  );
+  const tooSoon = await alice.requestPickup(0);
+  check('a kit cannot be picked up again before it is back', !tooSoon.ok && tooSoon.reason === REFUSALS.kitNotReady, tooSoon.reason ?? '');
+  const missing = await alice.requestPickup(9);
+  check('a kit that does not exist is refused', !missing.ok && missing.reason === REFUSALS.noKit, missing.reason ?? '');
+  for (let i = 0; i < 25 && (alice.view().self?.health ?? 100) < 100; i += 1) {
+    skew.ms += rules.healthKitRespawnMs + 10;
+    await alice.requestPickup(1);
+  }
+  await waitFor(() => alice.view().self?.health === 100, 'alice back at full health');
+  skew.ms += rules.healthKitRespawnMs + 10;
+  const full = await alice.requestPickup(1);
+  check('a kit is refused at full health, and kits never heal past the maximum', !full.ok && full.reason === REFUSALS.healthFull && alice.view().self?.health === 100, full.reason ?? '');
+
+  // 7b. The match ends matchDurationMs after the start.
+  const endsIn = alice.view().room;
+  check('the room view says when the match ends', endsIn !== undefined && endsIn.endsAt - endsIn.startsAt === rules.matchDurationMs, `${endsIn === undefined ? '?' : endsIn.endsAt - endsIn.startsAt} ms`);
+  skew.ms += rules.matchDurationMs;
+  const lateHit = await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'body', damage: 0, distanceMeters: 0 });
+  const lateRespawn = await alice.requestRespawn();
+  const lateTransform = await alice.requestTransform('eagle');
+  check(
+    'after the end hits, respawns and transformations are refused',
+    [lateHit, lateRespawn, lateTransform].every((o) => !o.ok && o.reason === REFUSALS.ended),
+    [lateHit, lateRespawn, lateTransform].map((o) => o.reason ?? 'accepted').join(' / '),
+  );
 
   // 8. Rooms are isolated.
   const loner = player('erin', 'W2X9RT', { intent: 'create' });

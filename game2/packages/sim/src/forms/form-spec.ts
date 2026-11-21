@@ -107,6 +107,8 @@ export interface FormAsset {
   /** Folder under `assets/`, and under `public/assets/` after `pnpm assets:prepare`. */
   readonly folder: string;
   readonly model: string;
+  /** Further files the body uses (for example skin pictures), by role, as paths inside the folder. Copied with the model. */
+  readonly files?: Readonly<Record<string, string>>;
 }
 
 /** Everything about one form that is data. Behavior lives in the modules that the registry maps `locomotion` and `dive` to. */
@@ -233,7 +235,13 @@ const formSchema = z
     aimHeightRatio: z.number().min(0.05).max(1),
     locomotion: z.enum(['walker', 'flier']),
     keyHint: z.string().max(120).default(''),
-    asset: z.strictObject({ folder: z.string().min(1), model: z.string().min(1) }).optional(),
+    asset: z
+      .strictObject({
+        folder: z.string().min(1),
+        model: z.string().min(1),
+        files: z.record(z.string().regex(/^[a-z][a-zA-Z0-9-]{0,31}$/), z.string().min(1).regex(/^[^.][^:]*$/, 'a path inside the folder')).optional(),
+      })
+      .optional(),
     posture: z
       .strictObject({
         standPitchDeg: z.number().min(0).max(89).optional(),
@@ -306,12 +314,21 @@ export function resolveFormsConfig(raw: unknown, soldierGround: MovementConfig):
         view: data.view,
         ground: ground.value,
         locomotion: data.locomotion,
-        turnsToMove: data.locomotion === 'flier',
+        // An animal seen from behind (or in the air) faces where it moves; only a first-person walker keeps the aim heading.
+        turnsToMove: data.locomotion === 'flier' || data.view === 'chase',
         keyHint: data.keyHint,
         ...(data.flight ? { flight: Object.freeze({ ...data.flight }) } : {}),
         ...(data.dive ? { dive: Object.freeze({ ...data.dive }) } : {}),
         ...(data.chase ? { chase: Object.freeze({ ...data.chase }) } : {}),
-        ...(data.asset ? { asset: Object.freeze({ ...data.asset }) } : {}),
+        ...(data.asset
+          ? {
+              asset: Object.freeze({
+                folder: data.asset.folder,
+                model: data.asset.model,
+                ...(data.asset.files === undefined ? {} : { files: Object.freeze({ ...data.asset.files }) }),
+              }),
+            }
+          : {}),
         ...(data.posture ? { posture: Object.freeze(stripUndefined(data.posture)) } : {}),
       }),
     );

@@ -1,6 +1,6 @@
-import { DoubleSide, ShaderChunk } from 'three';
+import { DoubleSide, MeshDepthMaterial, MeshStandardMaterial, ShaderChunk } from 'three';
 import { CLOUD_SHADOW_GLSL } from './cloud-shadow.js';
-import type { IUniform, Material, MeshStandardMaterial, Texture, Vector4, WebGLProgramParametersWithUniforms } from 'three';
+import type { IUniform, Material, Texture, Vector4, WebGLProgramParametersWithUniforms } from 'three';
 
 /** Textures and the clock the patched terrain shaders read. One set per game, passed in. */
 export interface TerrainShaderInputs {
@@ -60,11 +60,15 @@ const GROUND_PARS = /* glsl */ `
 uniform sampler2D uTreeMask;
 uniform vec4 uTreeMaskRect;
 uniform float uWaterSimple;
+uniform float uSeeThrough;
 `;
 
 /** Height in metres up to which painted blue is full water, and above which none is. The sea lies at about 4 to 5 m. */
 const SEA_FULL_M = 6.5;
-const SEA_NONE_M = 9;
+export const SEA_NONE_M = 9;
+/** Upward part of the ground normal below which painted blue is no water at all, and above which it is full water. */
+const WATER_FLAT_FROM = 0.86;
+const WATER_FLAT_FULL = 0.96;
 
 const GROUND_COLOR = /* glsl */ `
 vec3 gN = normalize(vWNormal);
@@ -76,6 +80,8 @@ float gPainted = smoothstep(-0.01, 0.06, gBase.b - max(gBase.r, gBase.g));
 // The painted colour also has blue patches high on the hills, where no water can be. Water exists only near the sea
 // (${SEA_FULL_M} m and below, gone by ${SEA_NONE_M} m); a blue patch above that is drawn as plain ground.
 float gSea = 1.0 - smoothstep(${SEA_FULL_M.toFixed(1)}, ${SEA_NONE_M.toFixed(1)}, vWPos.y);
+// Water lies flat: blue paint on a slope (the sides of some hills by the sea) is ground as well.
+gSea *= smoothstep(${WATER_FLAT_FROM.toFixed(2)}, ${WATER_FLAT_FULL.toFixed(2)}, gN.y);
 float gWater = gPainted * gSea;
 gBase.b = mix(gBase.b, min(gBase.b, max(gBase.r, gBase.g)), gPainted * (1.0 - gSea));
 float gLum = dot(gBase, vec3(0.299, 0.587, 0.114));
@@ -123,18 +129,24 @@ vec3 gMixed = mix(gBase, gTarget * clamp(gLum / 0.08, 0.85, 1.25), 0.88 * (1.0 -
 float gDetail = (0.62 + 0.76 * gFine) * (0.92 + 0.16 * gMicro);
 vec3 gLand = gMixed * mix(1.0, gDetail, gNear * (1.0 - gWater));
 
-// Clear water: the painted blue only says where water is. It is drawn as a see-through look onto a sandy bed that
-// darkens toward the middle, with moving light patterns on the bed and ripples that the sky and sun reflect in.
+// Clear water: the painted blue only says where water is. When the ground has a see-through surface (uSeeThrough 1), the
+// sandy bed is a separate mesh below it, and this is a light blue film over it: thin in the shallows, denser further out,
+// with ripples that the sky and sun reflect in. Without it the bed is painted on here instead.
 float gDepth = smoothstep(0.08, 0.42, gBase.b - max(gBase.r, gBase.g)) * (0.5 + 0.5 * gCoarse);
-vec3 gBed = mix(vec3(0.20, 0.17, 0.11), vec3(0.34, 0.29, 0.20), gMid);
 vec2 gFlow = vec2(uTime * 0.035, uTime * 0.02);
-if (uWaterSimple < 0.5) {
-  float gCaustic = texture2D(uNoise, gP * 0.55 + gFlow).g * texture2D(uNoise, gP * 0.71 - gFlow.yx * 1.3 + 0.3).g;
-  gBed *= 0.92 + 0.5 * smoothstep(0.14, 0.36, gCaustic);
+vec3 gWaterColor;
+float gWaterAlpha = 1.0;
+if (uSeeThrough > 0.5) {
+  gWaterColor = mix(vec3(0.13, 0.36, 0.44), vec3(0.03, 0.16, 0.25), gDepth);
+  gWaterAlpha = mix(0.16, 0.6, gDepth);
+} else {
+  vec3 gBed = mix(vec3(0.20, 0.17, 0.11), vec3(0.34, 0.29, 0.20), gMid);
+  if (uWaterSimple < 0.5) {
+    float gCaustic = texture2D(uNoise, gP * 0.55 + gFlow).g * texture2D(uNoise, gP * 0.71 - gFlow.yx * 1.3 + 0.3).g;
+    gBed *= 0.92 + 0.5 * smoothstep(0.14, 0.36, gCaustic);
+  }
+  gWaterColor = mix(gBed * vec3(0.045, 0.2, 0.3) * 3.4, vec3(0.01, 0.07, 0.14), gDepth * 0.9);
 }
-vec3 gDeep = vec3(0.01, 0.07, 0.14);
-vec3 gShallow = vec3(0.045, 0.2, 0.3);
-vec3 gWaterColor = mix(gBed * gShallow * 3.4, gDeep, gDepth * 0.9);
 if (uWaterSimple < 0.5) {
   vec2 gR1 = texture2D(uGrad, gP * 0.33 + gFlow * 1.5).rg - 0.5;
   vec2 gR2 = texture2D(uGrad, gP * 0.87 - gFlow.yx * 2.4).rg - 0.5;
@@ -147,9 +159,11 @@ if (uWaterSimple < 0.5) {
   float gEdgeLine = (1.0 - smoothstep(0.0, 0.05, gShallow01)) * smoothstep(0.42, 0.7, gFoamNoise + 0.2) * 0.25;
   gFoam = clamp(gShore * smoothstep(0.6, 0.95, gWash * 0.7 + gFoamNoise * 0.5) * 0.18 + gEdgeLine, 0.0, 1.0) * gWater;
   gWaterColor = mix(gWaterColor, vec3(0.78, 0.86, 0.88), gFoam * 0.45);
+  gWaterAlpha = mix(gWaterAlpha, 1.0, gFoam * 0.8);
 }
 diffuseColor.rgb = mix(gLand, gWaterColor, gWater);
 diffuseColor.rgb *= cloudShadow(gP, uTime, uNoise);
+diffuseColor.a *= mix(1.0, gWaterAlpha, gWater);
 `;
 
 const GROUND_ROUGHNESS = /* glsl */ `
@@ -159,6 +173,9 @@ roughnessFactor = mix(0.94, mix(0.05, 0.65, gFoam), gWater);
 const GROUND_NORMAL = /* glsl */ `
 vec3 gWN = normalize(gN + gPert * gNear * (1.0 - gWater) * 1.4 + gRipple * gWater * 0.55);
 normal = normalize((viewMatrix * vec4(gWN, 0.0)).xyz);
+// Water reflects more the flatter it is seen: at a glancing angle the surface turns into a mirror and hides the bed.
+float gFacing = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+diffuseColor.a = mix(diffuseColor.a, 1.0, gWater * uSeeThrough * pow(1.0 - gFacing, 3.0) * 0.85);
 `;
 
 /**
@@ -166,12 +183,18 @@ normal = normalize((viewMatrix * vec4(gWN, 0.0)).xyz);
  * `waterSimple` is 0 for the full water and 1 for the cheaper one (no light patterns, ripples or foam).
  * The shader reads it every frame, so changing its value needs no recompile.
  */
-export function enhanceGround(material: MeshStandardMaterial, inputs: TerrainShaderInputs, waterSimple: IUniform<number>): void {
+export function enhanceGround(
+  material: MeshStandardMaterial,
+  inputs: TerrainShaderInputs,
+  waterSimple: IUniform<number>,
+  seeThrough: IUniform<number> = { value: 0 },
+): void {
   material.metalness = 0;
   material.roughness = 0.94;
   material.onBeforeCompile = (shader): void => {
     bindInputs(shader, inputs);
     shader.uniforms['uWaterSimple'] = waterSimple;
+    shader.uniforms['uSeeThrough'] = seeThrough;
     patchVertex(shader, '');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${WORLD_VARYINGS_FRAGMENT}\n${GROUND_PARS}`)
@@ -179,8 +202,85 @@ export function enhanceGround(material: MeshStandardMaterial, inputs: TerrainSha
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${GROUND_ROUGHNESS}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${GROUND_NORMAL}`);
   };
-  material.customProgramCacheKey = (): string => 'ground-detail-6';
+  material.customProgramCacheKey = (): string => 'ground-detail-7';
   material.needsUpdate = true;
+}
+
+/** The water rule of the ground shader, for a linear colour `c` at world point `p` with upward normal part `ny`: 1 in water, 0 on land. */
+const WATER_RULE_GLSL = /* glsl */ `
+float groundWater(vec3 c, vec3 p, float ny) {
+  return smoothstep(-0.01, 0.06, c.b - max(c.r, c.g)) * (1.0 - smoothstep(${SEA_FULL_M.toFixed(1)}, ${SEA_NONE_M.toFixed(1)}, p.y))
+    * smoothstep(${WATER_FLAT_FROM.toFixed(2)}, ${WATER_FLAT_FULL.toFixed(2)}, ny);
+}
+`;
+
+/**
+ * What the ground draws into the sun's shadow map: the ground without its water, so the see-through surface does not
+ * throw a shadow on the bed and the wading legs under it. `map` is the ground colour picture (where the water is painted).
+ */
+export function createGroundShadowMaterial(map: Texture | null): MeshDepthMaterial {
+  // Packed like three's own shadow depth material, which this replaces for the ground.
+  const material = new MeshDepthMaterial({ map });
+  material.onBeforeCompile = (shader): void => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    // The face normal from the screen-space change of the world point: enough to tell flat water from a slope.
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWP;\n${WATER_RULE_GLSL}`)
+      .replace(
+        '#include <map_fragment>',
+        '#include <map_fragment>\nif (groundWater(diffuseColor.rgb, vWP, abs(normalize(cross(dFdx(vWP), dFdy(vWP))).y)) > 0.5) discard;',
+      );
+  };
+  material.customProgramCacheKey = (): string => 'ground-shadow-2';
+  return material;
+}
+
+const BED_VERTEX = /* glsl */ `
+attribute float aDepth;
+varying float vDepth;
+`;
+
+const BED_COLOR = /* glsl */ `
+vec2 bP = vWPos.xz;
+float bBroad = texture2D(uNoise, bP * 0.07).b;
+float bFine = texture2D(uNoise, bP * 0.53 + 0.2).r;
+float bGrit = texture2D(uNoise, bP * 2.3 + 0.7).g;
+vec3 bSand = mix(vec3(0.24, 0.20, 0.13), vec3(0.40, 0.34, 0.23), bBroad * 0.65 + bFine * 0.35);
+bSand *= 0.86 + 0.28 * bGrit;
+// Darker, weedy patches further out.
+bSand = mix(bSand, vec3(0.09, 0.11, 0.06), smoothstep(0.62, 0.85, bBroad) * smoothstep(0.3, 0.8, vDepth) * 0.6);
+// Water takes the red out of the light first: the deeper the bed, the bluer and darker it looks from above.
+vec3 bAbsorb = mix(vec3(1.0), vec3(0.38, 0.66, 0.74), smoothstep(0.0, 1.1, vDepth));
+vec3 bColor = bSand * bAbsorb;
+if (uWaterSimple < 0.5) {
+  // Light patterns that the moving surface focuses on the bed.
+  vec2 bFlow = vec2(uTime * 0.035, uTime * 0.02);
+  float bCaustic = texture2D(uNoise, bP * 0.55 + bFlow).g * texture2D(uNoise, bP * 0.71 - bFlow.yx * 1.3 + 0.3).g;
+  bColor *= 1.0 + 0.85 * smoothstep(0.14, 0.36, bCaustic) * smoothstep(0.02, 0.3, vDepth);
+}
+diffuseColor.rgb = bColor * cloudShadow(bP, uTime, uNoise);
+`;
+
+/**
+ * The sandy bed under the see-through water (geometry from `buildWaterBedGeometry`, which supplies `aDepth`). Pushed back a
+ * little in depth, so at the shore, where bed and surface meet, the surface always wins.
+ */
+export function createWaterBedMaterial(inputs: TerrainShaderInputs, waterSimple: IUniform<number>): MeshStandardMaterial {
+  const material = new MeshStandardMaterial({ roughness: 0.95, metalness: 0, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 });
+  material.name = 'WaterBed';
+  material.onBeforeCompile = (shader): void => {
+    bindInputs(shader, inputs);
+    shader.uniforms['uWaterSimple'] = waterSimple;
+    patchVertex(shader, 'vDepth = aDepth;');
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${BED_VERTEX}`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n${WORLD_VARYINGS_FRAGMENT}\nvarying float vDepth;\nuniform float uWaterSimple;`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${BED_COLOR}`);
+  };
+  material.customProgramCacheKey = (): string => 'water-bed-1';
+  return material;
 }
 
 const ROCK_COLOR = /* glsl */ `

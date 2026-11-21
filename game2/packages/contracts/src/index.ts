@@ -6,6 +6,7 @@ export type { MovementConfig } from './movement-config.js';
 export type {
   CharacterBody,
   CharacterConfig,
+  CharacterObstacle,
   MoveOptions,
   MoveResult,
   PhysicsError,

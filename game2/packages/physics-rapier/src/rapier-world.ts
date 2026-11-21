@@ -3,6 +3,7 @@ import { err, ok } from '@game2/contracts';
 import type {
   CharacterBody,
   CharacterConfig,
+  CharacterObstacle,
   CollisionMesh,
   PhysicsError,
   PhysicsWorld,
@@ -22,6 +23,14 @@ export interface RapierWorldOptions {
 }
 
 const DEFAULT_CONTACT_OFFSET = 0.01;
+/** Collision groups: the upper 16 bits say what a collider is, the lower 16 bits what it interacts with. */
+const STATIC_GROUP = 0x0001;
+const OBSTACLE_GROUP = 0x0002;
+const groups = (membership: number, filter: number): number => ((membership << 16) | filter) >>> 0;
+/** Rays and overlap tests see only the static geometry, never another character's body. */
+const STATIC_ONLY = groups(0xffff, STATIC_GROUP);
+/** A size change smaller than this keeps the obstacle's collider. */
+const SIZE_EPSILON = 1e-4;
 const UP: Vec3 = Object.freeze({ x: 0, y: 1, z: 0 });
 const IDENTITY_ROTATION = Object.freeze({ x: 0, y: 0, z: 0, w: 1 });
 const DEG_TO_RAD = Math.PI / 180;
@@ -60,7 +69,17 @@ function createWorld(mesh: CollisionMesh, options: RapierWorldOptions): PhysicsW
     flags === undefined
       ? RAPIER.ColliderDesc.trimesh(mesh.positions, mesh.indices)
       : RAPIER.ColliderDesc.trimesh(mesh.positions, mesh.indices, flags);
-  world.createCollider(desc, staticBody);
+  world.createCollider(desc.setCollisionGroups(groups(STATIC_GROUP, 0xffff)), staticBody);
+
+  /** The bodies of other characters: one fixed capsule per owner, moved by `setObstacles`. */
+  interface ObstacleCollider {
+    readonly collider: RAPIER.Collider;
+    radius: number;
+    height: number;
+  }
+  const obstacles = new Map<string, ObstacleCollider>();
+  /** Collider handle to owner, so a character can pass through its own body. */
+  const obstacleOwners = new Map<number, string>();
   // Scene queries (rays, shape casts, character movement) need one step to see the new collider.
   world.step();
 
@@ -74,8 +93,10 @@ function createWorld(mesh: CollisionMesh, options: RapierWorldOptions): PhysicsW
     world.step();
   }
 
-  function createCharacter(config: CharacterConfig): CharacterBody {
+  function createCharacter(config: CharacterConfig, owner?: string): CharacterBody {
     assertLive();
+    // Every collider except the character's own obstacle body (characters are kinematic and excluded by the flags).
+    const notOwn = (other: RAPIER.Collider): boolean => owner === undefined || obstacleOwners.get(other.handle) !== owner;
     const centreOffset = config.capsuleHeight / 2;
     const halfCylinder = (config.capsuleHeight - 2 * config.capsuleRadius) / 2;
     const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased());
@@ -108,7 +129,7 @@ function createWorld(mesh: CollisionMesh, options: RapierWorldOptions): PhysicsW
           else controller.disableSnapToGround();
           snapping = moveOptions.snapToGround;
         }
-        controller.computeColliderMovement(collider, desired, RAPIER.QueryFilterFlags.EXCLUDE_KINEMATIC);
+        controller.computeColliderMovement(collider, desired, RAPIER.QueryFilterFlags.EXCLUDE_KINEMATIC, undefined, notOwn);
         const m = controller.computedMovement();
         const t = body.translation();
         placeBody(body, { x: t.x + m.x, y: t.y + m.y, z: t.z + m.z });
@@ -122,7 +143,7 @@ function createWorld(mesh: CollisionMesh, options: RapierWorldOptions): PhysicsW
     const length = Math.hypot(direction.x, direction.y, direction.z);
     if (length === 0 || !Number.isFinite(length)) return null;
     const dir = { x: direction.x / length, y: direction.y / length, z: direction.z / length };
-    const hit = world.castRayAndGetNormal(new RAPIER.Ray(origin, dir), maxDistance, true, RAPIER.QueryFilterFlags.EXCLUDE_KINEMATIC);
+    const hit = world.castRayAndGetNormal(new RAPIER.Ray(origin, dir), maxDistance, true, RAPIER.QueryFilterFlags.EXCLUDE_KINEMATIC, STATIC_ONLY);
     if (hit === null) return null;
     const d = hit.timeOfImpact;
     return {
@@ -136,11 +157,44 @@ function createWorld(mesh: CollisionMesh, options: RapierWorldOptions): PhysicsW
     assertLive();
     const shape = new RAPIER.Capsule((height - 2 * radius) / 2, radius);
     const centre = { x: feet.x, y: feet.y + height / 2, z: feet.z };
-    return world.intersectionWithShape(centre, IDENTITY_ROTATION, shape, RAPIER.QueryFilterFlags.EXCLUDE_KINEMATIC) !== null;
+    return world.intersectionWithShape(centre, IDENTITY_ROTATION, shape, RAPIER.QueryFilterFlags.EXCLUDE_KINEMATIC, STATIC_ONLY) !== null;
+  }
+
+  function removeObstacle(owner: string, entry: ObstacleCollider): void {
+    obstacleOwners.delete(entry.collider.handle);
+    world.removeCollider(entry.collider, false);
+    obstacles.delete(owner);
+  }
+
+  function setObstacles(list: readonly CharacterObstacle[]): void {
+    assertLive();
+    const present = new Set<string>();
+    for (const obstacle of list) {
+      if (!(obstacle.radius > 0) || !(obstacle.height > 2 * obstacle.radius) || present.has(obstacle.owner)) continue;
+      present.add(obstacle.owner);
+      let entry = obstacles.get(obstacle.owner);
+      if (entry !== undefined && (Math.abs(entry.radius - obstacle.radius) > SIZE_EPSILON || Math.abs(entry.height - obstacle.height) > SIZE_EPSILON)) {
+        // A change of form changes the size: a new capsule is simpler than resizing the old one.
+        removeObstacle(obstacle.owner, entry);
+        entry = undefined;
+      }
+      if (entry === undefined) {
+        const shape = RAPIER.ColliderDesc.capsule((obstacle.height - 2 * obstacle.radius) / 2, obstacle.radius).setCollisionGroups(groups(OBSTACLE_GROUP, 0xffff));
+        const collider = world.createCollider(shape);
+        entry = { collider, radius: obstacle.radius, height: obstacle.height };
+        obstacles.set(obstacle.owner, entry);
+        obstacleOwners.set(collider.handle, obstacle.owner);
+      }
+      entry.collider.setTranslation({ x: obstacle.feet.x, y: obstacle.feet.y + obstacle.height / 2, z: obstacle.feet.z });
+    }
+    for (const [owner, entry] of [...obstacles]) if (!present.has(owner)) removeObstacle(owner, entry);
+    // Scene queries see moved colliders after a step.
+    world.step();
   }
 
   return {
     createCharacter,
+    setObstacles,
     raycast,
     overlapsCapsule,
     dispose(): void {

@@ -22,6 +22,8 @@ export interface FormedPlayerSimDeps {
    * change of form, so the list can grow during play (for example when a form's model arrives later).
    */
   readonly enabledForms?: readonly FormId[] | (() => readonly FormId[]);
+  /** The player's actor id: the physics lets every body of this player pass through the player's own obstacle. */
+  readonly owner?: string;
 }
 
 /**
@@ -37,6 +39,17 @@ export interface FormedPlayerSim extends PlayerSim {
   readonly facing: Facing;
   /** True while the controls are neutral after a Transformation. */
   readonly transforming: boolean;
+  /** The forms the player may change into, the soldier included, in the registry's order. */
+  readonly enabledForms: readonly FormId[];
+  /** The animal that a transform request turns the soldier into. Undefined: requests cycle through every enabled form. */
+  readonly animal: FormId | undefined;
+  /** The form the next transform request changes into (the current form when there is no other). */
+  readonly nextForm: FormId;
+  /**
+   * Picks the animal that a transform request turns the soldier into; from an animal a request goes back to the soldier.
+   * Returns false, and changes nothing, for the soldier or a form that is not enabled.
+   */
+  chooseAnimal(id: FormId): boolean;
   readonly diveCooldown: { readonly ticksLeft: number; readonly ticksTotal: number };
   readonly diveActive: boolean;
   readonly diveDirection: Vec3 | undefined;
@@ -74,7 +87,7 @@ export function createFormedPlayerSim(deps: FormedPlayerSimDeps): FormedPlayerSi
     let found = locomotions.get(id);
     if (found === undefined) {
       const spec = registry.spec(id);
-      const parts: LocomotionDeps = { world, bounds, spec, spawn, cooldown };
+      const parts: LocomotionDeps = { world, bounds, spec, spawn, cooldown, owner: deps.owner };
       found = spec.locomotion === 'flier' ? createFlier(parts) : createWalker(parts);
       locomotions.set(id, found);
     }
@@ -88,7 +101,14 @@ export function createFormedPlayerSim(deps: FormedPlayerSimDeps): FormedPlayerSi
   let innerRespawns = active.state.respawns;
   let lockLeft = 0;
   let lastResult: TransformResult | undefined;
+  let animal: FormId | undefined;
   let state: PlayerState = Object.freeze({ ...active.state, tick, respawns });
+
+  /** Soldier to the chosen animal and back; without a choice, the next enabled form in the registry's order. */
+  const targetOf = (from: FormId): FormId => {
+    if (animal === undefined) return registry.next(from, enabledNow());
+    return from === SOLDIER_FORM ? animal : SOLDIER_FORM;
+  };
 
   /** Copies the active locomotion's state with this simulation's own continuous tick and respawn count. */
   function publish(): PlayerState {
@@ -105,7 +125,7 @@ export function createFormedPlayerSim(deps: FormedPlayerSimDeps): FormedPlayerSi
     const enabled = enabledNow();
     if (enabled.length < 2) return { ok: false, reason: 'disabled' };
     if (lockLeft > 0) return { ok: false, reason: 'locked' };
-    const to = registry.next(form, enabled);
+    const to = targetOf(form);
     if (to === form) return { ok: false, reason: 'disabled' };
     const target = registry.spec(to);
     const feet = state.position;
@@ -137,6 +157,20 @@ export function createFormedPlayerSim(deps: FormedPlayerSimDeps): FormedPlayerSi
     },
     get transforming(): boolean {
       return lockLeft > 0;
+    },
+    get enabledForms(): readonly FormId[] {
+      return enabledNow();
+    },
+    get animal(): FormId | undefined {
+      return animal;
+    },
+    get nextForm(): FormId {
+      return targetOf(form);
+    },
+    chooseAnimal(id: FormId): boolean {
+      if (id === SOLDIER_FORM || !enabledNow().includes(id)) return false;
+      animal = id;
+      return true;
     },
     diveCooldown: {
       get ticksLeft(): number {

@@ -95,7 +95,7 @@ function cross(a: Vec3, b: Vec3): Vec3 {
 /** An NPC fighter. A pure simulation: it needs a physics world and a target position, nothing else. */
 export function createNpcActor(deps: NpcActorDeps): NpcActor {
   const { id, world, hitbox, maxHealth } = deps;
-  const sim = createPlayerSim({ world, config: deps.movement, spawn: deps.spawn, bounds: deps.bounds });
+  const sim = createPlayerSim({ world, config: deps.movement, spawn: deps.spawn, bounds: deps.bounds, owner: id });
   const brain = createNpcBrain(deps.brain);
   let weapon: WeaponSim = createWeaponSim(deps.weapon);
   let health = maxHealth;
