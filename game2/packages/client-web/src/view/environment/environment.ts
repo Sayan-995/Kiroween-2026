@@ -68,6 +68,11 @@ export interface Environment {
   castShadowsFrom(root: Object3D): void;
   /** A bullet or other impact at a world point. Splashes if the point is on water. */
   impactAt(x: number, y: number, z: number): void;
+  /**
+   * A heavy landing whose blow reaches `radius` metres. In large water it makes a big splash and returns the water
+   * surface height; on land it does nothing and returns undefined.
+   */
+  slamAt(x: number, y: number, z: number, radius: number): number | undefined;
   /** Debug: shows or hides the drawn trees. */
   toggleTrees(): void;
   /** Debug: switches the trees' shadows on or off. */
@@ -406,6 +411,12 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
     },
     impactAt(x, y, z): void {
       if (waterAt(x, z) && Math.abs(y - waterSample.height) < 0.8) waterEffects.splash(x, waterSample.height, z);
+    },
+    slamAt(x, y, z, radius): number | undefined {
+      // Feet a little above the surface still splash, and so do feet on the bed of water up to about a body deep.
+      if (!waterAt(x, z) || y > waterSample.height + 0.8 || y < waterSample.height - 3) return undefined;
+      waterEffects.splash(x, waterSample.height, z, radius / 1.8);
+      return waterSample.height;
     },
     toggleTrees(): void {
       treesShown = !treesShown;

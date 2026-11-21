@@ -8,6 +8,7 @@ import type { TextureSource } from '../texture-source.js';
 import type { ActorBody, BodyFactory, BodyFrame } from './actor-body.js';
 import { inPlace, mirrorClip, skeletonOf, travelSpeed, withoutLift, withoutTurn } from './kong-clips.js';
 import { createSlamShockwave } from './slam-shockwave.js';
+import type { SlamWater } from './slam-shockwave.js';
 
 /** The Mixamo clips, next to the model in the prepared folder. They were made on Kong's own skeleton. */
 const CLIP_FILES = {
@@ -216,7 +217,7 @@ export function chooseKongClip(input: KongClipInput): KongClipId {
  * he is in the air. The air part of the leap is stretched over the simulation's time in the air; after landing, the
  * leap's stand-up plays while he stays still.
  */
-export function createKongBodyFactory(model: KongModel, spec: FormSpec): BodyFactory {
+export function createKongBodyFactory(model: KongModel, spec: FormSpec, slamWater?: SlamWater): BodyFactory {
   const ground = spec.ground;
   const runFrom = (ground.moveSpeed + ground.sprintSpeed) / 2;
   // Time in the air of the form's jump: up and down at `gravity`, to `jumpHeight`.
@@ -232,10 +233,11 @@ export function createKongBodyFactory(model: KongModel, spec: FormSpec): BodyFac
     clone.position.copy(model.offset);
     const root = new Group();
     root.add(holder);
-    // Outside the holder, so the ring is sized in metres and not by the model's scale.
+    // Outside the holder, so the dust is sized in metres and not by the model's scale.
     const shockwave = spec.slam === undefined ? undefined : createSlamShockwave(spec.slam.radius);
     if (shockwave !== undefined) root.add(shockwave.root);
     let lastMotion = '';
+    const feet = new Vector3();
     const mixer = new AnimationMixer(clone);
     const actions = {} as Record<KongClipId, AnimationAction>;
     const weights: Record<KongClipId, number> = { idle: 1, walk: 0, run: 0, turnLeft: 0, turnRight: 0, jump: 0 };
@@ -265,7 +267,10 @@ export function createKongBodyFactory(model: KongModel, spec: FormSpec): BodyFac
           holder.scale.setScalar(bodyScale);
         }
         // The simulation says `land` only after a jump, for this player and for others alike (it is in the pose).
-        if (current.motion === 'land' && lastMotion !== 'land') shockwave?.play();
+        if (shockwave !== undefined && spec.slam !== undefined && current.motion === 'land' && lastMotion !== 'land') {
+          root.getWorldPosition(feet);
+          shockwave.play(slamWater?.(feet.x, feet.y, feet.z, spec.slam.radius));
+        }
         lastMotion = current.motion;
         shockwave?.update(deltaSeconds);
         const speed = Math.hypot(current.velocity.x, current.velocity.z);

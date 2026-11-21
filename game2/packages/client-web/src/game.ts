@@ -222,7 +222,8 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   const characterLoad = startEarly(loadCharacterAssets({ baseUrl: `${options.assetBase}/tpp` }));
   const rifleLoad = startEarly(loadRifleAsset({ baseUrl: `${options.assetBase}/m16`, textures }));
   // The animals' bodies. The soldier's body is made below from the character and the rifle.
-  const animalBodiesLoad = startEarly(loadFormBodies(forms, undefined, options.assetBase, textures));
+  // The scenery is made later; a landing asks it about water only once the game runs.
+  const animalBodiesLoad = startEarly(loadFormBodies(forms, undefined, options.assetBase, textures, (x, y, z, radius) => scenery?.slamAt(x, y, z, radius)));
   const transformSkyLoad = startEarly(createTransformSky(scene, `${options.assetBase}/transform/panorama.jpeg`, forms.transform.effectSeconds, textures));
 
   // Terrain (visual). Without it nothing starts.
@@ -603,8 +604,8 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   const diveAttack = createDiveAttack({ sim, registry: forms, actors: () => actors, selfId: mode.selfId });
   // The same switch that keeps the dive from starting where form attacks are not allowed.
   const slamAttack = createSlamAttack({ sim, registry: forms, actors: () => actors, selfId: mode.selfId, hurts: mode.formAttacks });
-  const SHAKE_SECONDS = 0.35;
-  const SHAKE_METRES = 0.12;
+  const SHAKE_SECONDS = 0.45;
+  const SHAKE_METRES = 0.2;
   let shakeLeft = 0;
   const diveIndicator = createDiveIndicator(doc, deps.hudRoot);
   const chaseCamera = createChaseCamera(world);
