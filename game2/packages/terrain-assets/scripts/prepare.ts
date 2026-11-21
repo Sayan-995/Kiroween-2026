@@ -47,7 +47,7 @@ const transformTarget = join(publicAssets, 'transform');
 // GPU-compressed (KTX2) copies of the textures are made next to the plain ones, see config/texture-compression.json.
 const textureConfigPath = join(game2, 'config', 'texture-compression.json');
 // The water pack ("small flat cube of water", CC-BY-4.0), unzipped. The client uses its water picture and its roughness
-// noise on the sea; its model (a flat 160 x 40 x 171 m box) is not used, since the sea is one flat plane at sea level.
+// noise on the sea, and its model (a flat 160 x 40 x 171 m slab of water, stretched over the map by the client) as the sea.
 const waterPackRoot = join(terrainSource, 'water');
 const waterPackSource = join(waterPackRoot, 'small_flat_cube_of_water');
 const waterTarget = join(publicAssets, 'water');
@@ -192,6 +192,13 @@ const waterCopied = waterPackFiles.every(([from]) => existsSync(join(waterPackSo
 if (waterCopied) {
   mkdirSync(waterTarget, { recursive: true });
   for (const [from, to] of waterPackFiles) cpSync(join(waterPackSource, from), join(waterTarget, to));
+  // The slab itself, as the sea. Only its shape is kept: the client draws it with its own water shader and the pictures above.
+  const slab = await io.read(join(waterPackSource, 'scene.gltf'));
+  for (const texture of slab.getRoot().listTextures()) texture.dispose();
+  for (const material of slab.getRoot().listMaterials()) material.dispose();
+  for (const extension of slab.getRoot().listExtensionsUsed()) extension.dispose();
+  for (const mesh of slab.getRoot().listMeshes()) for (const primitive of mesh.listPrimitives()) primitive.setAttribute('TEXCOORD_0', null);
+  await io.write(join(waterTarget, 'water.glb'), slab);
 } else {
   console.warn(`Water pack not found in ${waterPackSource} (unzip small_flat_cube_of_water.zip there); the sea gets a plain colour`);
 }

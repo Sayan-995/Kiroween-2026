@@ -307,8 +307,6 @@ export interface SeaInputs {
   readonly color: Texture | null;
   /** The water pack's noise picture; its green channel varies the gloss. Null for an even gloss. */
   readonly roughness: Texture | null;
-  /** minX, minZ, maxX, maxZ of the island map. Inside it the sea is see-through (the bed is below), outside it is deep. */
-  readonly islandRect: Vector4;
 }
 
 const SEA_PARS = /* glsl */ `
@@ -316,7 +314,6 @@ uniform sampler2D uSeaColor;
 uniform sampler2D uSeaRough;
 uniform float uSeaColorOn;
 uniform float uSeaRoughOn;
-uniform vec4 uSeaRect;
 uniform float uWaterSimple;
 `;
 
@@ -333,13 +330,13 @@ if (uSeaColorOn > 0.5) {
   sColor = mix(sA, sB, 0.5) * 0.8;
 }
 if (uSeaRoughOn > 0.5) sGloss = texture2D(uSeaRough, sP * 0.045 + sFlow * 0.3).g;
-// A little lighter and greener over the island's shallows, deep blue out at open sea.
-float sOut = max(max(uSeaRect.x - sP.x, sP.x - uSeaRect.z), max(uSeaRect.y - sP.y, sP.y - uSeaRect.w));
-float sOpen = smoothstep(-20.0, 15.0, sOut);
-sColor = mix(mix(sColor, vec3(0.16, 0.46, 0.52), 0.25), sColor * vec3(0.5, 0.7, 0.85), sOpen);
-diffuseColor.rgb = sColor * cloudShadow(sP, uTime, uNoise);
-// See-through over the bed; there is nothing under the open sea, so it is solid there.
-diffuseColor.a = mix(0.42, 1.0, sOpen);
+// The top of the slab is the surface; its sides (at the edge of the map) are the water seen through a wall of the box.
+float sTop = smoothstep(0.5, 0.9, abs(normalize(vWNormal).y));
+// A little lighter and greener on top over the island's shallows, a deeper blue through the sides.
+sColor = mix(sColor * vec3(0.45, 0.65, 0.8), mix(sColor, vec3(0.16, 0.46, 0.52), 0.25), sTop);
+diffuseColor.rgb = sColor * (sTop > 0.5 ? cloudShadow(sP, uTime, uNoise) : 1.0);
+// See-through over the bed; denser through the sides, where there is far more water to look through.
+diffuseColor.a = mix(0.8, 0.42, sTop);
 `;
 
 const SEA_ROUGHNESS = /* glsl */ `
@@ -354,22 +351,28 @@ if (uWaterSimple < 0.5) {
   vec2 sR2 = texture2D(uGrad, sP * 0.87 - sFlow.yx * 2.4).rg - 0.5;
   sRipple = vec3(sR1.x + 0.6 * sR2.x, 0.0, sR1.y + 0.6 * sR2.y);
 }
-normal = normalize((viewMatrix * vec4(normalize(vec3(0.0, 1.0, 0.0) + sRipple * 0.55), 0.0)).xyz);
+vec3 sFace = normalize(vWNormal);
+if (sTop > 0.5) sFace = normalize(vec3(0.0, 1.0, 0.0) + sRipple * 0.55);
+normal = normalize((viewMatrix * vec4(sFace, 0.0)).xyz);
+// Facing the camera whichever side of a wall is seen.
+if (dot(normal, normalize(vViewPosition)) < 0.0) normal = -normal;
 // More mirror the flatter it is seen, as on the ground's water.
 float sFacing = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
-diffuseColor.a = mix(diffuseColor.a, 1.0, pow(1.0 - sFacing, 3.0) * 0.85);
+diffuseColor.a = mix(diffuseColor.a, 1.0, pow(1.0 - sFacing, 3.0) * 0.85 * sTop);
 `;
 
 /**
- * The sea surface: a flat plane at sea level with the water pack's picture, ripples that the sky and sun reflect in,
- * see-through over the island (the bed is drawn under it) and solid further out. Pushed back a little in depth, so the
- * beach at sea level and the water rings on the surface are drawn over it.
+ * The sea: the water pack's slab, drawn with the pack's water picture and ripples that the sky and sun reflect in. Its top is
+ * see-through over the island (the bed is drawn under it); its sides are a denser blue. Both faces are drawn, since the
+ * pack's model is two-sided. Pushed back a little in depth, so the beach at sea level and the water rings on the surface
+ * are drawn over it.
  */
 export function createSeaMaterial(inputs: TerrainShaderInputs, sea: SeaInputs, waterSimple: IUniform<number>): MeshStandardMaterial {
   const material = new MeshStandardMaterial({
     roughness: 0.08,
     metalness: 0,
     transparent: true,
+    side: DoubleSide,
     polygonOffset: true,
     polygonOffsetFactor: 1,
     polygonOffsetUnits: 1,
@@ -382,7 +385,6 @@ export function createSeaMaterial(inputs: TerrainShaderInputs, sea: SeaInputs, w
     shader.uniforms['uSeaRough'] = { value: sea.roughness };
     shader.uniforms['uSeaColorOn'] = { value: sea.color === null ? 0 : 1 };
     shader.uniforms['uSeaRoughOn'] = { value: sea.roughness === null ? 0 : 1 };
-    shader.uniforms['uSeaRect'] = { value: sea.islandRect };
     patchVertex(shader, '');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${WORLD_VARYINGS_FRAGMENT}\n${SEA_PARS}`)
@@ -390,7 +392,7 @@ export function createSeaMaterial(inputs: TerrainShaderInputs, sea: SeaInputs, w
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${SEA_ROUGHNESS}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${SEA_NORMAL}`);
   };
-  material.customProgramCacheKey = (): string => 'sea-1';
+  material.customProgramCacheKey = (): string => 'sea-2';
   return material;
 }
 

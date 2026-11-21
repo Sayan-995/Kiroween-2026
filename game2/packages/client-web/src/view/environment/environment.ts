@@ -42,8 +42,8 @@ import {
   isStandardMaterial,
 } from './terrain-materials.js';
 import { buildWaterBedGeometry } from './water-bed.js';
-import { createSea, loadSeaPictures } from './sea.js';
-import type { Sea, SeaPictures } from './sea.js';
+import { createSea, loadSeaPack } from './sea.js';
+import type { Sea, SeaPack } from './sea.js';
 import type { BedSource } from './water-bed.js';
 import type { TerrainShaderInputs } from './terrain-materials.js';
 import { createShadowSchedule } from './shadow-schedule.js';
@@ -87,8 +87,8 @@ export interface EnvironmentDownloads {
   /** The ground colours for placing plants, or undefined when no picture could be read. */
   readonly groundColor: Promise<GroundColorImage | undefined>;
   readonly trees: Promise<GLTF>;
-  /** The water pack's pictures for the sea; never fails (a missing picture is null). */
-  readonly sea: Promise<SeaPictures>;
+  /** The water pack (the slab and its pictures) for the sea; never fails (a missing part is left out). */
+  readonly sea: Promise<SeaPack>;
 }
 
 export interface Environment {
@@ -206,7 +206,7 @@ export function startEnvironmentDownloads(assetBase: string, doc: Document, text
   return {
     groundColor: startEarly(async () => (await readGroundColor(doc, `${groundTextures}/TerrainShader_baseColor.ground-1024.png`)) ?? (await readGroundColor(doc, `${groundTextures}/TerrainShader_baseColor.png`))),
     trees: startEarly(() => downloadTreeModels(`${assetBase}/trees/trees.glb`, textures)),
-    sea: startEarly(() => loadSeaPictures(assetBase, 8)),
+    sea: startEarly(() => loadSeaPack(assetBase, 8)),
   };
 }
 /** Sky, haze, sunlight with shadows, better ground, tree and rock materials, and scattered plants. Visual only. */
@@ -331,14 +331,15 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
 
   // The bed under the water, from the solid ground, so whatever stands in the water shows through the surface.
   const bed = createBed(options.collision, ground, mapBounds, inputs, waterSimple);
-  // The sea: a flat plane at sea level with the water pack's pictures, out to the haze. Over the island it is only seen
-  // where the ground leaves the painted sea to it (with the bed); otherwise the painted sea stays in front of it.
-  const sea: Sea = createSea({ inputs, waterSimple, bounds: mapBounds, level: SEA_LEVEL_M, pictures: await downloads.sea });
-  scene.add(sea.mesh);
+  // The sea: the water pack's slab over the map, its top at sea level. Over the island it is only seen where the ground
+  // leaves the painted sea to it (with the bed); otherwise the painted sea stays in front of it.
+  const sea: Sea | undefined = createSea({ inputs, waterSimple, bounds: mapBounds, level: SEA_LEVEL_M, pack: await downloads.sea });
+  if (sea !== undefined) scene.add(sea.root);
   if (bed !== undefined) {
     scene.add(bed.mesh);
     seeThrough.value = 1;
-    seaOn.value = 1;
+    // Without the slab the ground keeps drawing its painted sea, see-through over the bed.
+    seaOn.value = sea === undefined ? 0 : 1;
     // The ground is blended now. It is drawn first among the blended things, so the water rings and the light shafts
     // still land on top of it, and its water throws no shadow.
     for (const material of groundMaterials) {
@@ -537,7 +538,7 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
       renderer.shadowMap.autoUpdate = previousShadowAutoUpdate;
       vegetation.dispose();
       bed?.dispose();
-      sea.dispose();
+      sea?.dispose();
       for (const mesh of groundMeshes) mesh.customDepthMaterial?.dispose();
       forest?.dispose();
       atmosphere.dispose();
