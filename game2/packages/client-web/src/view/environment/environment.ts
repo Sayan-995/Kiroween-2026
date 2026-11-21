@@ -25,7 +25,9 @@ import { createTreeForest } from './tree-forest.js';
 import { createTreeImpostors } from './tree-impostor.js';
 import type { Forest, ForestDistances, ShadowArea } from './tree-forest.js';
 import type { TreeImpostors } from './tree-impostor.js';
-import { loadTreeModels } from './tree-models.js';
+import { downloadTreeModels, loadTreeModels } from './tree-models.js';
+import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import { startEarly } from '../../start-early.js';
 import { enhanceBark, enhanceGround, enhanceLeaves, enhanceRock, isStandardMaterial } from './terrain-materials.js';
 import type { TerrainShaderInputs } from './terrain-materials.js';
 import { createShadowSchedule } from './shadow-schedule.js';
@@ -56,6 +58,14 @@ export interface EnvironmentOptions {
   readonly quality?: Pick<QualityController, 'settings' | 'subscribe'>;
   /** Source of the compressed tree textures. Without it the plain tree file is loaded. */
   readonly textures?: TextureSource;
+  /** Downloads already started with `startEnvironmentDownloads`. Without them they start here. */
+  readonly downloads?: EnvironmentDownloads;
+}
+/** The files the scenery reads, started early so that they download while other parts load. */
+export interface EnvironmentDownloads {
+  /** The ground colours for placing plants, or undefined when no picture could be read. */
+  readonly groundColor: Promise<GroundColorImage | undefined>;
+  readonly trees: Promise<GLTF>;
 }
 
 export interface Environment {
@@ -122,7 +132,12 @@ function extractStone(root: Object3D): { geometry: BufferGeometry; material: Mat
   return material === undefined ? undefined : { geometry, material };
 }
 
-async function readGroundColor(doc: Document, url: string): Promise<{ width: number; height: number; data: Uint8ClampedArray } | undefined> {
+export interface GroundColorImage {
+  readonly width: number;
+  readonly height: number;
+  readonly data: Uint8ClampedArray;
+}
+async function readGroundColor(doc: Document, url: string): Promise<GroundColorImage | undefined> {
   try {
     const response = await fetch(url);
     if (!response.ok) return undefined;
@@ -135,9 +150,19 @@ async function readGroundColor(doc: Document, url: string): Promise<{ width: num
   }
 }
 
+/** Starts the downloads of `createEnvironment`. Neither promise is reported as unhandled when the scenery is never built. */
+export function startEnvironmentDownloads(assetBase: string, doc: Document, textures?: TextureSource): EnvironmentDownloads {
+  // `pnpm assets:prepare` writes a 1024 pixel copy for this; without it the full picture is read and shrunk here.
+  const groundTextures = `${assetBase}/terrain/textures`;
+  return {
+    groundColor: startEarly(async () => (await readGroundColor(doc, `${groundTextures}/TerrainShader_baseColor.ground-1024.png`)) ?? (await readGroundColor(doc, `${groundTextures}/TerrainShader_baseColor.png`))),
+    trees: startEarly(() => downloadTreeModels(`${assetBase}/trees/trees.glb`, textures)),
+  };
+}
 /** Sky, haze, sunlight with shadows, better ground, tree and rock materials, and scattered plants. Visual only. */
 export async function createEnvironment(options: EnvironmentOptions): Promise<Environment> {
   const { renderer, scene, terrain, doc } = options;
+  const downloads = options.downloads ?? startEnvironmentDownloads(options.assetBase, doc, options.textures);
   const seed = options.seed ?? 20260;
   // Shadow size and map resolution come from the preset when there is one, and follow it live. The options are the fallback.
   const initialShadows = options.quality?.settings.shadows;
@@ -234,7 +259,7 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
   });
 
   // Ground map for placing plants, then the plants.
-  const colorImage = await readGroundColor(doc, `${options.assetBase}/terrain/textures/TerrainShader_baseColor.png`);
+  const colorImage = await downloads.groundColor;
   const ground: GroundMap = buildGroundMap({
     root: terrain,
     bounds: mapBounds,
@@ -265,7 +290,7 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
   let debugTreeShadows = true;
   let stopQuality: (() => void) | undefined;
   try {
-    const models = await loadTreeModels(`${options.assetBase}/trees/trees.glb`, doc, maxAnisotropy, time, options.textures);
+    const models = await loadTreeModels(downloads.trees, doc, maxAnisotropy, time);
     // Far trees are crossed quads textured from a picture of each tree made now. If that is not possible the simplest mesh level stays.
     let impostors: TreeImpostors | undefined;
     try {

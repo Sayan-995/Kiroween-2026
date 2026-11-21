@@ -16,6 +16,7 @@ const hitSchema = z.strictObject({ target: id, part: z.enum(['head', 'body']), d
 const respawnSchema = z.strictObject({});
 const transformSchema = z.strictObject({ to: z.string().regex(FORM_NAME_PATTERN) });
 const pickupSchema = z.strictObject({ kit: z.number().int().min(0).max(15) });
+const startSchema = z.strictObject({});
 
 /** Adapts a zod schema to SyncEngine's schema port. */
 function port(schema: z.ZodType): Schema {
@@ -39,4 +40,5 @@ export const MATCH_ACTIONS: Readonly<Record<string, ActionSpec>> = Object.freeze
   respawn: { schema: port(respawnSchema) },
   transform: { schema: port(transformSchema) },
   pickup: { schema: port(pickupSchema) },
+  start: { schema: port(startSchema) },
 });

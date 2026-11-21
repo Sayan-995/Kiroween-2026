@@ -1,0 +1,20 @@
+{
+  "mimeTypes": {
+    ".ktx2": "image/ktx2",
+    ".glb": "model/gltf-binary",
+    ".gltf": "model/gltf+json",
+    ".bin": "application/octet-stream",
+    ".fbx": "application/octet-stream",
+    ".wasm": "application/wasm",
+    ".hdr": "image/vnd.radiance",
+    ".mp3": "audio/mpeg",
+    ".m4a": "audio/mp4",
+    ".wav": "audio/wav"
+  },
+  "routes": [
+    {
+      "route": "/assets/*",
+      "headers": { "cache-control": "public, max-age=604800" }
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+# Context of the game2 match server image (docker build -f game2/Dockerfile .). Only the SyncEngine packages and
+# game2's server libraries are needed, so everything else stays out.
+
+# Dependencies and build output are made inside the image.
+**/node_modules
+**/dist
+**/*.tsbuildinfo
+
+# Version control, editors, tools and local state.
+.git
+.vscode
+.playwright-mcp
+.kiro
+**/.kiro
+.tmp
+.worktrees
+.env
+.env.*
+**/.env
+**/.env.*
+**/*.log
+**/.terraform
+**/*.tfstate*
+**/*.tfvars
+
+# Art and audio packs, and the prepared copies of them.
+assets
+**/public/assets
+shots
+**/shots
+dist-viewer
+
+# Other projects and parts of the repository the server does not use.
+game
+whiteboard
+examples
+modules
+tools
+docs
+game2/creatures
+game2/spike
+game2/infra
+game2/packages/client-web

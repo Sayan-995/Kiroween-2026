@@ -22,6 +22,8 @@ export interface LobbyScreen extends ProgressView {
 }
 
 const REDRAW_MS = 250;
+/** Seconds the host's start leaves before the match begins (the rules' `START_DELAY_MS`). */
+const START_DELAY_S = 3;
 
 /**
  * The waiting room: the room code to share, who has joined, and the seconds until the match starts. It only reads the
@@ -76,13 +78,28 @@ export function createLobbyScreen(doc: Document, deps: LobbyScreenDeps): LobbySc
   leaveButton.textContent = 'Leave';
   leaveButton.style.cssText = 'align-self:flex-start;padding:8px 14px;border-radius:6px;border:0;background:#6b2f2f;color:#fff;font:600 14px system-ui,sans-serif;cursor:pointer;';
 
-  card.append(caption, codeRow, countdown, loadBar.element, count, list, leaveButton);
+  const startButton = doc.createElement('button');
+  startButton.type = 'button';
+  startButton.id = 'lobby-start';
+  startButton.textContent = 'Start now';
+  startButton.style.cssText = 'display:none;align-self:flex-start;padding:10px 18px;border-radius:6px;border:0;background:#2f8f4f;color:#fff;font:700 15px system-ui,sans-serif;cursor:pointer;';
+
+  const notice = doc.createElement('div');
+  notice.id = 'lobby-notice';
+  notice.style.cssText = 'color:#f19b9b;font:600 13px system-ui,sans-serif;';
+
+  const buttons = doc.createElement('div');
+  buttons.style.cssText = 'display:flex;gap:12px;align-items:center;';
+  buttons.append(leaveButton, startButton);
+
+  card.append(caption, codeRow, countdown, loadBar.element, count, list, notice, buttons);
   doc.body.append(panel);
 
   let loaded = false;
   let failed = false;
   let visible = true;
   let listKey = '';
+  let startRequested = false;
 
   const showReady = (): void => loadBar.setDone('Island loaded, ready to drop');
 
@@ -117,6 +134,15 @@ export function createLobbyScreen(doc: Document, deps: LobbyScreenDeps): LobbySc
     else countdown.textContent = loaded ? 'Starting…' : 'Loading the island…';
   };
 
+  // Only the host sees the button, and only until the start is near enough that pressing would change nothing.
+  const drawStart = (): void => {
+    const view = session.view();
+    const left = secondsLeft(view, session.serverNow());
+    const isHost = view.room !== undefined && view.room.host === session.selfId;
+    startButton.style.display = isHost && left !== undefined && left > START_DELAY_S ? 'block' : 'none';
+    startButton.disabled = startRequested;
+  };
+
   const draw = (): void => {
     if (!visible) return;
     // Leave on this screen's own timer at the start, not on the next game frame, so every screen closes at the same
@@ -127,6 +153,7 @@ export function createLobbyScreen(doc: Document, deps: LobbyScreenDeps): LobbySc
     }
     drawPlayers();
     drawCountdown();
+    drawStart();
   };
 
   const stopTimer = deps.every(REDRAW_MS, draw);
@@ -149,6 +176,16 @@ export function createLobbyScreen(doc: Document, deps: LobbyScreenDeps): LobbySc
     );
   });
   leaveButton.addEventListener('click', () => deps.onLeave());
+  startButton.addEventListener('click', () => {
+    startRequested = true;
+    notice.textContent = '';
+    draw();
+    void session.requestStart().then((outcome) => {
+      if (!outcome.ok) notice.textContent = outcome.reason ?? 'The match could not be started.';
+      startRequested = false;
+      draw();
+    });
+  });
 
   draw();
 

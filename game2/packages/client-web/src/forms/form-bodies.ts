@@ -5,6 +5,7 @@ import type { BodyFactory } from '../view/character/actor-body.js';
 import { createEagleBodyFactory, loadEagleModel } from '../view/character/eagle-body.js';
 import { createSnakeBodyFactory, loadSnakeModel } from '../view/character/snake-body.js';
 import type { TextureSource } from '../view/texture-source.js';
+import { startEarly } from '../start-early.js';
 
 interface BodyLoaderContext {
   readonly spec: FormSpec;
@@ -42,23 +43,35 @@ export interface FormBodies {
   readonly failures: ReadonlyMap<FormId, string>;
 }
 
-/** Makes the body factories of every form in the registry. The soldier's factory comes from the character assets. */
-export async function loadFormBodies(registry: FormRegistry, soldier: BodyFactory | undefined, assetBase: string, textures?: TextureSource): Promise<FormBodies> {
-  const bodies = new Map<FormId, BodyFactory>();
-  const failures = new Map<FormId, string>();
-  if (soldier !== undefined) bodies.set(SOLDIER_FORM, soldier);
-  for (const id of registry.ids()) {
-    if (id === SOLDIER_FORM) continue;
+/**
+ * Starts loading the body of every form in the registry now (all at the same time) and returns the step that collects
+ * them. The soldier's factory comes from the character assets, which are given when the bodies are collected.
+ */
+export function startFormBodies(registry: FormRegistry, assetBase: string, textures?: TextureSource): (soldier: BodyFactory | undefined) => Promise<FormBodies> {
+  const started = registry.ids().flatMap((id): { id: FormId; body: Promise<BodyFactory> | undefined }[] => {
+    if (id === SOLDIER_FORM) return [];
     const loader = BODY_LOADERS[id];
-    if (loader === undefined) {
-      failures.set(id, 'no body is defined for this form');
-      continue;
+    return [{ id, body: loader === undefined ? undefined : startEarly(() => loader({ spec: registry.spec(id), assetBase, textures })) }];
+  });
+  return async (soldier) => {
+    const bodies = new Map<FormId, BodyFactory>();
+    const failures = new Map<FormId, string>();
+    if (soldier !== undefined) bodies.set(SOLDIER_FORM, soldier);
+    for (const { id, body } of started) {
+      if (body === undefined) {
+        failures.set(id, 'no body is defined for this form');
+        continue;
+      }
+      try {
+        bodies.set(id, await body);
+      } catch (cause) {
+        failures.set(id, String(cause));
+      }
     }
-    try {
-      bodies.set(id, await loader({ spec: registry.spec(id), assetBase, textures }));
-    } catch (cause) {
-      failures.set(id, String(cause));
-    }
-  }
-  return { bodies, failures };
+    return { bodies, failures };
+  };
+}
+/** Makes the body factories of every form in the registry. The soldier's factory comes from the character assets. */
+export function loadFormBodies(registry: FormRegistry, soldier: BodyFactory | undefined, assetBase: string, textures?: TextureSource): Promise<FormBodies> {
+  return startFormBodies(registry, assetBase, textures)(soldier);
 }

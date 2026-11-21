@@ -147,4 +147,6 @@ export interface MatchSession {
   requestTransform(to: FormId): Promise<ActionOutcome>;
   /** Picks up the health kit `kit` (the local player has reached it). */
   requestPickup(kit: number): Promise<ActionOutcome>;
+  /** Asks the room to start the match in a few seconds. Only the host's request is accepted, and only in the lobby. */
+  requestStart(): Promise<ActionOutcome>;
 }

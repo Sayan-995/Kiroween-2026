@@ -23,6 +23,8 @@ export interface ClientOptions {
   readonly masterVolume: number;
   /** Load the GPU-compressed (KTX2) textures when the GPU supports them. False always loads the plain pictures (for comparing). */
   readonly compressedTextures: boolean;
+  /** Load the meshopt-compressed glTF models (smaller downloads). False always loads the uncompressed models (for comparing). */
+  readonly compressedMeshes: boolean;
 }
 
 export const DEFAULT_CLIENT_OPTIONS: ClientOptions = Object.freeze({
@@ -39,6 +41,7 @@ export const DEFAULT_CLIENT_OPTIONS: ClientOptions = Object.freeze({
   shotRange: 300,
   masterVolume: 0.8,
   compressedTextures: true,
+  compressedMeshes: true,
 });
 
 /** Returns a list of problems, empty when the options are usable. */

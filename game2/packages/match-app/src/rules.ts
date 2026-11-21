@@ -52,6 +52,8 @@ export interface MatchRules {
 
 export type MatchRuleNumbers = Omit<MatchRules, 'spawnPoints'>;
 
+/** Time between the host's start action and the match start, so every screen can show the same countdown. */
+export const START_DELAY_MS = 3000;
 /** The form every player starts in and returns to. */
 export const SOLDIER = 'soldier';
 /** Form names: short lower-case words, as the keys of `config/forms.json`. */

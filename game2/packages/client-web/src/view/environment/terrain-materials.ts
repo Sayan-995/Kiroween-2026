@@ -62,14 +62,23 @@ uniform vec4 uTreeMaskRect;
 uniform float uWaterSimple;
 `;
 
+/** Height in metres up to which painted blue is full water, and above which none is. The sea lies at about 4 to 5 m. */
+const SEA_FULL_M = 6.5;
+const SEA_NONE_M = 9;
+
 const GROUND_COLOR = /* glsl */ `
 vec3 gN = normalize(vWNormal);
 float gDist = length(vViewPosition);
 float gSlope = 1.0 - gN.y;
 vec3 gBase = diffuseColor.rgb;
-float gLum = dot(gBase, vec3(0.299, 0.587, 0.114));
 // The painted shore fades from blue to white; counting the bluish half of that fade as water keeps the pale band narrow.
-float gWater = smoothstep(-0.01, 0.06, gBase.b - max(gBase.r, gBase.g));
+float gPainted = smoothstep(-0.01, 0.06, gBase.b - max(gBase.r, gBase.g));
+// The painted colour also has blue patches high on the hills, where no water can be. Water exists only near the sea
+// (${SEA_FULL_M} m and below, gone by ${SEA_NONE_M} m); a blue patch above that is drawn as plain ground.
+float gSea = 1.0 - smoothstep(${SEA_FULL_M.toFixed(1)}, ${SEA_NONE_M.toFixed(1)}, vWPos.y);
+float gWater = gPainted * gSea;
+gBase.b = mix(gBase.b, min(gBase.b, max(gBase.r, gBase.g)), gPainted * (1.0 - gSea));
+float gLum = dot(gBase, vec3(0.299, 0.587, 0.114));
 float gBaked = clamp((gBase.g - max(gBase.r, gBase.b)) * 10.0, 0.0, 1.0);
 float gSand = smoothstep(0.20, 0.38, gLum);
 float gFlat = smoothstep(0.84, 0.95, gN.y);
@@ -170,7 +179,7 @@ export function enhanceGround(material: MeshStandardMaterial, inputs: TerrainSha
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${GROUND_ROUGHNESS}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${GROUND_NORMAL}`);
   };
-  material.customProgramCacheKey = (): string => 'ground-detail-5';
+  material.customProgramCacheKey = (): string => 'ground-detail-6';
   material.needsUpdate = true;
 }
 

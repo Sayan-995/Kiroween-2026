@@ -2,7 +2,7 @@ import type { AppDefinition, Context, HashAlgorithm, Result } from '@syncengine/
 import { MATCH_ACTIONS } from './actions.js';
 import { hitDamage } from './damage.js';
 import { REFUSALS, formNotReady } from './refusals.js';
-import { MATCH_ID_PATTERN, SOLDIER, rulesFingerprint } from './rules.js';
+import { MATCH_ID_PATTERN, SOLDIER, START_DELAY_MS, rulesFingerprint } from './rules.js';
 import type { MatchRules } from './rules.js';
 import { formAt, getPlayer, getPresentPlayer, hasEnded, hasStarted, playerCount } from './state.js';
 import type { MatchAction, MatchKit, MatchPlayer, MatchRoom, MatchState } from './state.js';
@@ -15,8 +15,9 @@ import type { MatchAction, MatchKit, MatchPlayer, MatchRoom, MatchState } from '
  * 4: a hit carries `distanceCm`; its damage falls off with distance and is capped at `maxHitDamage`.
  * 5: the match ends `matchDurationMs` after the start; then hits, respawns and transformations are refused.
  * 6: health kits: placed on random spawn points at room creation; `pickup` heals and moves the kit.
+ * 7: the `start` action: the host ends the lobby early, and the match (and the kits) start `START_DELAY_MS` later.
  */
-export const MATCH_APP_VERSION = 6;
+export const MATCH_APP_VERSION = 7;
 export const MATCH_APP_ID = 'game2-match';
 
 const OK: Result = { ok: true };
@@ -100,6 +101,12 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
         if (kit === undefined) return refuse(REFUSALS.noKit);
         if (ctx.time < kit.availableAt) return refuse(REFUSALS.kitNotReady);
         if (me.health >= rules.maxHealth) return refuse(REFUSALS.healthFull);
+        return OK;
+      }
+      case 'start': {
+        if (state.room === null) return refuse(REFUSALS.noRoom);
+        if (hasStarted(state, ctx.time)) return refuse(REFUSALS.started);
+        if (state.room.host !== ctx.actor) return refuse(REFUSALS.hostOnly);
         return OK;
       }
     }
@@ -188,6 +195,17 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
           formReadyAt: ctx.time + rules.maxFormMs + rules.formCooldownMs,
         });
       }
+      case 'start': {
+        if (state.room === null) return state;
+        // Never later than the planned start, so a second press cannot push the start back.
+        const startsAt = Math.min(state.room.startsAt, ctx.time + START_DELAY_MS);
+        // Spawn protection counts from the match start, so every player moves with it.
+        const players = Object.fromEntries(Object.entries(state.players).map(([id, player]) => [id, { ...player, spawnedAt: startsAt }]));
+        // The kits were made available from the planned start; they move with it.
+        const plannedStart = state.room.startsAt;
+        const kits = state.kits.map((kit) => (kit.availableAt === plannedStart ? { ...kit, availableAt: startsAt } : kit));
+        return { ...state, room: { ...state.room, startsAt }, players, kits };
+      }
     }
   }
 
@@ -212,6 +230,8 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
           return `turned into the ${action.payload.to}`;
         case 'pickup':
           return `picked up health kit ${action.payload.kit}`;
+        case 'start':
+          return 'started the match';
       }
     },
   };

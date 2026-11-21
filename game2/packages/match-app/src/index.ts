@@ -7,7 +7,7 @@ export type { DamageRules, HitPartName } from './damage.js';
 export { REFUSALS, formNotReady } from './refusals.js';
 export { formAt, getPlayer, getPresentPlayer, hasEnded, hasStarted, playerCount } from './state.js';
 export type { JoinMode, MatchAction, MatchKit, MatchPlayer, MatchRoom, MatchState } from './state.js';
-export { DEFAULT_RULE_NUMBERS, DISPLAY_NAME_PATTERN, FORM_NAME_PATTERN, MATCH_ID_PATTERN, SOLDIER, rulesFingerprint, validateMatchRules } from './rules.js';
+export { DEFAULT_RULE_NUMBERS, DISPLAY_NAME_PATTERN, FORM_NAME_PATTERN, MATCH_ID_PATTERN, SOLDIER, START_DELAY_MS, rulesFingerprint, validateMatchRules } from './rules.js';
 export type { ConfigError, MatchRuleNumbers, MatchRules, SpawnPoint } from './rules.js';
 export {
   DEFAULT_NET_OPTIONS,

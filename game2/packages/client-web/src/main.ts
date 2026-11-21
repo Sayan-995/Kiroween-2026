@@ -15,6 +15,7 @@ import weaponsFile from '../../../config/weapons.json';
 import { cueFiles } from './audio/sound-cues.js';
 import { createWebSoundPlayer } from './audio/web-sound-player.js';
 import { DEFAULT_CLIENT_OPTIONS } from './client-options.js';
+import { chooseDefaultServer } from './default-server.js';
 import { ANIMAL_STORAGE_KEY, animalOptions, initialAnimal } from './forms/animal-choice.js';
 import type { AnimalOption } from './forms/animal-choice.js';
 import { loadForms } from './forms/forms-config.js';
@@ -152,7 +153,7 @@ async function chooseMode(progress: LoadProgress, animals: readonly AnimalOption
     search: location.search,
     storage: sessionStorage,
     newId: () => nanoid(),
-    defaultServer: `ws://${location.hostname}:${config.value.server.port}`,
+    defaultServer: chooseDefaultServer({ configured: import.meta.env.VITE_MATCH_SERVER, hostname: location.hostname, port: config.value.server.port }),
   });
   if (url.kind === 'invalid') {
     showProblem('The page address has a problem:', url.errors);
@@ -318,7 +319,7 @@ async function main(): Promise<void> {
     const game = startGame({
       quality,
       // `?ktx2=0` loads the plain pictures instead of the compressed ones, for comparing the two.
-      options: { ...DEFAULT_CLIENT_OPTIONS, compressedTextures: new URLSearchParams(location.search).get('ktx2') !== '0' },
+      options: { ...DEFAULT_CLIENT_OPTIONS, compressedTextures: new URLSearchParams(location.search).get('ktx2') !== '0', compressedMeshes: new URLSearchParams(location.search).get('meshopt') !== '0' },
       ...(testRoute.ok ? { testRoute: testRoute.value } : {}),
       win: window,
       doc: document,

@@ -46,7 +46,7 @@ import { loadCharacterAssets } from './view/character/character-assets.js';
 import { createSoldierBodyFactory } from './view/character/soldier-body.js';
 import { loadRifleAsset } from './view/character/rifle-asset.js';
 import type { RifleAsset } from './view/character/rifle-asset.js';
-import { createEnvironment } from './view/environment/environment.js';
+import { createEnvironment, startEnvironmentDownloads } from './view/environment/environment.js';
 import type { Environment } from './view/environment/environment.js';
 import { createImpactEffects } from './view/impact-effects.js';
 import { createPostProcessing } from './view/post-processing.js';
@@ -61,11 +61,12 @@ import { createShotTracers } from './view/shot-tracers.js';
 import { createTestRoute, resolveTestSpots } from './view/test-route.js';
 import type { TestRoute, TestRouteConfig, TestSpot } from './view/test-route.js';
 import type { GroundSample } from './view/environment/ground-map.js';
-import { createTransformSky } from './view/transform-sky.js';
+import { createTransformSky, downloadTransformSky } from './view/transform-sky.js';
 import { warmUpFirstUse } from './view/warm-up.js';
 import type { TransformSky } from './view/transform-sky.js';
 import { loadTerrainView } from './view/terrain-view.js';
 import { createTextureSource } from './view/texture-source.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { loadViewmodel } from './view/viewmodel.js';
 import type { Viewmodel } from './view/viewmodel.js';
 import type { LoadReporter } from './hud/load-progress.js';
@@ -208,16 +209,19 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   resize();
   win.addEventListener('resize', resize);
 
-  // GPU-compressed textures made by `pnpm assets:prepare`, with the plain files as the fallback. The transcoder is served by the game.
+  // GPU-compressed textures and meshopt-compressed models made by `pnpm assets:prepare`, with the plain files as the fallback.
+  // The transcoder is served by the game; the mesh decoder is part of three (WebAssembly inside the script, no extra file).
   const textures = createTextureSource({
     renderer,
     transcoderPath: `${options.assetBase}/basis/`,
     enabled: options.compressedTextures,
     warn: (message) => console.warn(message),
+    ...(options.compressedMeshes ? { meshDecoder: MeshoptDecoder } : {}),
   });
 
   // Every model and picture starts downloading now, side by side instead of one after the other. Each is awaited
   // below where it is used, in the same order as before.
+  const sceneryDownloads = startEnvironmentDownloads(options.assetBase, doc, textures);
   const terrainUrl = `${options.assetBase}/terrain/scene.gltf`;
   const terrainLoad = startEarly(loadTerrainView(terrainUrl, textures));
   const collisionLoad = startEarly(readCollisionFile(deps.bytes, 'terrain.collision.json'));
@@ -226,7 +230,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   const rifleLoad = startEarly(loadRifleAsset({ baseUrl: `${options.assetBase}/m16`, textures }));
   // The animals' bodies. The soldier's body is made below from the character and the rifle.
   const animalBodiesLoad = startEarly(loadFormBodies(forms, undefined, options.assetBase, textures));
-  const transformSkyLoad = startEarly(createTransformSky(scene, `${options.assetBase}/transform/panorama.jpeg`, forms.transform.effectSeconds, textures));
+  const transformSkyLoad = startEarly(createTransformSky(scene, downloadTransformSky(`${options.assetBase}/transform/panorama.jpeg`, textures), forms.transform.effectSeconds));
 
   // Terrain (visual). Without it nothing starts.
   deps.loader?.setProgress(0.28, 'DOWNLINKING ISLAND TOPOLOGY', 'Parsing 3D terrain glTF & KTX2 surface textures...');
@@ -290,6 +294,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       focus: { x: spawn.value.x, z: spawn.value.z },
       quality,
       textures,
+      downloads: sceneryDownloads,
     });
   } catch (cause) {
     hud.addWarning(`Scenery failed to load: ${String(cause)}`);

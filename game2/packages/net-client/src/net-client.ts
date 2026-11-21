@@ -329,5 +329,8 @@ export function createNetClient(deps: NetClientDeps): MatchSession {
     requestPickup(kit) {
       return outcomeOf(sync.submit({ type: 'pickup', payload: { kit } }));
     },
+    requestStart() {
+      return outcomeOf(sync.submit({ type: 'start', payload: {} }));
+    },
   };
 }
