@@ -23,7 +23,7 @@
     {
       "name": "extras",
       "background": false,
-      "folders": ["m16", "trees", "animals", "transform"],
+      "folders": ["m16", "trees", "animals", "transform", "water"],
       "files": []
     }
   ]
