@@ -5,6 +5,7 @@ import { NodeIO } from '@gltf-transform/core';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import sharp from 'sharp';
 import { z } from 'zod';
 import { buildCollisionFile, collisionSetSchema } from '../src/build.ts';
 import { thinTrees, treeThinningSchema } from '../src/thin-trees.ts';
@@ -152,8 +153,17 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 const document = await io.read(join(terrainSource, 'scene.gltf'));
 // Thin the trees before the collision file is built, so the removed trunks stop blocking movement too.
 const thinning = thinningParsed?.success === true ? thinTrees(document, thinningParsed.data) : undefined;
+// The ground colour picture shows where the painted water is, which the collision ground is lowered under.
+const waterConfig = configParsed.data.water;
+const readWaterImage = async (texture: string): Promise<{ width: number; height: number; data: Uint8Array }> => {
+  const picture = join(terrainSource, texture);
+  if (!existsSync(picture)) fail(`missing water picture ${picture} (collision-set.json water.texture)`);
+  const decoded = await sharp(picture).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  return { width: decoded.info.width, height: decoded.info.height, data: new Uint8Array(decoded.data.buffer, decoded.data.byteOffset, decoded.data.byteLength) };
+};
+const waterImage = waterConfig === undefined ? undefined : await readWaterImage(waterConfig.texture);
 const built = buildCollisionFile(
-  { document, sourceName: 'scene.gltf', sourceSha256, binaryName: 'terrain.collision.bin' },
+  { document, sourceName: 'scene.gltf', sourceSha256, binaryName: 'terrain.collision.bin', waterImage },
   configParsed.data,
 );
 if (!built.ok) fail(`${built.error.code}: ${built.error.message}`);
@@ -243,6 +253,8 @@ for (const line of describeLoadAssets(audioReports, groundReport)) console.log(l
 for (const line of describeTextures(textureLines)) console.log(line);
 for (const line of describeMeshes(meshReports, publicAssets)) console.log(line);
 console.log(`Collision: ${m.triangleCount} triangles, ${m.vertexCount} vertices, ${m.binary.byteLength} bytes`);
+const bed = built.value.water;
+if (bed !== undefined) console.log(`Water bed: ${Math.round(bed.area)} square metres of water lowered up to ${bed.maxDepth} m, ${bed.trianglesAdded} triangles added`);
 console.log(`Bounds: x ${r(m.bounds.min.x)}..${r(m.bounds.max.x)}, y ${r(m.bounds.min.y)}..${r(m.bounds.max.y)}, z ${r(m.bounds.min.z)}..${r(m.bounds.max.z)}`);
 console.log(`Source scene.gltf sha256 ${sourceSha256}`);
 if (thinning !== undefined) {

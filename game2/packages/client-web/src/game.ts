@@ -295,6 +295,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       quality,
       textures,
       downloads: sceneryDownloads,
+      collision: mesh,
     });
   } catch (cause) {
     hud.addWarning(`Scenery failed to load: ${String(cause)}`);
