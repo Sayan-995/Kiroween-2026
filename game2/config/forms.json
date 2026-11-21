@@ -94,8 +94,6 @@
       "aimHeightRatio": 0.6,
       "locomotion": "walker",
       "keyHint": "WASD move  Shift run  Space jump",
-      "turnRateDegPerSec": 90,
-      "turnInPlaceAboveDeg": 45,
       "jumpForwardSpeed": 8,
       "jumpLandSeconds": 1.1,
       "jumpWindupSeconds": 0.45,
