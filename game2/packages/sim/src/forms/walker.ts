@@ -2,8 +2,8 @@ import type { InputFrame, PlayerState, Vec3 } from '@game2/contracts';
 import { createPlayerSim } from '../player-sim.js';
 import type { Locomotion, LocomotionDeps } from './locomotion.js';
 
-/** How fast an animal turns to face where it walks, in radians per second. */
-const WALK_TURN_RATE = (540 * Math.PI) / 180;
+/** How fast an animal turns to face where it walks, in degrees per second, unless its form sets `turnRateDegPerSec`. */
+const WALK_TURN_RATE_DEG = 540;
 /** Horizontal speed above which the body counts as walking. */
 const WALK_SPEED = 0.15;
 /** Above this share of the walking speed the body counts as running (it is sprinting). */
@@ -23,7 +23,7 @@ function turnToward(current: number, target: number, maxStep: number): number {
 export function createWalker(deps: LocomotionDeps): Locomotion {
   const { spec } = deps;
   const sim = createPlayerSim({ world: deps.world, config: spec.ground, spawn: deps.spawn, bounds: deps.bounds });
-  const maxTurn = WALK_TURN_RATE / spec.ground.fixedStepHz;
+  const maxTurn = (((spec.turnRateDegPerSec ?? WALK_TURN_RATE_DEG) * Math.PI) / 180) / spec.ground.fixedStepHz;
   let yaw = 0;
   let pitch = 0;
   let walking = false;

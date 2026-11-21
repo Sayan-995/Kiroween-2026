@@ -126,6 +126,8 @@ export interface FormSpec {
   readonly turnsToMove: boolean;
   /** The controls of the form, as a line for the HUD. The transform key is added by the game. */
   readonly keyHint: string;
+  /** How fast a chase-view animal turns to face where it walks on the ground (degrees per second). Default 540. */
+  readonly turnRateDegPerSec?: number;
   readonly flight?: FlightConfig;
   readonly dive?: DiveConfig;
   readonly chase?: ChaseConfig;
@@ -233,6 +235,7 @@ const formSchema = z
     aimHeightRatio: z.number().min(0.05).max(1),
     locomotion: z.enum(['walker', 'flier']),
     keyHint: z.string().max(120).default(''),
+    turnRateDegPerSec: z.number().min(10).max(1080).optional(),
     asset: z.strictObject({ folder: z.string().min(1), model: z.string().min(1) }).optional(),
     posture: z
       .strictObject({
@@ -309,6 +312,7 @@ export function resolveFormsConfig(raw: unknown, soldierGround: MovementConfig):
         // An animal seen from behind (or in the air) faces where it moves; only a first-person walker keeps the aim heading.
         turnsToMove: data.locomotion === 'flier' || data.view === 'chase',
         keyHint: data.keyHint,
+        ...(data.turnRateDegPerSec === undefined ? {} : { turnRateDegPerSec: data.turnRateDegPerSec }),
         ...(data.flight ? { flight: Object.freeze({ ...data.flight }) } : {}),
         ...(data.dive ? { dive: Object.freeze({ ...data.dive }) } : {}),
         ...(data.chase ? { chase: Object.freeze({ ...data.chase }) } : {}),

@@ -45,7 +45,7 @@ const textureConfigPath = join(game2, 'config', 'texture-compression.json');
 // materials itself from these pictures. They are renamed so that the compression step tells normal maps from colour.
 const kongSource = join(game2, 'king-kong-2005');
 const kongModel = join(kongSource, 'source', 'Kong.fbx');
-const kongIdle = join(kongSource, 'animations', 'Orc Idle.fbx');
+const kongClips: readonly string[] = ['Orc Idle.fbx', 'Mutant Walking.fbx', 'Running.fbx', 'Unarmed Turn Right 90.fbx', 'Mutant Jump Attack.fbx'];
 const kongMaps: Readonly<Record<string, string>> = {
   'body_color.jpg': 'KongBody_D.jpg',
   'body_normal.jpg': 'KongBody_N.jpg',
@@ -119,7 +119,7 @@ for (const name of tppFiles) {
   if (!existsSync(join(tppSource, name))) fail(`missing character file ${join(tppSource, name)}`);
 }
 
-for (const required of [kongModel, kongIdle, kongLicense, ...Object.values(kongMaps).map((name) => join(kongSource, 'source', name))]) {
+for (const required of [kongModel, kongLicense, ...kongClips.map((name) => join(kongSource, 'animations', name)), ...Object.values(kongMaps).map((name) => join(kongSource, 'source', name))]) {
   if (!existsSync(required)) fail(`missing Kong file ${required}`);
 }
 for (const required of [rifleModel, ...rifleMaps.map((name) => join(rifleSource, 'textures', name))]) {
@@ -203,7 +203,7 @@ for (const animal of animalCopies) {
 rmSync(kongTarget, { recursive: true, force: true });
 mkdirSync(join(kongTarget, 'textures'), { recursive: true });
 cpSync(kongModel, join(kongTarget, 'Kong.fbx'));
-cpSync(kongIdle, join(kongTarget, 'Orc Idle.fbx'));
+for (const name of kongClips) cpSync(join(kongSource, 'animations', name), join(kongTarget, name));
 cpSync(kongLicense, join(kongTarget, 'license.txt'));
 for (const [target, source] of Object.entries(kongMaps)) cpSync(join(kongSource, 'source', source), join(kongTarget, 'textures', target));
 // The panorama of the change of form.

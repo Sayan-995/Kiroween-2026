@@ -28,7 +28,7 @@ const modelUrl = (spec: FormSpec, assetBase: string): string => {
 const BODY_LOADERS: Readonly<Record<FormId, BodyLoader>> = {
   eagle: async ({ spec, assetBase, textures }) => createEagleBodyFactory(await loadEagleModel(modelUrl(spec, assetBase), textures), spec.posture),
   snake: async ({ spec, assetBase }) => createSnakeBodyFactory(await loadSnakeModel(modelUrl(spec, assetBase))),
-  kong: async ({ spec, assetBase, textures }) => createKongBodyFactory(await loadKongModel(spec, assetBase, textures)),
+  kong: async ({ spec, assetBase, textures }) => createKongBodyFactory(await loadKongModel(spec, assetBase, textures), spec),
 };
 
 export interface FormBodies {
