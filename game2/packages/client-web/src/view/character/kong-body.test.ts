@@ -4,7 +4,7 @@ import type { AnimationClip, Object3D } from 'three';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { describe, expect, it } from 'vitest';
-import { chooseKongClip, measureIdle } from './kong-body.js';
+import { JUMP_CLIP, chooseKongClip, leapTimeInAir, measureIdle } from './kong-body.js';
 import { inPlace, mirrorClip, mirrorName, skeletonOf, withoutLift, withoutTurn } from './kong-clips.js';
 
 // FBXLoader asks for a canvas only to decode embedded pictures; the model has none it needs here.
@@ -91,5 +91,51 @@ describe('chooseKongClip', () => {
     expect(chooseKongClip({ ...base, motion: 'turnRight' })).toBe('turnRight');
     expect(chooseKongClip({ ...base, speed: 2, motion: 'walk' })).toBe('walk');
     expect(chooseKongClip({ ...base, speed: 4 })).toBe('run');
+  });
+});
+
+describe('leap timing in the air', () => {
+  const GRAVITY = 12;
+  const UP = Math.sqrt(2 * GRAVITY * 7);
+  const FLAT_AIR = (2 * UP) / GRAVITY;
+  const AIR_RATE = (JUMP_CLIP.touchdown - JUMP_CLIP.takeoff) / FLAT_AIR;
+  const DT = 1 / 60;
+  /** Seconds until a body at height `y` moving up at `vy` reaches the ground `drop` metres below the take-off. */
+  const secondsLeft = (y: number, vy: number, drop: number): number => (vy + Math.sqrt(vy * vy + 2 * GRAVITY * Math.max(0, y + drop))) / GRAVITY;
+  /** Flies a jump that lands `drop` metres below the take-off; returns the clip time on each frame. */
+  const fly = (drop: number): number[] => {
+    let y = 0;
+    let vy = UP;
+    let leap: number = JUMP_CLIP.takeoff;
+    const times: number[] = [];
+    while (y > -drop || vy > 0) {
+      leap = leapTimeInAir(leap, DT, AIR_RATE, secondsLeft(y, vy, drop));
+      times.push(leap);
+      vy -= GRAVITY * DT;
+      y += vy * DT;
+    }
+    return times;
+  };
+  const keepsMoving = (times: readonly number[]): boolean => times.every((t, i) => i === 0 || t > (times[i - 1] ?? 0) || t >= JUMP_CLIP.touchdown);
+
+  it('plays at its own pace on flat ground and reaches touchdown as it lands', () => {
+    const times = fly(0);
+    expect(times.at(-1)).toBeGreaterThan(JUMP_CLIP.touchdown - 0.03);
+    expect(times[Math.round(FLAT_AIR / 2 / DT)]).toBeCloseTo(JUMP_CLIP.takeoff + (JUMP_CLIP.touchdown - JUMP_CLIP.takeoff) / 2, 1);
+    expect(keepsMoving(times)).toBe(true);
+  });
+
+  it('off a hill keeps moving all the way down, slower, and reaches touchdown only at the landing', () => {
+    const times = fly(10);
+    expect(times.at(-1)).toBeGreaterThan(JUMP_CLIP.touchdown - 0.03);
+    // Where the flat jump would have landed, the clip is still on its way down, not at touchdown.
+    expect(times[Math.round(FLAT_AIR / DT)]).toBeLessThan(JUMP_CLIP.touchdown - 0.2);
+    expect(keepsMoving(times)).toBe(true);
+  });
+
+  it('holds the falling pose when no landing is found', () => {
+    let leap: number = JUMP_CLIP.takeoff;
+    for (let i = 0; i < 600; i += 1) leap = leapTimeInAir(leap, DT, AIR_RATE, undefined);
+    expect(leap).toBeCloseTo(1.35, 5);
   });
 });

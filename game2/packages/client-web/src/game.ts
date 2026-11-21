@@ -1,6 +1,6 @@
 import type { ActorEvent, ByteSource, Clock, FormId, InputFrame, MovementConfig, PhysicsWorldFactory, PlayerState, RayHit, Vec3 } from '@game2/contracts';
 import { SOLDIER_FORM } from '@game2/contracts';
-import { DEFAULT_DAMAGE_CONFIG, DEFAULT_WEAPON_CONFIG, createFormedPlayerSim, createStepAccumulator, createWeaponSim, damageFor, findActorHit, isSprinting, resolveSpawn } from '@game2/sim';
+import { DEFAULT_DAMAGE_CONFIG, DEFAULT_WEAPON_CONFIG, chargedLaunch, createFormedPlayerSim, createStepAccumulator, createWeaponSim, damageFor, findActorHit, isSprinting, predictLanding, resolveSpawn } from '@game2/sim';
 import type { FormedPlayerSim, TransformResult, WeaponEvent, WeaponState } from '@game2/sim';
 import { readCollisionFile } from '@game2/terrain-assets';
 import {
@@ -48,6 +48,7 @@ import type { RifleAsset } from './view/character/rifle-asset.js';
 import { createEnvironment } from './view/environment/environment.js';
 import type { Environment } from './view/environment/environment.js';
 import { createImpactEffects } from './view/impact-effects.js';
+import { createLandingMarker } from './view/landing-marker.js';
 import { createPostProcessing } from './view/post-processing.js';
 import type { PostProcessing } from './view/post-processing.js';
 import { createRenderStats, formatRenderStats } from './view/render-stats.js';
@@ -222,8 +223,13 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   const characterLoad = startEarly(loadCharacterAssets({ baseUrl: `${options.assetBase}/tpp` }));
   const rifleLoad = startEarly(loadRifleAsset({ baseUrl: `${options.assetBase}/m16`, textures }));
   // The animals' bodies. The soldier's body is made below from the character and the rifle.
-  // The scenery is made later; a landing asks it about water only once the game runs.
-  const animalBodiesLoad = startEarly(loadFormBodies(forms, undefined, options.assetBase, textures, (x, y, z, radius) => scenery?.slamAt(x, y, z, radius)));
+  // The scenery and the physics world are made later; a body asks them only once the game runs.
+  const animalBodiesLoad = startEarly(
+    loadFormBodies(forms, undefined, options.assetBase, textures, {
+      slamWater: (x, y, z, radius) => scenery?.slamAt(x, y, z, radius),
+      secondsToLanding: (feet, velocity, gravity, airAcceleration) => predictLanding(world, feet, velocity, gravity, airAcceleration)?.seconds,
+    }),
+  );
   const transformSkyLoad = startEarly(createTransformSky(scene, `${options.assetBase}/transform/panorama.jpeg`, forms.transform.effectSeconds, textures));
 
   // Terrain (visual). Without it nothing starts.
@@ -303,6 +309,8 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   const impacts = createImpactEffects();
   scene.add(impacts.root);
   const tracers = createShotTracers();
+  const landingMarker = createLandingMarker();
+  scene.add(landingMarker.root);
   scene.add(tracers.root);
 
   // First-person weapon. The game stays playable (without the weapon picture) if it cannot be loaded.
@@ -607,6 +615,9 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   const SHAKE_SECONDS = 0.45;
   const SHAKE_METRES = 0.2;
   let shakeLeft = 0;
+  /** 0 to 1: how far the chase camera has risen to look over Kong at the ground ahead while a jump charges. */
+  let chargeLift = 0;
+  const CHARGE_LIFT_SECONDS = 0.25;
   const diveIndicator = createDiveIndicator(doc, deps.hudRoot);
   const chaseCamera = createChaseCamera(world);
   const viewBlend = createViewBlend(forms.transform.cameraBlendSeconds);
@@ -754,7 +765,14 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       rig.update(camera, feet, deltaSeconds);
       viewmodel?.update(deltaSeconds, { speed, sprinting, grounded: current.grounded, aiming });
     } else {
-      chaseCamera.update(camera, feet, rig.yaw, rig.pitch, deltaSeconds, chase, !current.grounded);
+      // While a jump charges on the ground the camera eases up and back and looks down more, to see the landing marker over Kong.
+      const charging = sim.jumpCharge !== undefined && current.grounded;
+      chargeLift += ((charging ? 1 : 0) - chargeLift) * (1 - Math.exp(-deltaSeconds / CHARGE_LIFT_SECONDS));
+      const lifted =
+        chargeLift < 0.001
+          ? chase
+          : { ...chase, groundHeight: chase.groundHeight + 2.2 * chargeLift, groundDistance: chase.groundDistance + 1.5 * chargeLift, groundMaxPitchDeg: chase.groundMaxPitchDeg - 15 * chargeLift };
+      chaseCamera.update(camera, feet, rig.yaw, rig.pitch, deltaSeconds, lifted, !current.grounded);
     }
     viewBlend.apply(camera, deltaSeconds);
     if (shakeLeft > 0) {
@@ -785,6 +803,21 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     }
     rig.setLookScale(Math.tan((worldFov * Math.PI) / 360) / Math.tan((options.fovDeg * Math.PI) / 360));
     impacts.update(now / 1000);
+    // A charged jump shows where it will land: from the launch it would get now while charging, from the real arc in the air.
+    const jumpCharge = sim.jumpCharge;
+    if (jumpCharge === undefined) {
+      landingMarker.hide();
+    } else {
+      let velocity = current.velocity;
+      if (current.grounded) {
+        const launch = chargedLaunch(view, jumpCharge);
+        const yaw = sim.facing.yaw;
+        velocity = { x: -Math.sin(yaw) * launch.forwardSpeed, y: launch.upSpeed, z: -Math.cos(yaw) * launch.forwardSpeed };
+      }
+      const landing = predictLanding(world, current.position, velocity, view.ground.gravity, view.ground.airAcceleration);
+      if (landing === null) landingMarker.hide();
+      else landingMarker.show(landing.point, landing.normal);
+    }
     tracers.update(now / 1000);
     actors?.update(plan.alpha, deltaSeconds);
     skyCenter.x = feet.x;

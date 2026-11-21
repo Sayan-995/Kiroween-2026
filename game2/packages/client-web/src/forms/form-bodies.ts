@@ -5,7 +5,7 @@ import type { BodyFactory } from '../view/character/actor-body.js';
 import { createEagleBodyFactory, loadEagleModel } from '../view/character/eagle-body.js';
 import { createKongBodyFactory, loadKongModel } from '../view/character/kong-body.js';
 import { createSnakeBodyFactory, loadSnakeModel } from '../view/character/snake-body.js';
-import type { SlamWater } from '../view/character/slam-shockwave.js';
+import type { KongSurroundings } from '../view/character/kong-body.js';
 import type { TextureSource } from '../view/texture-source.js';
 
 interface BodyLoaderContext {
@@ -13,7 +13,7 @@ interface BodyLoaderContext {
   /** Base URL of the prepared assets, for example `/assets`. */
   readonly assetBase: string;
   readonly textures: TextureSource | undefined;
-  readonly slamWater: SlamWater | undefined;
+  readonly surroundings: KongSurroundings;
 }
 
 /** Loads whatever a form's body needs and returns its factory. Rejects when the files cannot be loaded. */
@@ -30,7 +30,7 @@ const modelUrl = (spec: FormSpec, assetBase: string): string => {
 const BODY_LOADERS: Readonly<Record<FormId, BodyLoader>> = {
   eagle: async ({ spec, assetBase, textures }) => createEagleBodyFactory(await loadEagleModel(modelUrl(spec, assetBase), textures), spec.posture),
   snake: async ({ spec, assetBase }) => createSnakeBodyFactory(await loadSnakeModel(modelUrl(spec, assetBase))),
-  kong: async ({ spec, assetBase, textures, slamWater }) => createKongBodyFactory(await loadKongModel(spec, assetBase, textures), spec, slamWater),
+  kong: async ({ spec, assetBase, textures, surroundings }) => createKongBodyFactory(await loadKongModel(spec, assetBase, textures), spec, surroundings),
 };
 
 export interface FormBodies {
@@ -41,7 +41,7 @@ export interface FormBodies {
 }
 
 /** Makes the body factories of every form in the registry. The soldier's factory comes from the character assets. */
-export async function loadFormBodies(registry: FormRegistry, soldier: BodyFactory | undefined, assetBase: string, textures?: TextureSource, slamWater?: SlamWater): Promise<FormBodies> {
+export async function loadFormBodies(registry: FormRegistry, soldier: BodyFactory | undefined, assetBase: string, textures?: TextureSource, surroundings: KongSurroundings = {}): Promise<FormBodies> {
   const bodies = new Map<FormId, BodyFactory>();
   const failures = new Map<FormId, string>();
   if (soldier !== undefined) bodies.set(SOLDIER_FORM, soldier);
@@ -53,7 +53,7 @@ export async function loadFormBodies(registry: FormRegistry, soldier: BodyFactor
       continue;
     }
     try {
-      bodies.set(id, await loader({ spec: registry.spec(id), assetBase, textures, slamWater }));
+      bodies.set(id, await loader({ spec: registry.spec(id), assetBase, textures, surroundings }));
     } catch (cause) {
       failures.set(id, String(cause));
     }

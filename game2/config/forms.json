@@ -97,6 +97,7 @@
       "jumpForwardSpeed": 8,
       "jumpLandSeconds": 1.1,
       "jumpWindupSeconds": 0.45,
+      "jumpCharge": { "seconds": 1, "maxForwardSpeed": 16, "maxJumpHeight": 11 },
       "slam": { "damage": 40, "radius": 3 },
       "asset": { "folder": "kong", "model": "Kong.fbx" },
       "hitbox": { "bodyRadius": 0.55, "bodyBottom": 0, "bodyTop": 1.7, "headCenter": 1.95, "headRadius": 0.28 },

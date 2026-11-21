@@ -1,5 +1,6 @@
 import type { InputFrame, PlayerState, Vec3 } from '@game2/contracts';
 import { createPlayerSim } from '../player-sim.js';
+import { chargedLaunch } from './charged-jump.js';
 import type { Locomotion, LocomotionDeps } from './locomotion.js';
 import { directionOf } from './vec.js';
 
@@ -9,6 +10,8 @@ const WALK_TURN_RATE_DEG = 540;
 const WALK_SPEED = 0.15;
 /** Above this share of the walking speed the body counts as running (it is sprinting). */
 const RUN_SHARE = 1.2;
+/** Holding the jump key longer than this is a charge; a shorter press is a tap, the plain jump. */
+const TAP_SECONDS = 0.2;
 
 function angleTo(current: number, target: number): number {
   let delta = (target - current) % (Math.PI * 2);
@@ -34,7 +37,8 @@ function wishYaw(input: InputFrame): number | undefined {
  * The soldier faces where it aims. An animal (`turnsToMove`) faces where it walks and keeps its heading when it stands.
  * With `turnInPlaceAboveDeg` a standing animal turns on the spot before it walks off in a new direction, and with
  * `jumpForwardSpeed` its jump carries it forward. With `jumpWindupSeconds` it crouches before
- * a jump, and with `jumpLandSeconds` it stays put after landing from one.
+ * a jump, and with `jumpLandSeconds` it stays put after landing from one. With `jumpCharge` it stands still while the key
+ * is held, and the crouch and jump follow once it is let go: farther and higher the longer it was held; a tap is the plain jump.
  */
 export function createWalker(deps: LocomotionDeps): Locomotion {
   const { spec } = deps;
@@ -50,6 +54,15 @@ export function createWalker(deps: LocomotionDeps): Locomotion {
   const windupTicks = Math.round((spec.jumpWindupSeconds ?? 0) * spec.ground.fixedStepHz);
   /** Steps left of the crouch before a jump, in which the keys are ignored. */
   let windupLeft = 0;
+  const hz = spec.ground.fixedStepHz;
+  const chargeTicks = spec.jumpCharge === undefined ? 0 : Math.max(1, Math.round(spec.jumpCharge.seconds * hz));
+  const tapTicks = Math.round(TAP_SECONDS * hz);
+  /** True from a press while the key stays held: the body stands and the jump charges. */
+  let charging = false;
+  let heldTicks = 0;
+  /** Share of the full charge of the jump under way (charging, crouching to take off, or in the air); undefined for a tap. */
+  let jumpCharge: number | undefined;
+  const plainUpSpeed = Math.sqrt(2 * spec.ground.gravity * spec.ground.jumpHeight);
   let yaw = 0;
   let pitch = 0;
   /** +1 while turning on the spot to the left (yaw grows), -1 to the right, 0 otherwise. */
@@ -71,16 +84,40 @@ export function createWalker(deps: LocomotionDeps): Locomotion {
     get facing() {
       return { yaw, pitch };
     },
+    get jumpCharge(): number | undefined {
+      return jumpCharge;
+    },
     diveActive: false,
     diveDirection: undefined,
     step(input: InputFrame): PlayerState {
       const before = sim.state;
       let frame = input;
-      if (windupLeft === 0 && windupTicks > 0 && input.jump && before.grounded && landLeft === 0) windupLeft = windupTicks + 1;
+      if (windupLeft === 0 && !charging && windupTicks > 0 && input.jump && before.grounded && landLeft === 0) {
+        heldTicks = 0;
+        // A form with a charged jump stands while the key is held and crouches once it is let go; otherwise it crouches at once.
+        if (chargeTicks > 0 && input.jumpHeld === true) charging = true;
+        else windupLeft = windupTicks + 1;
+      }
+      if (charging) {
+        if (!before.grounded) {
+          // Knocked off the ground while charging: no jump.
+          charging = false;
+          jumpCharge = undefined;
+        } else if (input.jumpHeld === true && heldTicks < tapTicks + chargeTicks) {
+          heldTicks += 1;
+          if (heldTicks > tapTicks) jumpCharge = (heldTicks - tapTicks) / chargeTicks;
+        } else {
+          // Let go, or fully charged: the whole crouch and the jump follow.
+          charging = false;
+          windupLeft = windupTicks + 1;
+        }
+      }
       if (windupLeft > 0) {
         // Crouching: stand still, and jump on the last step of the crouch.
         windupLeft -= 1;
         frame = { ...input, moveX: 0, moveZ: 0, jump: windupLeft === 0 };
+      } else if (charging) {
+        frame = { ...input, moveX: 0, moveZ: 0, jump: false };
       } else if (landLeft > 0) {
         landLeft -= 1;
         frame = { ...input, moveX: 0, moveZ: 0, jump: false };
@@ -103,11 +140,15 @@ export function createWalker(deps: LocomotionDeps): Locomotion {
         jumping = false;
         landLeft = landTicks;
       }
-      if (jumpForward > 0 && frame.jump && before.grounded && state.velocity.y > 0) {
-        // The jump carries the body forward, where it faces, at least at `jumpForwardSpeed`.
+      // The charge belongs to one jump: it ends with the landing, or if the crouch ended without leaving the ground.
+      if (!jumping && windupLeft === 0 && !charging) jumpCharge = undefined;
+      const launched = frame.jump && before.grounded && state.velocity.y > 0;
+      if (launched && (jumpForward > 0 || jumpCharge !== undefined)) {
+        // The jump carries the body forward, where it faces, at least at its (charged) forward speed, and a charge lifts it higher.
+        const launch = chargedLaunch(spec, jumpCharge ?? 0);
         const forward = directionOf(yaw, 0);
-        const speed = Math.max(jumpForward, forward.x * state.velocity.x + forward.z * state.velocity.z);
-        state = sim.placeAt(state.position, { x: forward.x * speed, y: state.velocity.y, z: forward.z * speed });
+        const speed = Math.max(launch.forwardSpeed, forward.x * state.velocity.x + forward.z * state.velocity.z);
+        state = sim.placeAt(state.position, { x: forward.x * speed, y: state.velocity.y + launch.upSpeed - plainUpSpeed, z: forward.z * speed });
       }
       if (spec.turnsToMove) {
         const speed = Math.hypot(state.velocity.x, state.velocity.z);
@@ -128,6 +169,8 @@ export function createWalker(deps: LocomotionDeps): Locomotion {
       jumping = false;
       landLeft = 0;
       windupLeft = 0;
+      charging = false;
+      jumpCharge = undefined;
       walking = false;
       running = false;
       return sim.placeAt(feet);
@@ -138,6 +181,8 @@ export function createWalker(deps: LocomotionDeps): Locomotion {
       jumping = false;
       landLeft = 0;
       windupLeft = 0;
+      charging = false;
+      jumpCharge = undefined;
       walking = false;
       running = false;
       return sim.respawn();
@@ -147,6 +192,8 @@ export function createWalker(deps: LocomotionDeps): Locomotion {
       jumping = false;
       landLeft = 0;
       windupLeft = 0;
+      charging = false;
+      jumpCharge = undefined;
       walking = false;
       running = false;
       return sim.respawnAt(feet);

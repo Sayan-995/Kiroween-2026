@@ -2,6 +2,7 @@ import { AnimationMixer, Box3, DoubleSide, Group, LoadingManager, LoopOnce, Mesh
 import type { AnimationAction, AnimationClip, ColorSpace, Material, Mesh, Object3D, SkinnedMesh, Texture } from 'three';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import type { Vec3 } from '@game2/contracts';
 import type { FormSpec } from '@game2/sim';
 import { DeferredTextureLoader } from '../texture-source.js';
 import type { TextureSource } from '../texture-source.js';
@@ -9,6 +10,16 @@ import type { ActorBody, BodyFactory, BodyFrame } from './actor-body.js';
 import { inPlace, mirrorClip, skeletonOf, travelSpeed, withoutLift, withoutTurn } from './kong-clips.js';
 import { createSlamShockwave } from './slam-shockwave.js';
 import type { SlamWater } from './slam-shockwave.js';
+/** What Kong's body asks the world around it. Both are optional: without them he gets dust and flat-ground timing. */
+export interface KongSurroundings {
+  readonly slamWater?: SlamWater;
+  /**
+   * Seconds until a body at `feet` moving at `velocity` (under `gravity`, slowed in the air at `airAcceleration`) lands,
+   * following its arc; undefined when it meets no ground.
+   */
+  readonly secondsToLanding?: (feet: Vec3, velocity: Vec3, gravity: number, airAcceleration: number) => number | undefined;
+}
+
 
 /** The Mixamo clips, next to the model in the prepared folder. They were made on Kong's own skeleton. */
 const CLIP_FILES = {
@@ -24,6 +35,17 @@ const CLIP_IDS: readonly KongClipId[] = ['idle', 'walk', 'run', 'turnLeft', 'tur
 export const JUMP_CLIP = Object.freeze({ takeoff: 0.45, touchdown: 1.63, standing: 2.8 });
 /** The clip time held while Kong falls without having jumped (off a ledge): the leap's way down. */
 const FALL_POSE = 1.35;
+/**
+ * The leap's clip time for the next frame in the air. With the time left to the landing (`secondsLeft`, from the predicted
+ * arc) the rest of the air part is spread over it, so the clip keeps moving and touchdown meets the landing however long
+ * the fall (a jump off a hill plays a little slower). Without it (no ground found) the clip goes at its flat-ground pace
+ * (`airRate`) up to the falling pose and holds there.
+ */
+export function leapTimeInAir(leapTime: number, deltaSeconds: number, airRate: number, secondsLeft: number | undefined): number {
+  if (leapTime >= JUMP_CLIP.touchdown) return leapTime;
+  if (secondsLeft === undefined) return Math.max(leapTime, Math.min(leapTime + deltaSeconds * airRate, FALL_POSE));
+  return Math.min(JUMP_CLIP.touchdown, leapTime + (deltaSeconds * (JUMP_CLIP.touchdown - leapTime)) / Math.max(deltaSeconds, secondsLeft));
+}
 /** Degrees the turn clip turns over its length. */
 const TURN_CLIP_DEGREES = 90;
 /** Below this ground speed (m/s) Kong stands. */
@@ -217,12 +239,13 @@ export function chooseKongClip(input: KongClipInput): KongClipId {
  * he is in the air. The air part of the leap is stretched over the simulation's time in the air; after landing, the
  * leap's stand-up plays while he stays still.
  */
-export function createKongBodyFactory(model: KongModel, spec: FormSpec, slamWater?: SlamWater): BodyFactory {
+export function createKongBodyFactory(model: KongModel, spec: FormSpec, surroundings: KongSurroundings = {}): BodyFactory {
+  const { slamWater, secondsToLanding } = surroundings;
   const ground = spec.ground;
   const runFrom = (ground.moveSpeed + ground.sprintSpeed) / 2;
-  // Time in the air of the form's jump: up and down at `gravity`, to `jumpHeight`.
-  const airSeconds = 2 * Math.sqrt((2 * ground.jumpHeight) / ground.gravity);
-  const airRate = (JUMP_CLIP.touchdown - JUMP_CLIP.takeoff) / airSeconds;
+  // Clip time of the leap's air part per second of the jump's time in the air (up and down at `gravity`, from the take-off speed).
+  const airRateFor = (upSpeed: number): number => (JUMP_CLIP.touchdown - JUMP_CLIP.takeoff) / Math.max(0.2, (2 * upSpeed) / ground.gravity);
+  const plainAirRate = airRateFor(Math.sqrt(2 * ground.gravity * ground.jumpHeight));
   const windupSeconds = spec.jumpWindupSeconds ?? 0;
   // The turn clip plays at the pace the simulation turns the body.
   const turnClipScale = (spec.turnRateDegPerSec ?? TURN_CLIP_DEGREES / model.clips.turnRight.duration) / (TURN_CLIP_DEGREES / model.clips.turnRight.duration);
@@ -258,6 +281,8 @@ export function createKongBodyFactory(model: KongModel, spec: FormSpec, slamWate
     let leapTime: number | undefined;
     let wasGrounded = true;
     let crouching = false;
+    /** A charged jump flies longer than the plain one: the air part of the leap is stretched over each jump's own time. */
+    let airRate = plainAirRate;
     return {
       root,
       update({ current, deltaSeconds }: BodyFrame): void {
@@ -281,8 +306,13 @@ export function createKongBodyFactory(model: KongModel, spec: FormSpec, slamWate
           leapTime = crouching && leapTime !== undefined ? Math.min(JUMP_CLIP.takeoff, leapTime + deltaSeconds) : Math.max(0, JUMP_CLIP.takeoff - windupSeconds);
         } else if (!current.grounded) {
           // A jump starts the leap at take-off; a fall off a ledge holds the way down.
-          if (wasGrounded) leapTime = current.velocity.y > 0 ? Math.max(leapTime ?? 0, JUMP_CLIP.takeoff) : FALL_POSE;
-          else if (leapTime !== undefined && leapTime < JUMP_CLIP.touchdown) leapTime = Math.min(JUMP_CLIP.touchdown, leapTime + deltaSeconds * airRate);
+          if (wasGrounded) {
+            leapTime = current.velocity.y > 0 ? Math.max(leapTime ?? 0, JUMP_CLIP.takeoff) : FALL_POSE;
+            airRate = current.velocity.y > 0 ? airRateFor(current.velocity.y) : plainAirRate;
+          } else if (leapTime !== undefined && leapTime < JUMP_CLIP.touchdown) {
+            root.getWorldPosition(feet);
+            leapTime = leapTimeInAir(leapTime, deltaSeconds, airRate, secondsToLanding?.(feet, current.velocity, ground.gravity, ground.airAcceleration));
+          }
         } else if (leapTime !== undefined) {
           if (!wasGrounded) leapTime = JUMP_CLIP.touchdown;
           else leapTime += deltaSeconds;

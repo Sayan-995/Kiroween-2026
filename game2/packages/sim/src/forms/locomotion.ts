@@ -14,6 +14,8 @@ export interface Locomotion {
   /** What the body is doing, for the view (`''` when the form has no phases). */
   readonly motion: string;
   readonly facing: Facing;
+  /** Share (0 to 1) of the full charge of the jump being charged or flown; undefined when there is none. */
+  readonly jumpCharge: number | undefined;
   readonly diveActive: boolean;
   /** Unit direction of the dive while it runs. */
   readonly diveDirection: Vec3 | undefined;

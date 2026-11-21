@@ -72,6 +72,16 @@ export interface DiveConfig {
   readonly pullUpSpeed: number;
 }
 
+/**
+ * Holding the jump key past the crouch charges the jump: the longer, the farther and (less) higher, up to these at
+ * `seconds` of charge. A tap gives the plain jump (`jumpForwardSpeed`, `ground.jumpHeight`).
+ */
+export interface JumpChargeConfig {
+  readonly seconds: number;
+  readonly maxForwardSpeed: number;
+  readonly maxJumpHeight: number;
+}
+
 /** The landing of a jump hurts every character within `radius` metres of the feet. */
 export interface SlamConfig {
   readonly damage: number;
@@ -145,6 +155,7 @@ export interface FormSpec {
   readonly jumpLandSeconds?: number;
   /** The jump key first crouches the animal this long (seconds) on the spot, the keys ignored; then it leaves the ground. */
   readonly jumpWindupSeconds?: number;
+  readonly jumpCharge?: JumpChargeConfig;
   readonly flight?: FlightConfig;
   readonly dive?: DiveConfig;
   readonly slam?: SlamConfig;
@@ -260,6 +271,7 @@ const formSchema = z
     jumpForwardSpeed: z.number().min(0).max(50).optional(),
     jumpLandSeconds: z.number().min(0).max(5).optional(),
     jumpWindupSeconds: z.number().min(0).max(2).optional(),
+    jumpCharge: z.strictObject({ seconds: positive(5), maxForwardSpeed: nonNegative(50), maxJumpHeight: positive(50) }).optional(),
     asset: z.strictObject({ folder: z.string().min(1), model: z.string().min(1) }).optional(),
     posture: z
       .strictObject({
@@ -287,7 +299,8 @@ const formSchema = z
       .optional(),
   })
   .refine((f) => f.locomotion !== 'flier' || f.flight !== undefined, { path: ['flight'], message: 'a flier needs a flight section' })
-  .refine((f) => f.view !== 'chase' || f.chase !== undefined, { path: ['chase'], message: 'a chase view needs a chase section' });
+  .refine((f) => f.view !== 'chase' || f.chase !== undefined, { path: ['chase'], message: 'a chase view needs a chase section' })
+  .refine((f) => f.jumpCharge === undefined || (f.jumpWindupSeconds ?? 0) > 0, { path: ['jumpCharge'], message: 'a charged jump needs jumpWindupSeconds: it charges in the crouch' });
 
 const fileSchema = z.strictObject({
   transform: z.strictObject({ lockSeconds: nonNegative(10), effectSeconds: positive(10), cameraBlendSeconds: nonNegative(10) }).optional(),
@@ -342,6 +355,7 @@ export function resolveFormsConfig(raw: unknown, soldierGround: MovementConfig):
         ...(data.jumpForwardSpeed === undefined ? {} : { jumpForwardSpeed: data.jumpForwardSpeed }),
         ...(data.jumpLandSeconds === undefined ? {} : { jumpLandSeconds: data.jumpLandSeconds }),
         ...(data.jumpWindupSeconds === undefined ? {} : { jumpWindupSeconds: data.jumpWindupSeconds }),
+        ...(data.jumpCharge ? { jumpCharge: Object.freeze({ ...data.jumpCharge }) } : {}),
         ...(data.flight ? { flight: Object.freeze({ ...data.flight }) } : {}),
         ...(data.dive ? { dive: Object.freeze({ ...data.dive }) } : {}),
         ...(data.slam ? { slam: Object.freeze({ ...data.slam }) } : {}),
