@@ -6,6 +6,8 @@ export interface PanelHandle {
   readonly isOpen: boolean;
   /** Calls `listener` each time the panel closes. Returns a function that removes it. */
   onClose(listener: () => void): () => void;
+  /** Calls `listener` each time the panel is about to open, before it is shown. Returns a function that removes it. */
+  onOpen(listener: () => void): () => void;
 }
 
 /** The two panels the entrance can open from Home. */
@@ -18,10 +20,13 @@ export interface EntrancePanels {
 export function createPanelState(show: () => void, hide: () => void): PanelHandle {
   let open = false;
   const listeners = new Set<() => void>();
+  const openListeners = new Set<() => void>();
   const handle: PanelHandle = {
     open(): void {
       if (open) return;
       open = true;
+      // Before showing, so another panel closed by a listener does not take the focus back afterwards.
+      for (const listener of [...openListeners]) listener();
       show();
     },
     close(): void {
@@ -41,6 +46,12 @@ export function createPanelState(show: () => void, hide: () => void): PanelHandl
       listeners.add(listener);
       return () => {
         listeners.delete(listener);
+      };
+    },
+    onOpen(listener): () => void {
+      openListeners.add(listener);
+      return () => {
+        openListeners.delete(listener);
       };
     },
   };

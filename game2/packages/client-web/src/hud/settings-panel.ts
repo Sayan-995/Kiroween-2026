@@ -236,6 +236,7 @@ export function createSettingsPanel(doc: Document, root: HTMLElement, deps: Sett
       return handle.isOpen;
     },
     onClose: (listener) => handle.onClose(listener),
+    onOpen: (listener) => handle.onOpen(listener),
     get variant() {
       return variant;
     },

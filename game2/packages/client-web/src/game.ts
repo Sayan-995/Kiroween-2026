@@ -242,6 +242,9 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   });
   const volume = deps.volume ?? createVolumeControl(options.masterVolume);
   const settingsPanel = createSettingsPanel(doc, deps.hudRoot, { quality, volume, defaults: deps.settingsDefaults ?? { preset: FIRST_RUN_PRESET, volume: options.masterVolume } });
+  // One panel at a time: opening one closes the other.
+  settingsPanel.onOpen(() => creditsPanel.close());
+  creditsPanel.onOpen(() => settingsPanel.close());
   deps.onPanels?.({ settings: settingsPanel, credits: creditsPanel });
   const resize = (): void => {
     renderer.setSize(win.innerWidth, win.innerHeight, false);
