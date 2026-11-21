@@ -123,6 +123,8 @@ A page opened over plain http from another PC cannot use the clipboard, so "Copy
 
 **What it does:** every player has 100 health. A body hit takes 20, a head hit 40. At 0 the player is eliminated, sees who did it, and respawns 3 seconds later at a random spawn point with 1.5 seconds of protection. Other players look like the NPC soldier. Their health bar is not shown. The top left shows your gun and your own health.
 
+**Bodies are solid:** you cannot walk or fly through another player or the NPC, and they cannot walk through you; you slide round them. Each living character blocks with the movement capsule of its current form (soldier, eagle or snake), scaled to its height. Bullets are not stopped by these capsules, they still hit the body's hit volumes. The capsules are given to the physics before every step (`world.setObstacles`, built in `client-web/src/forms/character-obstacles.ts`).
+
 **What goes where:** the log of the room (SyncEngine) holds who is in the room, health, hits, deaths, kills and the spawn point of each respawn. Positions, aim and bullet streaks go over SyncEngine's unlogged channel, about 20 times per second.
 
 **Config** (`config/`; edit, then restart the server and reload every tab):

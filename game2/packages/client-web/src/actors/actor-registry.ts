@@ -16,6 +16,8 @@ export interface ActorRegistry {
   step(): readonly ActorEvent[];
   /** The newest snapshot of every actor. Valid until the next `step()`. */
   snapshots(): readonly ActorSnapshot[];
+  /** Whether the actor's body is drawn now (false for a remote player with no poses yet, or a first-person local player). */
+  shown(id: ActorId): boolean;
   /** Poses every view between its last two snapshots. */
   update(alpha: number, deltaSeconds: number): void;
   /** World position of an actor's barrel tip, when the actor is known and its body in view has a weapon. */
@@ -106,6 +108,9 @@ export function createActorRegistry(bodies: ReadonlyMap<FormId, BodyFactory>, op
     },
     snapshots(): readonly ActorSnapshot[] {
       return latest;
+    },
+    shown(id): boolean {
+      return entries.get(id)?.view.root.visible === true;
     },
     update(alpha, deltaSeconds): void {
       for (const entry of entries.values()) entry.view.update(entry.previous, entry.current, alpha, deltaSeconds);

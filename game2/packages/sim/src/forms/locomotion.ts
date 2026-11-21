@@ -34,4 +34,6 @@ export interface LocomotionDeps {
   readonly spawn: Vec3;
   /** The dive cooldown of this player, shared by every form. */
   readonly cooldown: Cooldown | undefined;
+  /** Whose body this is (an actor id); the physics lets a character pass through its own obstacle. */
+  readonly owner?: string | undefined;
 }

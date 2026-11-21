@@ -41,7 +41,7 @@ export function createFlier(deps: LocomotionDeps): Locomotion {
   const margin = 0;
 
   let body: CharacterBody | undefined;
-  const flightBody = (): CharacterBody => (body ??= world.createCharacter(spec.ground));
+  const flightBody = (): CharacterBody => (body ??= world.createCharacter(spec.ground, deps.owner));
 
   let phase: Phase = 'ground';
   let phaseTicks = 0;

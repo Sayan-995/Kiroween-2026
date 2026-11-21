@@ -19,6 +19,8 @@ export interface FormedPlayerSimDeps {
   readonly registry: FormRegistry;
   /** The forms the player may change into, the soldier included. Defaults to all of them. */
   readonly enabledForms?: readonly FormId[];
+  /** The player's actor id: the physics lets every body of this player pass through the player's own obstacle. */
+  readonly owner?: string;
 }
 
 /**
@@ -81,7 +83,7 @@ export function createFormedPlayerSim(deps: FormedPlayerSimDeps): FormedPlayerSi
     let found = locomotions.get(id);
     if (found === undefined) {
       const spec = registry.spec(id);
-      const parts: LocomotionDeps = { world, bounds, spec, spawn, cooldown };
+      const parts: LocomotionDeps = { world, bounds, spec, spawn, cooldown, owner: deps.owner };
       found = spec.locomotion === 'flier' ? createFlier(parts) : createWalker(parts);
       locomotions.set(id, found);
     }

@@ -27,6 +27,7 @@ import { createFppCamera } from './camera/fpp-camera.js';
 import { createViewBlend } from './camera/view-blend.js';
 import { DEFAULT_CLIENT_OPTIONS, validateClientOptions } from './client-options.js';
 import type { ClientOptions } from './client-options.js';
+import { characterObstacles } from './forms/character-obstacles.js';
 import { createDiveAttack } from './forms/dive-attack.js';
 import { loadFormBodies } from './forms/form-bodies.js';
 import { loadForms } from './forms/forms-config.js';
@@ -407,7 +408,13 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   }
   // The player may change into every form that can be drawn, when the mode allows it at all.
   const enabledForms = mode.formsEnabled && actors !== undefined ? forms.ids().filter((id) => formBodies.bodies.has(id)) : [SOLDIER_FORM];
-  const sim: FormedPlayerSim = createFormedPlayerSim({ world, bounds: mesh.bounds, spawn: spawn.value, registry: forms, enabledForms });
+  const sim: FormedPlayerSim = createFormedPlayerSim({ world, bounds: mesh.bounds, spawn: spawn.value, registry: forms, enabledForms, owner: mode.selfId });
+  // Characters cannot walk through each other: before every step the physics gets the bodies of all living characters.
+  // The local player's own body is in the list too (the NPC must not walk through it); each character passes through its own.
+  const updateObstacles = (): void => {
+    const all = actors?.snapshots() ?? [];
+    world.setObstacles(characterObstacles(all, forms, (snapshot) => snapshot.id === mode.selfId || actors?.shown(snapshot.id) === true));
+  };
   // Sound. The files load in the background, and the browser starts the sound after the first click or key press.
   const sound = deps.createSoundPlayer({ masterVolume: options.masterVolume, warn: (message) => hud.addWarning(message) });
   const director = createSoundDirector({
@@ -713,6 +720,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       previous = current;
       // A form without a rifle uses the fire button for its attack, unless the mode forbids attacks in that form.
       const simInput = !mode.formAttacks && !stepSpec.canFire ? { ...stepInput, fire: false } : stepInput;
+      updateObstacles();
       current = sim.step(simInput);
       const transformResult = sim.takeTransformResult();
       if (transformResult !== undefined) onTransform(transformResult);
