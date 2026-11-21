@@ -97,6 +97,7 @@
       "turnRateDegPerSec": 90,
       "turnInPlaceAboveDeg": 45,
       "jumpForwardSpeed": 8,
+      "jumpLandSeconds": 1.1,
       "asset": { "folder": "kong", "model": "Kong.fbx" },
       "hitbox": { "bodyRadius": 0.55, "bodyBottom": 0, "bodyTop": 1.7, "headCenter": 1.95, "headRadius": 0.28 },
       "ground": {
@@ -104,7 +105,7 @@
         "sprintSpeed": 5,
         "aimSpeed": 1.5,
         "gravity": 12,
-        "jumpHeight": 4,
+        "jumpHeight": 7,
         "airAcceleration": 1.5,
         "capsuleRadius": 0.5,
         "capsuleHeight": 2,

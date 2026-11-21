@@ -47,7 +47,7 @@ function spec(extra: Record<string, unknown>): FormSpec {
           aimHeightRatio: 0.6,
           locomotion: 'walker',
           hitbox: { bodyRadius: 0.5, bodyBottom: 0, bodyTop: 1.7, headCenter: 1.9, headRadius: 0.28 },
-          ground: { moveSpeed: 2, sprintSpeed: 5, aimSpeed: 1.5, gravity: 12, jumpHeight: 4, airAcceleration: 1.5, capsuleRadius: 0.5, capsuleHeight: 2 },
+          ground: { moveSpeed: 2, sprintSpeed: 5, aimSpeed: 1.5, gravity: 12, jumpHeight: 7, airAcceleration: 1.5, capsuleRadius: 0.5, capsuleHeight: 2 },
           chase: { distance: 5, height: 1.2, groundDistance: 4, groundHeight: 1.3, groundMaxPitchDeg: -10, followSeconds: 0.12, lagSeconds: 0.12 },
           ...extra,
         },
@@ -97,9 +97,23 @@ describe('walker', () => {
       walker.step(frame(0, 0));
       steps += 1;
     }
-    // About 1.6 s in the air (4 m at gravity 12), moving along -Z.
-    expect(steps).toBeGreaterThan(90);
-    expect(walker.state.position.z).toBeLessThan(-10);
+    // About 2.2 s in the air (7 m at gravity 12), moving along -Z.
+    expect(steps).toBeGreaterThan(120);
+    expect(walker.state.position.z).toBeLessThan(-12);
     expect(Math.abs(walker.state.position.x)).toBeLessThan(0.01);
+  });
+
+  it('holds still for the landing, keys ignored', () => {
+    const walker = walkerOf({ jumpForwardSpeed: 8, jumpLandSeconds: 1 });
+    walker.step(frame(0, 0, true));
+    while (!walker.state.grounded) walker.step(frame(0, 0));
+    expect(walker.motion).toBe('land');
+    for (let i = 0; i < 30; i += 1) walker.step(frame(0, 1));
+    const held = walker.state.position.z;
+    for (let i = 0; i < 20; i += 1) walker.step(frame(0, 1));
+    expect(walker.motion).toBe('land');
+    expect(walker.state.position.z).toBeCloseTo(held, 5);
+    for (let i = 0; i < 20; i += 1) walker.step(frame(0, 1));
+    expect(walker.motion).not.toBe('land');
   });
 });

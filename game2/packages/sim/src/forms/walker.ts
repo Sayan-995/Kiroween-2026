@@ -33,7 +33,7 @@ function wishYaw(input: InputFrame): number | undefined {
  * Ground movement with the standard player simulation and the capsule of the form.
  * The soldier faces where it aims. An animal (`turnsToMove`) faces where it walks and keeps its heading when it stands.
  * With `turnInPlaceAboveDeg` a standing animal turns on the spot before it walks off in a new direction, and with
- * `jumpForwardSpeed` its jump carries it forward.
+ * `jumpForwardSpeed` its jump carries it forward. With `jumpLandSeconds` it stays put after landing from a jump.
  */
 export function createWalker(deps: LocomotionDeps): Locomotion {
   const { spec } = deps;
@@ -41,6 +41,11 @@ export function createWalker(deps: LocomotionDeps): Locomotion {
   const maxTurn = (((spec.turnRateDegPerSec ?? WALK_TURN_RATE_DEG) * Math.PI) / 180) / spec.ground.fixedStepHz;
   const turnFirst = spec.turnInPlaceAboveDeg === undefined ? undefined : (spec.turnInPlaceAboveDeg * Math.PI) / 180;
   const jumpForward = spec.jumpForwardSpeed ?? 0;
+  const landTicks = Math.round((spec.jumpLandSeconds ?? 0) * spec.ground.fixedStepHz);
+  /** True from a jump until the body is back on the ground. */
+  let jumping = false;
+  /** Steps left of the landing, in which the keys are ignored. */
+  let landLeft = 0;
   let yaw = 0;
   let pitch = 0;
   /** +1 while turning on the spot to the left (yaw grows), -1 to the right, 0 otherwise. */
@@ -54,6 +59,7 @@ export function createWalker(deps: LocomotionDeps): Locomotion {
     },
     get motion(): string {
       if (!spec.turnsToMove) return '';
+      if (landLeft > 0) return 'land';
       if (turning !== 0) return turning > 0 ? 'turnLeft' : 'turnRight';
       return running ? 'run' : walking ? 'walk' : 'stand';
     },
@@ -65,7 +71,10 @@ export function createWalker(deps: LocomotionDeps): Locomotion {
     step(input: InputFrame): PlayerState {
       const before = sim.state;
       let frame = input;
-      if (spec.turnsToMove && turnFirst !== undefined) {
+      if (landLeft > 0) {
+        landLeft -= 1;
+        frame = { ...input, moveX: 0, moveZ: 0, jump: false };
+      } else if (spec.turnsToMove && turnFirst !== undefined) {
         const wish = wishYaw(input);
         const standing = before.grounded && Math.hypot(before.velocity.x, before.velocity.z) < WALK_SPEED;
         const delta = wish === undefined ? 0 : angleTo(yaw, wish);
@@ -79,6 +88,11 @@ export function createWalker(deps: LocomotionDeps): Locomotion {
         }
       }
       let state = sim.step(frame);
+      if (frame.jump && before.grounded && state.velocity.y > 0) jumping = true;
+      else if (jumping && state.grounded) {
+        jumping = false;
+        landLeft = landTicks;
+      }
       if (jumpForward > 0 && frame.jump && before.grounded && state.velocity.y > 0) {
         // The jump carries the body forward, where it faces, at least at `jumpForwardSpeed`.
         const forward = directionOf(yaw, 0);
@@ -101,6 +115,8 @@ export function createWalker(deps: LocomotionDeps): Locomotion {
       yaw = heading;
       pitch = 0;
       turning = 0;
+      jumping = false;
+      landLeft = 0;
       walking = false;
       running = false;
       return sim.placeAt(feet);
@@ -108,12 +124,16 @@ export function createWalker(deps: LocomotionDeps): Locomotion {
     endDive(): void {},
     respawn(): PlayerState {
       turning = 0;
+      jumping = false;
+      landLeft = 0;
       walking = false;
       running = false;
       return sim.respawn();
     },
     respawnAt(feet: Vec3): PlayerState {
       turning = 0;
+      jumping = false;
+      landLeft = 0;
       walking = false;
       running = false;
       return sim.respawnAt(feet);

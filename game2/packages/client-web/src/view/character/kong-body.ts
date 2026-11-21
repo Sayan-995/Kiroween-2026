@@ -266,7 +266,8 @@ export function createKongBodyFactory(model: KongModel, spec: FormSpec): BodyFac
         } else if (leapTime !== undefined) {
           if (!wasGrounded) leapTime = JUMP_CLIP.touchdown;
           else leapTime += deltaSeconds;
-          if (leapTime >= JUMP_CLIP.standing || speed >= STAND_BELOW) leapTime = undefined;
+          // The landing smash plays out while the simulation holds him (`land`); after that, moving cuts the stand-up short.
+          if (leapTime >= JUMP_CLIP.standing || (current.motion !== 'land' && speed >= STAND_BELOW)) leapTime = undefined;
           else chosen = 'jump';
         }
         wasGrounded = current.grounded;
