@@ -214,7 +214,7 @@ export function startEnvironmentDownloads(assetBase: string, doc: Document, text
       await treesAfter;
       return downloadTreeModels(`${assetBase}/trees/trees.glb`, textures);
     }),
-    sea: startEarly(() => loadSeaPack(assetBase, 8)),
+    sea: startEarly(() => loadSeaPack(assetBase)),
   };
 }
 /** Sky, haze, sunlight with shadows, better ground, tree and rock materials, and scattered plants. Visual only. */
