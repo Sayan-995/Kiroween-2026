@@ -61,3 +61,10 @@ export function inviteLink(base: string, roomId: string, key: string): string {
   url.search = new URLSearchParams({ room: roomId, invite: key }).toString();
   return url.toString();
 }
+
+/** Minimum gap between cursor or drag-preview sends: about 8 per second stays under the room's 10/s ephemeral refill. */
+export const EPHEMERAL_SEND_GAP_MS = 120;
+
+export function passesThrottle(lastSentAt: number, now: number, gapMs = EPHEMERAL_SEND_GAP_MS): boolean {
+  return now - lastSentAt >= gapMs;
+}

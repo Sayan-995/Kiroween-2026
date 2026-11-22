@@ -96,6 +96,13 @@ export const restoreBoardSchema: Schema = {
     if (!isRecord(snapshot.shapes)) return fail("snapshotState.shapes must be an object");
     if (!isRecord(snapshot.claims)) return fail("snapshotState.claims must be an object");
     if (!isRecord(snapshot.deletedShapes)) return fail("snapshotState.deletedShapes must be an object");
+    for (const pool of ["shapes", "deletedShapes"] as const) {
+      for (const [key, shape] of Object.entries(snapshot[pool] as Record<string, unknown>)) {
+        const res = createShapeSchema.safeParse({ shape });
+        if (!res.success) return fail(`snapshotState.${pool}.${key}: ${res.message}`);
+        if ((shape as { id: string }).id !== key) return fail(`snapshotState.${pool}.${key}: key must equal shape.id`);
+      }
+    }
     return ok;
   },
 };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PALETTE, claimOutcome, inviteLink, newCanvasKeys, roleFromKey } from "../src/ui/types.js";
+import { PALETTE, claimOutcome, inviteLink, newCanvasKeys, passesThrottle, roleFromKey } from "../src/ui/types.js";
 
 describe("Whiteboard UI Canvas & Coordinates", () => {
   it("translates screen coordinates to canvas space with pan and zoom", () => {
@@ -62,5 +62,16 @@ describe("Whiteboard UI Canvas & Coordinates", () => {
 
   it("builds invite links with only the room and the invite key", () => {
     expect(inviteLink("http://localhost:3000/", "r1", "e_k")).toBe("http://localhost:3000/?room=r1&invite=e_k");
+  });
+
+  it("throttles ephemeral sends to one per 120 ms", () => {
+    expect(passesThrottle(Number.NEGATIVE_INFINITY, 0)).toBe(true);
+    expect(passesThrottle(0, 119)).toBe(false);
+    expect(passesThrottle(0, 120)).toBe(true);
+    // 1 s of 60 fps pointer moves sends at most 9 messages, under the room's refill of 10/s.
+    let last = Number.NEGATIVE_INFINITY;
+    let sent = 0;
+    for (let t = 0; t < 1000; t += 1000 / 60) if (passesThrottle(last, t)) { last = t; sent++; }
+    expect(sent).toBeLessThanOrEqual(9);
   });
 });

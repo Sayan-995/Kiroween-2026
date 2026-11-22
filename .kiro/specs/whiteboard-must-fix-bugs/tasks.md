@@ -42,7 +42,7 @@ Fix order inside commit 1: bug 1 first (manual UI checks need the dev server), b
   - Mark task complete when the tests are written, run, and the failures are documented
   - _Requirements: 1.6, 1.13, 1.14, 2.6, 2.13, 2.14_
 
-- [ ] 2. Write preservation property tests (BEFORE implementing fix)
+- [x] 2. Write preservation property tests (BEFORE implementing fix)
   - **Status after commit 1**: done except the valid-restore property and the injected `newActionId` test, which move to tasks 15 and 16 (bugs 11 and 12, commit 2). The claim TTL boundary test is in `app.test.ts` and the distinct connection ID test is in `packages/transport/src/ws.test.ts`
   - **Property 2: Preservation** - Reducer rules, observer role, valid restore, claim TTL, injected action IDs, transport IDs
   - **IMPORTANT**: Follow observation-first methodology: run the UNFIXED code on non-buggy inputs, record what it returns, then assert that
@@ -269,7 +269,7 @@ Fix order inside commit 1: bug 1 first (manual UI checks need the dev server), b
   - Message: `fix(whiteboard-must-fix-bugs): bugs 1-5 and 10, creator is host with editor and viewer links`. Do not push
   - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.13, 2.14, 2.18, 2.19, 2.20, 2.21, 3.1, 3.2, 3.18_
 
-- [ ] 10. Write bug condition exploration tests (commit 2 bugs)
+- [x] 10. Write bug condition exploration tests (commit 2 bugs)
   - **Property 1: Bug Condition** - Automatable bug conditions for commit 2 (invalid restore snapshot, hand-built action IDs)
   - **CRITICAL**: These tests MUST FAIL on code without the commit 2 fixes. Failure confirms the bugs exist
   - **DO NOT attempt to fix the test or the code when it fails**
@@ -281,29 +281,29 @@ Fix order inside commit 1: bug 1 first (manual UI checks need the dev server), b
   - **EXPECTED OUTCOME**: The bug 11 and 12 tests FAIL; document the counterexamples (for example `{ shapes: { a: { kind: "blob" } } } → success`, action ID `alice-1767000000000-1`)
   - _Requirements: 1.15, 1.17, 2.15, 2.17_
 
-- [ ] 11. Bug 6 - History view submits real actions to the live board
+- [x] 11. Bug 6 - History view submits real actions to the live board
 
-  - [ ] 11.1 Set `readOnly` while viewing history in `App.tsx`
+  - [x] 11.1 Set `readOnly` while viewing history in `App.tsx`
     - `const readOnly = isViewer || historicalState !== null;` The Canvas and ShapeItem guards (task 8.11) and the `handleDeleteSelected` guard (task 8.9, design D9) then cover history view too
     - _Bug_Condition: C6, `X.historyView = true AND X.kind IN {"press_shape", "end_connector", "edit_sticky", "commit_label", "click_create"}`_
     - _Expected_Behavior: no action submitted from the canvas, sticky text read-only, Delete submits nothing in history view (design Property 6)_
     - _Preservation: leaving history shows the live board (3.8); hosts and editors keep the toolbar while scrubbing; text-field focus still suppresses shortcuts (3.14)_
     - _Requirements: 1.7, 2.7, 3.8, 3.14_
 
-  - [ ] 11.2 Verify bug 6 fix
+  - [x] 11.2 Verify bug 6 fix
     - `pnpm lint`, `pnpm typecheck:tests`, `pnpm build` pass
     - Browser spot check is in task 18
     - _Requirements: 2.7_
 
-- [ ] 12. Bug 7 - Sticky-note editing drags, drops characters, logs every keystroke
+- [x] 12. Bug 7 - Sticky-note editing drags, drops characters, logs every keystroke
 
-  - [ ] 12.1 Stop the textarea press from reaching the shape
+  - [x] 12.1 Stop the textarea press from reaching the shape
     - In `ShapeItem.tsx`, add `onPointerDown={(e) => e.stopPropagation()}` to the sticky `<textarea>`, so the `<g onPointerDown>` at `:116` and the canvas pan never see it
     - _Bug_Condition: C7, `X.kind = "pointerdown" AND X.target = sticky textarea`_
     - _Expected_Behavior: no claim, no drag (design Property 7)_
     - _Requirements: 1.8, 2.8_
 
-  - [ ] 12.2 Keep a local draft and commit per edit burst
+  - [x] 12.2 Keep a local draft and commit per edit burst
     - Reuse `isEditingLabel` and `labelDraft`; `value={isEditingLabel ? labelDraft : shape.label ?? ""}`
     - `onFocus`: `sentRef.current = shape.label ?? ""; setLabelDraft(sentRef.current); setIsEditingLabel(true)`
     - `commitSticky(text)`: clear the timer; if `text !== sentRef.current`, set `sentRef.current = text` and call `onUpdateLabel(shape.id, text)`
@@ -316,25 +316,25 @@ Fix order inside commit 1: bug 1 first (manual UI checks need the dev server), b
     - _Preservation: rectangle/ellipse label editing commits on Enter or blur, Escape discards (3.13)_
     - _Requirements: 1.9, 1.10, 2.9, 2.10, 3.13_
 
-  - [ ] 12.3 Verify bug 7 fix
+  - [x] 12.3 Verify bug 7 fix
     - `pnpm lint`, `pnpm typecheck:tests`, `pnpm build` pass
     - Browser check is in task 18
     - _Requirements: 2.8, 2.9, 2.10, 3.13_
 
-- [ ] 13. Bug 8 - Ephemeral sends exceed the room rate limit
+- [x] 13. Bug 8 - Ephemeral sends exceed the room rate limit
 
-  - [ ] 13.1 Write the `passesThrottle` tests first
+  - [x] 13.1 Write the `passesThrottle` tests first
     - In `whiteboard/test/ui.test.ts`: `passesThrottle(0, 119)` is false and `passesThrottle(0, 120)` is true
     - `fast-check` property: for any sorted array of non-negative integer timestamps, filtering with `passesThrottle` and a running `last` (starting at 0) yields accepted times pairwise ≥ `THROTTLE_MS` apart, and the first timestamp ≥ 120 is always accepted
     - Run it; it fails because the helper does not exist yet
     - _Requirements: 2.11_
 
-  - [ ] 13.2 Add the throttle helper to `whiteboard/src/ui/types.ts`
+  - [x] 13.2 Add the throttle helper to `whiteboard/src/ui/types.ts`
     - `export const THROTTLE_MS = 120;` (design D5: 120 ms keeps the sustained rate under the 10/s bucket refill)
     - `export function passesThrottle(lastMs: number, nowMs: number, intervalMs = THROTTLE_MS): boolean { return nowMs - lastMs >= intervalMs; }`
     - _Requirements: 2.11_
 
-  - [ ] 13.3 Throttle cursor and drag-preview sends in `Canvas.tsx`
+  - [x] 13.3 Throttle cursor and drag-preview sends in `Canvas.tsx`
     - `const lastCursorAt = useRef(0); const lastPreviewAt = useRef(0);`
     - Before `sendDragPreview` (`:186`) and `sendCursor` (`:196`): `const now = Date.now(); if (passesThrottle(ref.current, now)) { ref.current = now; send(); }`. The local `setDragging` update stays unthrottled
     - The dragging branch already returns before the cursor send, so no cursor goes out while dragging; `drag_end` and `presence_leave` stay unthrottled
@@ -344,26 +344,26 @@ Fix order inside commit 1: bug 1 first (manual UI checks need the dev server), b
     - _Preservation: drag lifecycle and ghost preview unchanged (3.7)_
     - _Requirements: 1.11, 2.11, 3.7_
 
-  - [ ] 13.4 Verify bug 8 fix
+  - [x] 13.4 Verify bug 8 fix
     - `ui.test.ts` throttle tests and existing `client.test.ts` drag tests pass
     - _Requirements: 2.11, 3.7_
 
-- [ ] 14. Bug 9 - Dragging empty canvas neither pans nor deselects
+- [x] 14. Bug 9 - Dragging empty canvas neither pans nor deselects
 
-  - [ ] 14.1 Let presses on empty space reach the `<svg>`
+  - [x] 14.1 Let presses on empty space reach the `<svg>`
     - In `Canvas.tsx:333`, add `pointerEvents="none"` to the grid background `<rect>`, so `e.target === svgRef.current` holds and the pan branch at `:100` runs and calls `onSelectShape(null)`
     - _Bug_Condition: C9, `X.kind = "pointerdown" AND X.button = 0 AND X.tool = "select" AND X.target = grid background rect`_
     - _Expected_Behavior: panning starts and selection clears (design Property 9)_
     - _Preservation: wheel pan, ctrl/cmd-wheel zoom, middle-click and alt-drag pan unchanged (3.17); create-tool clicks still create (3.15)_
     - _Requirements: 1.12, 2.12, 3.15, 3.17_
 
-  - [ ] 14.2 Verify bug 9 fix
+  - [x] 14.2 Verify bug 9 fix
     - `pnpm build` passes; browser check is in task 18
     - _Requirements: 2.12, 3.17_
 
-- [ ] 15. Bug 11 - `restore_board` accepts invalid shapes
+- [x] 15. Bug 11 - `restore_board` accepts invalid shapes
 
-  - [ ] 15.1 Validate every snapshot shape in `whiteboard/src/domain/schemas.ts`
+  - [x] 15.1 Validate every snapshot shape in `whiteboard/src/domain/schemas.ts`
     - In `restoreBoardSchema.safeParse` (`:90-100`), after the container checks, loop over `[snapshot.shapes, snapshot.deletedShapes]` and each `Object.entries(pool)`: run `createShapeSchema.safeParse({ shape })` and return its failure; return a failure when `shape.id !== key` (design D6). Use the failure helper the file already has
     - Pure, integer-only and outside `apply`, so determinism and replay are unchanged; schema failures are rejected before logging
     - _Bug_Condition: C11, some entry fails `createShapeSchema` or has key ≠ `id`_
@@ -371,47 +371,48 @@ Fix order inside commit 1: bug 1 first (manual UI checks need the dev server), b
     - _Preservation: valid snapshots still restore; rejected actions never logged; no format bump (3.3, 3.9, 3.10; design Property 13)_
     - _Requirements: 1.15, 2.15, 3.3, 3.9, 3.10_
 
-  - [ ] 15.2 Verify bug 11 fix
+  - [x] 15.2 Verify bug 11 fix
     - Task 10 bug 11 property and integration tests pass; task 2 valid-restore property, the summary restore test and the `room-auth.test.ts` host restore pass
     - _Requirements: 2.15, 3.9, 3.10_
 
-- [ ] 16. Bug 12 - Hand-rolled shape and action IDs collide
+- [x] 16. Bug 12 - Hand-rolled shape and action IDs collide
 
-  - [ ] 16.1 Use `crypto.randomUUID()` for UI shape IDs
+  - [x] 16.1 Use `crypto.randomUUID()` for UI shape IDs
     - In `Canvas.tsx:113, 128, 143, 263`: `` `rect-${crypto.randomUUID()}` ``, and the same for `ellipse-`, `sticky-`, `conn-` (kind prefix kept, design D7)
     - _Bug_Condition: C12, `X.kind = "create_shape_from_ui"`_
     - _Expected_Behavior: IDs pairwise distinct within one millisecond (design Property 12)_
     - _Preservation: one `create_shape` per create-tool click and per connector draw (3.15, 3.16)_
     - _Requirements: 1.16, 2.16, 3.15, 3.16_
 
-  - [ ] 16.2 Use `crypto.randomUUID()` for default action IDs
+  - [x] 16.2 Use `crypto.randomUUID()` for default action IDs
     - In `whiteboard/src/client/whiteboard-client.ts:191-192`, delete `counter` and `generateActionId`; `newActionId: options.newActionId ?? (() => crypto.randomUUID())`
     - _Bug_Condition: C12, `X.kind = "new_action_id" AND X.injectedNewActionId = undefined`_
     - _Expected_Behavior: default IDs are UUIDs; an injected `newActionId` is used (design Property 12)_
     - _Requirements: 1.17, 2.17_
 
-  - [ ] 16.3 Verify bug 12 fix
+  - [x] 16.3 Verify bug 12 fix
     - Task 10 bug 12 test and task 2 injected-ID test pass
     - `grep -n "Date.now()" whiteboard/src/ui/components/Canvas.tsx` shows no ID construction (throttle and claim-display uses remain)
     - _Requirements: 2.16, 2.17_
 
-- [ ] 17. Verify all fixes against the exploration and preservation tests
+- [x] 17. Verify all fixes against the exploration and preservation tests
 
-  - [ ] 17.1 Verify bug condition exploration tests now pass
+  - [x] 17.1 Verify bug condition exploration tests now pass
     - **Property 1: Expected Behavior** - Automatable bug conditions (host prefix, invalid restore snapshot, hand-built action IDs, lint and test typecheck)
     - **IMPORTANT**: Re-run the SAME tests from tasks 1 and 10 (the task 1 bug 5 test now lives in `room-auth.test.ts`, task 8.1) - do NOT write new tests
     - Run `pnpm vitest run whiteboard`, `pnpm lint` and `pnpm typecheck:tests`
     - **EXPECTED OUTCOME**: Tests PASS and both commands report zero errors (confirms bugs 5, 10, 11 and 12 are fixed)
     - _Requirements: 2.6, 2.13, 2.14, 2.15, 2.17_
 
-  - [ ] 17.2 Verify preservation tests still pass
+  - [x] 17.2 Verify preservation tests still pass
     - **Property 2: Preservation** - Reducer rules, observer role, valid restore, claim TTL, injected action IDs, transport IDs
     - **IMPORTANT**: Re-run the SAME tests from task 2 - do NOT write new tests
     - Run `pnpm test` at the root
     - **EXPECTED OUTCOME**: Tests PASS (confirms no regressions), including the 53 existing whiteboard tests (with the task 8.4 `prefixAuthenticator` swap) and all package tests
     - _Requirements: 3.1, 3.3, 3.4, 3.5, 3.6, 3.9, 3.10, 3.11_
 
-- [ ] 18. Checkpoint and commit 2 (bugs 6, 7, 8, 9, 11, 12)
+- [x] 18. Checkpoint and commit 2 (bugs 6, 7, 8, 9, 11, 12)
+  - **Browser check (Playwright, host + editor tabs)**: two fast rectangles get distinct UUID IDs; empty-canvas drag pans and deselects; about 8 cursor sends per second and none while dragging; a drag sends claim, one move, release and `drag_end`; history view sends no action for drag, Delete, create or sticky typing, and the note is read-only; clicking into a sticky sends no claim; fast typing keeps every character and sends one `label_shape` per pause; the other tab receives the edit. Also: double-click label editing now starts from the current label, not the label at mount
   - From the repo root: `pnpm build`, `pnpm lint`, `pnpm typecheck:tests` and `pnpm test` all pass
   - In `whiteboard/`: `pnpm exec vite build` succeeds
   - `git status` shows no change under `game2/` and no change to `package.json` dependencies or the lockfile

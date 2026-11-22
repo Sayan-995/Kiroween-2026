@@ -1,4 +1,8 @@
 import { describe, expect, it } from "vitest";
+import fc from "fast-check";
+import type { InitContext } from "@syncengine/contracts";
+import { whiteboardApp } from "../src/domain/app.js";
+import type { Shape, WhiteboardAction, WhiteboardState } from "../src/domain/types.js";
 import {
   createShapeSchema,
   moveShapeSchema,
@@ -224,6 +228,72 @@ describe("whiteboard action schemas", () => {
         "release_element",
         "restore_board",
       ]);
+    });
+  });
+
+  describe("restoreBoardSchema snapshot shapes", () => {
+    const rect = (id: string): Shape => ({ id, kind: "rectangle", x: 0, y: 0, width: 10, height: 10, color: "#fff", createdAt: 0, createdBy: "a" });
+    const board = (shapes: Record<string, unknown>, deletedShapes: Record<string, unknown> = {}) => ({
+      targetSeq: 1,
+      snapshotState: { shapes, claims: {}, deletedShapes },
+    });
+    const mutations: Record<string, (s: Shape) => unknown> = {
+      "unknown kind": (s) => ({ ...s, kind: "blob" }),
+      "negative width": (s) => ({ ...s, width: -1 }),
+      "fractional width": (s) => ({ ...s, width: 1.5 }),
+      "missing id": (s) => ({ ...s, id: undefined }),
+      "connector without endpoints": (s) => ({ ...s, kind: "connector" }),
+      "key differs from id": (s) => ({ ...s, id: `${s.id}-other` }),
+    };
+
+    for (const [name, mutate] of Object.entries(mutations)) {
+      it(`rejects a snapshot with a shape that has ${name}`, () => {
+        expect(restoreBoardSchema.safeParse(board({ a: mutate(rect("a")) })).success).toBe(false);
+        expect(restoreBoardSchema.safeParse(board({}, { a: mutate(rect("a")) })).success).toBe(false);
+      });
+    }
+
+    it("rejects any snapshot where one shape breaks the create_shape rules", () => {
+      fc.assert(
+        fc.property(
+          fc.uniqueArray(fc.stringMatching(/^[a-z]{1,6}$/), { minLength: 1, maxLength: 6 }),
+          fc.nat(),
+          fc.constantFrom(...Object.keys(mutations)),
+          fc.boolean(),
+          (ids, pick, mutation, inDeleted) => {
+            const shapes: Record<string, unknown> = Object.fromEntries(ids.map((id) => [id, rect(id)]));
+            const victim = ids[pick % ids.length]!;
+            shapes[victim] = mutations[mutation]!(rect(victim));
+            const payload = inDeleted ? board({}, shapes) : board(shapes);
+            expect(restoreBoardSchema.safeParse(payload).success).toBe(false);
+          },
+        ),
+      );
+    });
+
+    it("accepts every board reachable through valid actions", () => {
+      const init: InitContext = { rng: { next: () => 0 } as unknown as InitContext["rng"], time: 0 };
+      const ctx = (seq: number) => ({ actor: "a", role: "editor", seq, time: seq, rng: init.rng });
+      const step = fc.oneof(
+        fc.record({ op: fc.constant("create" as const), id: fc.constantFrom("a", "b", "c"), x: fc.integer({ min: -500, max: 500 }) }),
+        fc.record({ op: fc.constant("move" as const), id: fc.constantFrom("a", "b", "c"), x: fc.integer({ min: -50, max: 50 }) }),
+        fc.record({ op: fc.constant("delete" as const), id: fc.constantFrom("a", "b", "c"), x: fc.constant(0) }),
+      );
+      fc.assert(
+        fc.property(fc.array(step, { maxLength: 20 }), (steps) => {
+          let state: WhiteboardState = whiteboardApp.initialState(init);
+          steps.forEach((st, i) => {
+            const action: WhiteboardAction =
+              st.op === "create"
+                ? { type: "create_shape", payload: { shape: { ...rect(st.id), x: st.x } } }
+                : st.op === "move"
+                  ? { type: "move_shape", payload: { id: st.id, dx: st.x, dy: 0 } }
+                  : { type: "delete_shape", payload: { id: st.id } };
+            if (whiteboardApp.validate(state, action, ctx(i + 1)).ok) state = whiteboardApp.apply(state, action, ctx(i + 1));
+          });
+          expect(restoreBoardSchema.safeParse({ targetSeq: 0, snapshotState: state }).success).toBe(true);
+        }),
+      );
     });
   });
 });

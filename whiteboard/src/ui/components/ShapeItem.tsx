@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import type { Shape } from "../../domain/types.js";
 
 export interface ShapeItemProps {
@@ -32,6 +32,23 @@ export const ShapeItem: React.FC<ShapeItemProps> = ({
 }) => {
   const [isEditingLabel, setIsEditingLabel] = useState(false);
   const [labelDraft, setLabelDraft] = useState(shape.label ?? "");
+
+  // Sticky notes type into a local draft and commit one label_shape per pause, not per keystroke.
+  const [noteDraft, setNoteDraft] = useState(shape.label ?? "");
+  const noteFocused = useRef(false);
+  const noteTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const serverLabel = useRef(shape.label ?? "");
+  serverLabel.current = shape.label ?? "";
+
+  useEffect(() => {
+    if (!noteFocused.current) setNoteDraft(shape.label ?? "");
+  }, [shape.label]);
+  useEffect(() => () => clearTimeout(noteTimer.current), []);
+
+  const commitNote = (text: string) => {
+    clearTimeout(noteTimer.current);
+    if (text !== serverLabel.current) onUpdateLabel(shape.id, text);
+  };
 
   const handleLabelBlur = () => {
     setIsEditingLabel(false);
@@ -123,7 +140,9 @@ export const ShapeItem: React.FC<ShapeItemProps> = ({
         }
       }}
       onDoubleClick={() => {
-        if (!readOnly) setIsEditingLabel(true);
+        if (readOnly) return;
+        setLabelDraft(shape.label ?? "");
+        setIsEditingLabel(true);
       }}
       style={{
         cursor: isConnectorMode ? "crosshair" : isClaimedByPeer ? "not-allowed" : "move",
@@ -183,10 +202,27 @@ export const ShapeItem: React.FC<ShapeItemProps> = ({
       {shape.kind === "sticky_note" ? (
         <foreignObject x={x + 8} y={y + 8} width={width - 16} height={height - 16}>
           <textarea
-            value={shape.label ?? ""}
+            value={readOnly ? shape.label ?? "" : noteDraft}
             readOnly={readOnly}
             placeholder={readOnly ? "" : "Type note..."}
-            onChange={(e) => onUpdateLabel(shape.id, e.target.value)}
+            aria-label="Sticky note text"
+            onPointerDown={(e) => {
+              // Typing must not start a drag or claim on the note.
+              if (!readOnly) e.stopPropagation();
+            }}
+            onFocus={() => {
+              noteFocused.current = true;
+            }}
+            onBlur={() => {
+              noteFocused.current = false;
+              commitNote(noteDraft);
+            }}
+            onChange={(e) => {
+              const text = e.target.value;
+              setNoteDraft(text);
+              clearTimeout(noteTimer.current);
+              noteTimer.current = setTimeout(() => commitNote(text), 500);
+            }}
             style={{
               width: "100%",
               height: "100%",

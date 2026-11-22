@@ -5,7 +5,7 @@ import { createGateway } from "@syncengine/gateway";
 import { createWhiteboardServer } from "../src/server/create-server.js";
 import { prefixAuthenticator } from "./prefix-authenticator.js";
 import { createRoomAuthenticator } from "../src/server/room-auth.js";
-import { createWhiteboardClient, type WhiteboardClient } from "../src/client/whiteboard-client.js";
+import { createWhiteboardClient, type WhiteboardClient, type WhiteboardClientOptions } from "../src/client/whiteboard-client.js";
 import type { Shape } from "../src/domain/types.js";
 
 class ClientLink implements Transport {
@@ -79,8 +79,9 @@ function setupTestEnvironment(authenticator: Authenticator = prefixAuthenticator
     }
   };
 
-  const makeClient = (actor: string, credentials = actor): WhiteboardClient => {
+  const makeClient = (actor: string, credentials = actor, extra: Partial<WhiteboardClientOptions> = {}): WhiteboardClient => {
     const client = createWhiteboardClient({
+      ...extra,
       roomId,
       actor,
       credentials,
@@ -329,6 +330,20 @@ describe("WhiteboardClient", () => {
     await env.settle();
     expect(reasons).toEqual(["invalid credentials"]);
     client.close();
+    env.cleanup();
+  });
+
+  it("uses platform UUIDs for action IDs unless newActionId is injected", async () => {
+    const env = setupTestEnvironment();
+    const plain = env.makeClient("alice");
+    const injected = env.makeClient("bob", "bob", { newActionId: () => "fixed-1" });
+    await env.settle();
+    const a = await plain.createShape(sampleRect);
+    const b = await injected.createShape({ ...sampleRect, id: "shape-2" });
+    expect(a.actionId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+    expect(b.actionId).toBe("fixed-1");
+    plain.close();
+    injected.close();
     env.cleanup();
   });
 });

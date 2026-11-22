@@ -2,7 +2,7 @@ import React, { useRef, useState, useEffect, useCallback } from "react";
 import type { WhiteboardClient } from "../../client/whiteboard-client.js";
 import type { Shape, WhiteboardState } from "../../domain/types.js";
 import type { ConnectingState, ToolMode } from "../types.js";
-import { claimOutcome } from "../types.js";
+import { claimOutcome, passesThrottle } from "../types.js";
 import { isClaimActive } from "../../domain/app.js";
 import { ShapeItem } from "./ShapeItem.js";
 import { GhostPreview } from "./GhostPreview.js";
@@ -54,6 +54,10 @@ export const Canvas: React.FC<CanvasProps> = ({
 
   // The press whose claim is in flight; pointer-up marks it released so a late grant is given back.
   const pressRef = useRef<{ released: boolean } | null>(null);
+
+  // shortcut: no trailing send, so peers may see a cursor or ghost up to one gap behind where it stopped; add a trailing timer if that shows.
+  const lastCursorSent = useRef(Number.NEGATIVE_INFINITY);
+  const lastPreviewSent = useRef(Number.NEGATIVE_INFINITY);
 
   // Convert screen coordinates to canvas space
   const screenToCanvas = useCallback(
@@ -118,7 +122,7 @@ export const Canvas: React.FC<CanvasProps> = ({
 
     // Create shapes
     if (activeTool === "rectangle") {
-      const id = `rect-${Date.now()}`;
+      const id = `rect-${globalThis.crypto.randomUUID()}`;
       void client.createShape({
         id,
         kind: "rectangle",
@@ -133,7 +137,7 @@ export const Canvas: React.FC<CanvasProps> = ({
       onSelectShape(id);
       onToolChange("select");
     } else if (activeTool === "ellipse") {
-      const id = `ellipse-${Date.now()}`;
+      const id = `ellipse-${globalThis.crypto.randomUUID()}`;
       void client.createShape({
         id,
         kind: "ellipse",
@@ -148,7 +152,7 @@ export const Canvas: React.FC<CanvasProps> = ({
       onSelectShape(id);
       onToolChange("select");
     } else if (activeTool === "sticky_note") {
-      const id = `sticky-${Date.now()}`;
+      const id = `sticky-${globalThis.crypto.randomUUID()}`;
       void client.createShape({
         id,
         kind: "sticky_note",
@@ -190,8 +194,11 @@ export const Canvas: React.FC<CanvasProps> = ({
 
       setDragging((prev) => (prev ? { ...prev, currentPos: { x: newX, y: newY } } : null));
 
-      // Emit ephemeral 60fps preview to peers
-      client.sendDragPreview(dragging.shapeId, newX, newY);
+      // Throttled so drag_end and presence pings are not dropped by the room's ephemeral rate limit.
+      if (passesThrottle(lastPreviewSent.current, e.timeStamp)) {
+        lastPreviewSent.current = e.timeStamp;
+        client.sendDragPreview(dragging.shapeId, newX, newY);
+      }
       return;
     }
 
@@ -201,7 +208,10 @@ export const Canvas: React.FC<CanvasProps> = ({
     }
 
     // 4. Cursor presence emission
-    client.sendCursor(pos.x, pos.y, activeColor);
+    if (passesThrottle(lastCursorSent.current, e.timeStamp)) {
+      lastCursorSent.current = e.timeStamp;
+      client.sendCursor(pos.x, pos.y, activeColor);
+    }
   };
 
   // Pointer Up
@@ -278,7 +288,7 @@ export const Canvas: React.FC<CanvasProps> = ({
       const maxX = from && to ? Math.max(from.x + from.width, to.x + to.width) : 100;
       const maxY = from && to ? Math.max(from.y + from.height, to.y + to.height) : 100;
 
-      const connectorId = `conn-${Date.now()}`;
+      const connectorId = `conn-${globalThis.crypto.randomUUID()}`;
       void client.createShape({
         id: connectorId,
         kind: "connector",
@@ -349,7 +359,7 @@ export const Canvas: React.FC<CanvasProps> = ({
       </defs>
 
       {/* Grid background */}
-      <rect width="100%" height="100%" fill="url(#grid-dots)" />
+      <rect width="100%" height="100%" fill="url(#grid-dots)" pointerEvents="none" />
 
       {/* Canvas Viewport Group */}
       <g transform={`translate(${pan.x}, ${pan.y}) scale(${zoom})`}>

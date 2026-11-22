@@ -91,7 +91,7 @@ const Board: React.FC<{
   readonly onRefused: (reason: string) => void;
 }> = ({ access, actor, onRefused }) => {
   const { roomId } = access;
-  const readOnly = access.role === "observer";
+  const isViewer = access.role === "observer";
 
   const client: WhiteboardClient = useMemo(() => {
     const params = new URLSearchParams(window.location.search);
@@ -125,6 +125,7 @@ const Board: React.FC<{
   const [isSummaryOpen, setIsSummaryOpen] = useState(false);
   const [viewingSeq, setViewingSeq] = useState<number | null>(null);
   const [historicalState, setHistoricalState] = useState<WhiteboardState | null>(null);
+  const readOnly = isViewer || historicalState !== null;
 
   // Read by the heartbeat so a colour change does not restart the connection (close() is final).
   const colorRef = useRef(activeColor);
@@ -282,7 +283,7 @@ const Board: React.FC<{
         isScrubberOpen={isScrubberOpen}
         onToggleScrubber={() => setIsScrubberOpen((o) => !o)}
         onOpenSummary={() => setIsSummaryOpen(true)}
-        canEdit={!readOnly}
+        canEdit={!isViewer}
         shareLinks={access.shareLinks}
       />
 

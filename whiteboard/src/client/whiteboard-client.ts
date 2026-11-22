@@ -218,8 +218,6 @@ export function createWhiteboardClient(options: WhiteboardClientOptions): Whiteb
     };
   };
 
-  let counter = 0;
-  const generateActionId = () => `${actor}-${Date.now()}-${++counter}`;
 
   const sha = createSha256();
   const rngFor = (seq: number) => rngForEntry(sha, roomId, seq);
@@ -231,7 +229,7 @@ export function createWhiteboardClient(options: WhiteboardClientOptions): Whiteb
     rngFor,
     scheduler: options.scheduler ?? defaultScheduler,
     createTransport: watchedTransport,
-    newActionId: options.newActionId ?? generateActionId,
+    newActionId: options.newActionId ?? (() => globalThis.crypto.randomUUID()),
     ...(options.credentials !== undefined ? { credentials: options.credentials } : {}),
     ...(options.backoff !== undefined ? { backoff: options.backoff } : {}),
     ...(options.sign !== undefined ? { sign: options.sign } : {}),

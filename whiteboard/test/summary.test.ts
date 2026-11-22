@@ -244,4 +244,17 @@ describe("Whiteboard Summary & History Replay", () => {
     editor.close();
     env.cleanup();
   });
+
+  it("rejects a restore whose snapshot holds an invalid shape, without logging it", async () => {
+    const env = setupSummaryTest();
+    const host = env.makeClient("host-alice", "host-alice");
+    await env.settle();
+    const bad = { shapes: { a: { id: "a", kind: "blob", width: -1 } }, claims: {}, deletedShapes: {} } as unknown as WhiteboardState;
+    const res = await host.restoreBoard(0, bad);
+    expect(res.ok).toBe(false);
+    await env.settle();
+    expect((await env.store.head(env.roomId))?.seq ?? 0).toBe(0);
+    host.close();
+    env.cleanup();
+  });
 });
