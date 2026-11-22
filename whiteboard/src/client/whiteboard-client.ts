@@ -152,7 +152,8 @@ export interface WhiteboardClient {
   // Authoritative Actions
   createShape(shape: Shape): Promise<ActionResult>;
   moveShape(id: string, dx: number, dy: number): Promise<ActionResult>;
-  resizeShape(id: string, width: number, height: number): Promise<ActionResult>;
+  /** `x`/`y` move the top-left corner in the same action, for resizes from the top or left. */
+  resizeShape(id: string, width: number, height: number, x?: number, y?: number): Promise<ActionResult>;
   labelShape(id: string, label: string): Promise<ActionResult>;
   deleteShape(id: string): Promise<ActionResult>;
   restoreShape(id: string): Promise<ActionResult>;
@@ -386,10 +387,16 @@ export function createWhiteboardClient(options: WhiteboardClientOptions): Whiteb
         type: "move_shape",
         payload: { id, dx: Math.round(dx), dy: Math.round(dy) },
       }),
-    resizeShape(id, width, height) {
+    resizeShape(id, width, height, x, y) {
       return client.submit({
         type: "resize_shape",
-        payload: { id, width: Math.round(width), height: Math.round(height) },
+        payload: {
+          id,
+          width: Math.round(width),
+          height: Math.round(height),
+          ...(x !== undefined ? { x: Math.round(x) } : {}),
+          ...(y !== undefined ? { y: Math.round(y) } : {}),
+        },
       });
     },
     labelShape: (id, label) => client.submit({ type: "label_shape", payload: { id, label } }),

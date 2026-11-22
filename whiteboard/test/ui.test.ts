@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MIN_SHAPE_SIZE, PALETTE, claimOutcome, connectorStep, inviteLink, newCanvasKeys, passesThrottle, resizedSize, roleFromKey } from "../src/ui/types.js";
+import { MIN_SHAPE_SIZE, PALETTE, RESIZE_HANDLES, claimOutcome, connectorStep, inviteLink, newCanvasKeys, passesThrottle, resizeBox, roleFromKey } from "../src/ui/types.js";
 
 describe("Whiteboard UI Canvas & Coordinates", () => {
   it("translates screen coordinates to canvas space with pan and zoom", () => {
@@ -88,8 +88,34 @@ describe("Whiteboard UI Canvas & Coordinates", () => {
     expect(connectorStep("a", { id: "a", kind: "rectangle" }, true, 2)).toBe("keep");
   });
 
-  it("resizes to whole numbers and never below the minimum size", () => {
-    expect(resizedSize({ width: 140, height: 90 }, 30.4, -10.6)).toEqual({ width: 170, height: 79 });
-    expect(resizedSize({ width: 140, height: 90 }, -500, -500)).toEqual({ width: MIN_SHAPE_SIZE, height: MIN_SHAPE_SIZE });
+  it("resizes from any handle while the opposite side stays put", () => {
+    const box = { x: 100, y: 100, width: 140, height: 90 };
+    expect(resizeBox(box, "se", 30.4, -10.6)).toEqual({ x: 100, y: 100, width: 170, height: 79 });
+    expect(resizeBox(box, "e", 20, 999)).toEqual({ x: 100, y: 100, width: 160, height: 90 });
+    expect(resizeBox(box, "s", 999, 10)).toEqual({ x: 100, y: 100, width: 140, height: 100 });
+    expect(resizeBox(box, "w", 20, 0)).toEqual({ x: 120, y: 100, width: 120, height: 90 });
+    expect(resizeBox(box, "n", 0, -30)).toEqual({ x: 100, y: 70, width: 140, height: 120 });
+    expect(resizeBox(box, "nw", -10, -10)).toEqual({ x: 90, y: 90, width: 150, height: 100 });
+    expect(resizeBox(box, "ne", 10, 10)).toEqual({ x: 100, y: 110, width: 150, height: 80 });
+    expect(resizeBox(box, "sw", 10, 10)).toEqual({ x: 110, y: 100, width: 130, height: 100 });
+  });
+
+  it("stops at the minimum size instead of flipping, keeping the far side fixed", () => {
+    const box = { x: 100, y: 100, width: 140, height: 90 };
+    for (const handle of RESIZE_HANDLES) {
+      const r = resizeBox(box, handle, handle.includes("w") ? 999 : -999, handle.includes("n") ? 999 : -999);
+      expect(r.width === MIN_SHAPE_SIZE || !/[ew]/.test(handle)).toBe(true);
+      expect(r.height === MIN_SHAPE_SIZE || !/[ns]/.test(handle)).toBe(true);
+      expect(r.x + r.width).toBe(handle.includes("w") ? 240 : r.x + r.width);
+      expect(r.y + r.height).toBe(handle.includes("n") ? 190 : r.y + r.height);
+    }
+    expect(resizeBox(box, "nw", 999, 999)).toEqual({ x: 220, y: 170, width: MIN_SHAPE_SIZE, height: MIN_SHAPE_SIZE });
+  });
+
+  it("keeps proportions on corners with Shift", () => {
+    const box = { x: 0, y: 0, width: 200, height: 100 };
+    expect(resizeBox(box, "se", 100, 0, true)).toEqual({ x: 0, y: 0, width: 300, height: 150 });
+    expect(resizeBox(box, "nw", -100, 0, true)).toEqual({ x: -100, y: -50, width: 300, height: 150 });
+    expect(resizeBox(box, "e", 100, 0, true)).toEqual({ x: 0, y: 0, width: 300, height: 100 });
   });
 });

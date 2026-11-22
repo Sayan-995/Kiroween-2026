@@ -51,6 +51,9 @@ export interface ResizeShapePayload {
   readonly id: string;
   readonly width: number;
   readonly height: number;
+  /** New top-left corner, so a resize from the top or left edge is one action (app version 2). */
+  readonly x?: number;
+  readonly y?: number;
 }
 
 export interface LabelShapePayload {

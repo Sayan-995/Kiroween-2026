@@ -88,14 +88,42 @@ export function connectorStep(
 /** Smallest width or height a resize may produce. */
 export const MIN_SHAPE_SIZE = 20;
 
-/** Size after dragging the bottom-right handle by (dx, dy): whole numbers, never below MIN_SHAPE_SIZE. */
-export function resizedSize(
-  initial: { readonly width: number; readonly height: number },
-  dx: number,
-  dy: number,
-): { width: number; height: number } {
+/** Selection handle: a compass direction naming the corner or edge being dragged. */
+export type ResizeHandle = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
+
+export const RESIZE_HANDLES: readonly ResizeHandle[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
+
+export interface Box {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/**
+ * Box after dragging `handle` by (dx, dy): the opposite side or corner stays put, sizes stop at MIN_SHAPE_SIZE
+ * instead of flipping, and values are whole numbers. `keepRatio` (Shift) keeps proportions when dragging a corner.
+ */
+export function resizeBox(initial: Box, handle: ResizeHandle, dx: number, dy: number, keepRatio = false): Box {
+  const right = initial.x + initial.width;
+  const bottom = initial.y + initial.height;
+  let width = initial.width;
+  let height = initial.height;
+  if (handle.includes("e")) width = initial.width + dx;
+  if (handle.includes("w")) width = initial.width - dx;
+  if (handle.includes("s")) height = initial.height + dy;
+  if (handle.includes("n")) height = initial.height - dy;
+  if (keepRatio && handle.length === 2) {
+    const scale = Math.max(width / initial.width, height / initial.height);
+    width = initial.width * scale;
+    height = initial.height * scale;
+  }
+  width = Math.max(MIN_SHAPE_SIZE, Math.round(width));
+  height = Math.max(MIN_SHAPE_SIZE, Math.round(height));
   return {
-    width: Math.max(MIN_SHAPE_SIZE, Math.round(initial.width + dx)),
-    height: Math.max(MIN_SHAPE_SIZE, Math.round(initial.height + dy)),
+    x: handle.includes("w") ? right - width : initial.x,
+    y: handle.includes("n") ? bottom - height : initial.y,
+    width,
+    height,
   };
 }

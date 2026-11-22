@@ -2,7 +2,7 @@ import React, { useRef, useState, useEffect, useCallback } from "react";
 import type { WhiteboardClient } from "../../client/whiteboard-client.js";
 import type { Shape, WhiteboardState } from "../../domain/types.js";
 import type { ConnectingState, ToolMode } from "../types.js";
-import { claimOutcome, connectorStep, passesThrottle, resizedSize } from "../types.js";
+import { claimOutcome, connectorStep, passesThrottle, resizeBox, type Box, type ResizeHandle } from "../types.js";
 import { isClaimActive } from "../../domain/app.js";
 import { ShapeItem } from "./ShapeItem.js";
 import { GhostPreview } from "./GhostPreview.js";
@@ -53,12 +53,13 @@ export const Canvas: React.FC<CanvasProps> = ({
   const [connecting, setConnecting] = useState<ConnectingState | null>(null);
   const connectStart = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
 
-  // Resize via the bottom-right handle of the selected shape
+  // Resize via a handle or edge of the selected shape
   const [resizing, setResizing] = useState<{
     shapeId: string;
+    handle: ResizeHandle;
     startCanvasPointer: { x: number; y: number };
-    initialSize: { width: number; height: number };
-    currentSize: { width: number; height: number };
+    initialBox: Box;
+    currentBox: Box;
   } | null>(null);
 
   useEffect(() => {
@@ -207,12 +208,14 @@ export const Canvas: React.FC<CanvasProps> = ({
     const pos = screenToCanvas(e.clientX, e.clientY);
 
     if (resizing) {
-      const size = resizedSize(
-        resizing.initialSize,
+      const next = resizeBox(
+        resizing.initialBox,
+        resizing.handle,
         pos.x - resizing.startCanvasPointer.x,
         pos.y - resizing.startCanvasPointer.y,
+        e.shiftKey,
       );
-      setResizing((prev) => (prev ? { ...prev, currentSize: size } : null));
+      setResizing((prev) => (prev ? { ...prev, currentBox: next } : null));
       return;
     }
 
@@ -268,10 +271,11 @@ export const Canvas: React.FC<CanvasProps> = ({
     }
 
     if (resizing) {
-      const { shapeId, initialSize, currentSize } = resizing;
+      const { shapeId, initialBox: a, currentBox: b } = resizing;
       setResizing(null);
-      if (currentSize.width !== initialSize.width || currentSize.height !== initialSize.height) {
-        await client.resizeShape(shapeId, currentSize.width, currentSize.height);
+      if (a.x !== b.x || a.y !== b.y || a.width !== b.width || a.height !== b.height) {
+        // One action carries size and top-left, so a resize from the top or left never lands half done.
+        await client.resizeShape(shapeId, b.width, b.height, b.x, b.y);
       }
       void client.releaseElement(shapeId);
       return;
@@ -324,7 +328,7 @@ export const Canvas: React.FC<CanvasProps> = ({
   };
 
   // Start resizing from the selected shape's corner handle; claimed like a drag so peers cannot edit it meanwhile.
-  const handleStartResize = async (e: React.PointerEvent, shape: Shape) => {
+  const handleStartResize = async (e: React.PointerEvent, shape: Shape, handle: ResizeHandle) => {
     e.stopPropagation();
     if (readOnly || shape.kind === "connector") return;
     const pos = screenToCanvas(e.clientX, e.clientY);
@@ -333,12 +337,10 @@ export const Canvas: React.FC<CanvasProps> = ({
     const claimRes = await client.claimElement(shape.id);
     switch (claimOutcome(claimRes.ok, press.released)) {
       case "drag":
-        setResizing({
-          shapeId: shape.id,
-          startCanvasPointer: pos,
-          initialSize: { width: shape.width, height: shape.height },
-          currentSize: { width: shape.width, height: shape.height },
-        });
+        {
+          const initialBox = { x: shape.x, y: shape.y, width: shape.width, height: shape.height };
+          setResizing({ shapeId: shape.id, handle, startCanvasPointer: pos, initialBox, currentBox: initialBox });
+        }
         break;
       case "release":
         void client.releaseElement(shape.id);
@@ -417,7 +419,7 @@ export const Canvas: React.FC<CanvasProps> = ({
       };
     }
     if (resizing && resizing.shapeId === s.id && s.kind !== "connector") {
-      return { ...s, ...resizing.currentSize };
+      return { ...s, ...resizing.currentBox };
     }
     return s;
   });
@@ -506,7 +508,8 @@ export const Canvas: React.FC<CanvasProps> = ({
                 isClaimedByPeer={isClaimedByPeer}
                 peerClaimant={claim?.actor}
                 onSelect={(e) => handleSelectShape(e, shape)}
-                onStartResize={(e) => void handleStartResize(e, shape)}
+                onStartResize={(e, handle) => void handleStartResize(e, shape, handle)}
+                zoom={zoom}
                 onStartConnectorFrom={handleStartConnectorFrom}
                 onEndConnectorTo={() => handleConnectorToolPress(shape)}
                 onUpdateLabel={handleUpdateLabel}

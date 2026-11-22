@@ -61,6 +61,8 @@ export const resizeShapeSchema: Schema = {
     if (!isNonEmptyString(val.id)) return fail("id must be a non-empty string");
     if (!isSafeInteger(val.width) || val.width <= 0) return fail("width must be a positive integer");
     if (!isSafeInteger(val.height) || val.height <= 0) return fail("height must be a positive integer");
+    if (val.x !== undefined && !isSafeInteger(val.x)) return fail("x must be a safe integer");
+    if (val.y !== undefined && !isSafeInteger(val.y)) return fail("y must be a safe integer");
     return ok;
   },
 };

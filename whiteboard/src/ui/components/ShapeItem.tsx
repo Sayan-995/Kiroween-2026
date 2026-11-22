@@ -1,5 +1,17 @@
 import React, { useEffect, useRef, useState } from "react";
 import type { Shape } from "../../domain/types.js";
+import { RESIZE_HANDLES, type ResizeHandle } from "../types.js";
+
+const HANDLE_CURSOR: Record<ResizeHandle, string> = {
+  nw: "nwse-resize",
+  se: "nwse-resize",
+  ne: "nesw-resize",
+  sw: "nesw-resize",
+  n: "ns-resize",
+  s: "ns-resize",
+  e: "ew-resize",
+  w: "ew-resize",
+};
 
 export interface ShapeItemProps {
   readonly shape: Shape;
@@ -9,7 +21,9 @@ export interface ShapeItemProps {
   readonly readOnly: boolean;
   readonly peerClaimant?: string | undefined;
   readonly onSelect: (e: React.PointerEvent) => void;
-  readonly onStartResize?: ((e: React.PointerEvent) => void) | undefined;
+  readonly onStartResize?: ((e: React.PointerEvent, handle: ResizeHandle) => void) | undefined;
+  /** Canvas zoom, so selection handles keep the same on-screen size. */
+  readonly zoom?: number | undefined;
   readonly onStartConnectorFrom: (shapeId: string, point: { x: number; y: number }) => void;
   readonly onEndConnectorTo: (shapeId: string) => void;
   readonly onUpdateLabel: (shapeId: string, label: string) => void;
@@ -26,6 +40,7 @@ export const ShapeItem: React.FC<ShapeItemProps> = ({
   peerClaimant,
   onSelect,
   onStartResize,
+  zoom = 1,
   onStartConnectorFrom,
   onEndConnectorTo,
   onUpdateLabel,
@@ -128,8 +143,26 @@ export const ShapeItem: React.FC<ShapeItemProps> = ({
     { x, y: y + height / 2, pos: "left" },
   ];
 
-  const strokeColor = isSelected ? "#2563eb" : isClaimedByPeer ? "#dc2626" : "#334155";
-  const strokeWidth = isSelected || isClaimedByPeer ? 2.5 : 1.5;
+  // Selection is drawn as a separate box with handles, so the shape keeps its own outline.
+  const strokeColor = isClaimedByPeer ? "#dc2626" : "#334155";
+  const strokeWidth = isClaimedByPeer ? 2.5 : 1.5;
+
+  // Selection box sits just outside the shape; sizes are divided by zoom to stay constant on screen.
+  const pad = 4 / zoom;
+  const box = { x: x - pad, y: y - pad, width: width + 2 * pad, height: height + 2 * pad };
+  const handleSize = 8 / zoom;
+  const edgeThickness = 8 / zoom;
+  const handlePoint = (h: ResizeHandle) => ({
+    x: h.includes("w") ? box.x : h.includes("e") ? box.x + box.width : box.x + box.width / 2,
+    y: h.includes("n") ? box.y : h.includes("s") ? box.y + box.height : box.y + box.height / 2,
+  });
+  const edges: Array<{ handle: ResizeHandle; x: number; y: number; width: number; height: number }> = [
+    { handle: "n", x: box.x, y: box.y - edgeThickness / 2, width: box.width, height: edgeThickness },
+    { handle: "s", x: box.x, y: box.y + box.height - edgeThickness / 2, width: box.width, height: edgeThickness },
+    { handle: "w", x: box.x - edgeThickness / 2, y: box.y, width: edgeThickness, height: box.height },
+    { handle: "e", x: box.x + box.width - edgeThickness / 2, y: box.y, width: edgeThickness, height: box.height },
+  ];
+  const canResize = isSelected && !readOnly && !isConnectorMode && onStartResize !== undefined;
 
   return (
     <g
@@ -299,17 +332,17 @@ export const ShapeItem: React.FC<ShapeItemProps> = ({
         </g>
       )}
 
-      {/* Anchor Handles (when in connector tool mode or selected) */}
-      {(isConnectorMode || isSelected) && !readOnly &&
+      {/* Connector anchors: only while the connector tool is active */}
+      {isConnectorMode && !readOnly &&
         anchors.map((anchor) => (
           <circle
             key={anchor.pos}
             cx={anchor.x}
             cy={anchor.y}
-            r={5}
+            r={5 / zoom}
             fill="#3b82f6"
             stroke="#ffffff"
-            strokeWidth={1.5}
+            strokeWidth={1.5 / zoom}
             style={{ cursor: "crosshair" }}
             onPointerDown={(e) => {
               e.stopPropagation();
@@ -318,22 +351,49 @@ export const ShapeItem: React.FC<ShapeItemProps> = ({
           />
         ))}
 
-      {/* Resize handle (bottom-right corner) */}
-      {isSelected && !readOnly && !isConnectorMode && onStartResize && (
+      {/* Selection box: outline, draggable edges and 8 handles, only on the selected shape */}
+      {isSelected && !isConnectorMode && (
         <rect
-          x={x + width - 6}
-          y={y + height - 6}
-          width={12}
-          height={12}
-          rx={2}
-          fill="#ffffff"
+          {...box}
+          fill="none"
           stroke="#2563eb"
-          strokeWidth={1.5}
-          style={{ cursor: "nwse-resize" }}
-          aria-label="Resize shape"
-          onPointerDown={onStartResize}
+          strokeWidth={1 / zoom}
+          style={{ pointerEvents: "none" }}
         />
       )}
+      {canResize &&
+        edges.map((edge) => (
+          <rect
+            key={edge.handle}
+            x={edge.x}
+            y={edge.y}
+            width={edge.width}
+            height={edge.height}
+            fill="transparent"
+            style={{ cursor: HANDLE_CURSOR[edge.handle] }}
+            onPointerDown={(e) => onStartResize?.(e, edge.handle)}
+          />
+        ))}
+      {canResize &&
+        RESIZE_HANDLES.map((handle) => {
+          const p = handlePoint(handle);
+          return (
+            <rect
+              key={handle}
+              x={p.x - handleSize / 2}
+              y={p.y - handleSize / 2}
+              width={handleSize}
+              height={handleSize}
+              rx={2 / zoom}
+              fill="#ffffff"
+              stroke="#2563eb"
+              strokeWidth={1.5 / zoom}
+              style={{ cursor: HANDLE_CURSOR[handle] }}
+              aria-label={`Resize ${handle}`}
+              onPointerDown={(e) => onStartResize?.(e, handle)}
+            />
+          );
+        })}
     </g>
   );
 };

@@ -149,6 +149,14 @@ describe("whiteboardApp", () => {
       );
       expect(state.shapes["rect-1"]?.width).toBe(300);
       expect(state.shapes["rect-1"]?.height).toBe(200);
+      const { x, y } = state.shapes["rect-1"]!;
+      // A resize from the top-left also moves the corner, in the same action.
+      state = whiteboardApp.apply(
+        state,
+        { type: "resize_shape", payload: { id: "rect-1", width: 320, height: 210, x: x - 20, y: y - 10 } },
+        ctx,
+      );
+      expect(state.shapes["rect-1"]).toMatchObject({ x: x - 20, y: y - 10, width: 320, height: 210 });
 
       state = whiteboardApp.apply(
         state,

@@ -26,7 +26,8 @@ function canModifyShape(state: WhiteboardState, id: string, ctx: Context): Resul
 
 export const whiteboardApp: AppDefinition<WhiteboardState, WhiteboardAction> = {
   id: "whiteboard",
-  version: 1,
+  // 2: resize_shape may carry a new top-left (x, y). Version 1 entries replay unchanged.
+  version: 2,
 
   actions: {
     create_shape: {
@@ -184,10 +185,10 @@ export const whiteboardApp: AppDefinition<WhiteboardState, WhiteboardAction> = {
       }
 
       case "resize_shape": {
-        const { id, width, height } = action.payload;
+        const { id, width, height, x, y } = action.payload;
         const shape = state.shapes[id];
         if (!shape) return state;
-        const updated: Shape = { ...shape, width, height };
+        const updated: Shape = { ...shape, width, height, x: x ?? shape.x, y: y ?? shape.y };
         return {
           ...state,
           shapes: { ...state.shapes, [id]: updated },
@@ -278,7 +279,11 @@ export const whiteboardApp: AppDefinition<WhiteboardState, WhiteboardAction> = {
       case "move_shape":
         return `move '${action.payload.id}' by (${action.payload.dx}, ${action.payload.dy})`;
       case "resize_shape":
-        return `resize '${action.payload.id}' to ${action.payload.width}x${action.payload.height}`;
+        return `resize '${action.payload.id}' to ${action.payload.width}x${action.payload.height}${
+          action.payload.x !== undefined || action.payload.y !== undefined
+            ? ` at (${action.payload.x ?? "-"}, ${action.payload.y ?? "-"})`
+            : ""
+        }`;
       case "label_shape":
         return `label '${action.payload.id}' as "${action.payload.label}"`;
       case "delete_shape":

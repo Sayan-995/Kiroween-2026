@@ -157,6 +157,9 @@ describe("whiteboard action schemas", () => {
     it("rejects non-positive or float dimensions", () => {
       expect(resizeShapeSchema.safeParse({ id: "shape-1", width: 0, height: 100 }).success).toBe(false);
       expect(resizeShapeSchema.safeParse({ id: "shape-1", width: 100.5, height: 100 }).success).toBe(false);
+      expect(resizeShapeSchema.safeParse({ id: "shape-1", width: 100, height: 100, x: -5, y: 7 }).success).toBe(true);
+      expect(resizeShapeSchema.safeParse({ id: "shape-1", width: 100, height: 100, x: 1.5 }).success).toBe(false);
+      expect(resizeShapeSchema.safeParse({ id: "shape-1", width: 100, height: 100, y: "3" }).success).toBe(false);
     });
   });
 
