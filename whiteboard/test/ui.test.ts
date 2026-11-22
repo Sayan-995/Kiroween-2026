@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PALETTE, claimOutcome, inviteLink, newCanvasKeys, passesThrottle, roleFromKey } from "../src/ui/types.js";
+import { MIN_SHAPE_SIZE, PALETTE, claimOutcome, connectorStep, inviteLink, newCanvasKeys, passesThrottle, resizedSize, roleFromKey } from "../src/ui/types.js";
 
 describe("Whiteboard UI Canvas & Coordinates", () => {
   it("translates screen coordinates to canvas space with pan and zoom", () => {
@@ -73,5 +73,23 @@ describe("Whiteboard UI Canvas & Coordinates", () => {
     let sent = 0;
     for (let t = 0; t < 1000; t += 1000 / 60) if (passesThrottle(last, t)) { last = t; sent++; }
     expect(sent).toBeLessThanOrEqual(9);
+  });
+
+  it("ends a connector on any click and connects only to another shape", () => {
+    const other = { id: "b", kind: "rectangle" };
+    // Press: another shape connects; empty canvas, the start shape or a connector line cancels.
+    expect(connectorStep("a", other, false, 0)).toBe("connect");
+    expect(connectorStep("a", undefined, false, 0)).toBe("cancel");
+    expect(connectorStep("a", { id: "a", kind: "rectangle" }, false, 0)).toBe("cancel");
+    expect(connectorStep("a", { id: "c", kind: "connector" }, false, 0)).toBe("cancel");
+    // Release: dropping on another shape connects; dropping elsewhere after a drag cancels; a click keeps it open.
+    expect(connectorStep("a", other, true, 80)).toBe("connect");
+    expect(connectorStep("a", undefined, true, 80)).toBe("cancel");
+    expect(connectorStep("a", { id: "a", kind: "rectangle" }, true, 2)).toBe("keep");
+  });
+
+  it("resizes to whole numbers and never below the minimum size", () => {
+    expect(resizedSize({ width: 140, height: 90 }, 30.4, -10.6)).toEqual({ width: 170, height: 79 });
+    expect(resizedSize({ width: 140, height: 90 }, -500, -500)).toEqual({ width: MIN_SHAPE_SIZE, height: MIN_SHAPE_SIZE });
   });
 });

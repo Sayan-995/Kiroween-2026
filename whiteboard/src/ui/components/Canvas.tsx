@@ -2,7 +2,7 @@ import React, { useRef, useState, useEffect, useCallback } from "react";
 import type { WhiteboardClient } from "../../client/whiteboard-client.js";
 import type { Shape, WhiteboardState } from "../../domain/types.js";
 import type { ConnectingState, ToolMode } from "../types.js";
-import { claimOutcome, passesThrottle } from "../types.js";
+import { claimOutcome, connectorStep, passesThrottle, resizedSize } from "../types.js";
 import { isClaimActive } from "../../domain/app.js";
 import { ShapeItem } from "./ShapeItem.js";
 import { GhostPreview } from "./GhostPreview.js";
@@ -49,8 +49,26 @@ export const Canvas: React.FC<CanvasProps> = ({
     currentPos: { x: number; y: number };
   } | null>(null);
 
-  // Connector drawing state
+  // Connector drawing state; connectStart is where it began, to tell a click from a drag-and-drop.
   const [connecting, setConnecting] = useState<ConnectingState | null>(null);
+  const connectStart = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+
+  // Resize via the bottom-right handle of the selected shape
+  const [resizing, setResizing] = useState<{
+    shapeId: string;
+    startCanvasPointer: { x: number; y: number };
+    initialSize: { width: number; height: number };
+    currentSize: { width: number; height: number };
+  } | null>(null);
+
+  useEffect(() => {
+    if (!connecting) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setConnecting(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [connecting]);
 
   // The press whose claim is in flight; pointer-up marks it released so a late grant is given back.
   const pressRef = useRef<{ released: boolean } | null>(null);
@@ -108,6 +126,12 @@ export const Canvas: React.FC<CanvasProps> = ({
 
   // Pointer Down on background
   const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    // A press on empty canvas ends an unfinished connector (presses on shapes are handled by the shape).
+    if (connecting) {
+      setConnecting(null);
+      return;
+    }
+
     // Middle click, alt+click, or left-click on empty background with select tool starts pan
     if (e.button === 1 || e.altKey || (e.button === 0 && e.target === svgRef.current && activeTool === "select")) {
       setIsPanning(true);
@@ -166,9 +190,6 @@ export const Canvas: React.FC<CanvasProps> = ({
       });
       onSelectShape(id);
       onToolChange("select");
-    } else if (activeTool === "connector") {
-      // Clicked empty space cancels connector
-      setConnecting(null);
     }
   };
 
@@ -184,6 +205,16 @@ export const Canvas: React.FC<CanvasProps> = ({
     }
 
     const pos = screenToCanvas(e.clientX, e.clientY);
+
+    if (resizing) {
+      const size = resizedSize(
+        resizing.initialSize,
+        pos.x - resizing.startCanvasPointer.x,
+        pos.y - resizing.startCanvasPointer.y,
+      );
+      setResizing((prev) => (prev ? { ...prev, currentSize: size } : null));
+      return;
+    }
 
     // 2. Dragging shape
     if (dragging) {
@@ -226,6 +257,26 @@ export const Canvas: React.FC<CanvasProps> = ({
       return;
     }
 
+    if (connecting) {
+      // Releasing over another shape completes a drag-from-anchor connector.
+      const targetEl = (e.target as Element | null)?.closest?.('g[id^="shape-"]');
+      const target = targetEl ? state.shapes[targetEl.id.slice("shape-".length)] : undefined;
+      const pos = screenToCanvas(e.clientX, e.clientY);
+      const moved = Math.hypot(pos.x - connectStart.current.x, pos.y - connectStart.current.y);
+      finishConnector(target, true, moved);
+      return;
+    }
+
+    if (resizing) {
+      const { shapeId, initialSize, currentSize } = resizing;
+      setResizing(null);
+      if (currentSize.width !== initialSize.width || currentSize.height !== initialSize.height) {
+        await client.resizeShape(shapeId, currentSize.width, currentSize.height);
+      }
+      void client.releaseElement(shapeId);
+      return;
+    }
+
     if (dragging) {
       const pos = screenToCanvas(e.clientX, e.clientY);
       const dx = pos.x - dragging.startCanvasPointer.x;
@@ -242,6 +293,10 @@ export const Canvas: React.FC<CanvasProps> = ({
   // Start dragging a shape
   const handleSelectShape = async (e: React.PointerEvent, shape: Shape) => {
     e.stopPropagation();
+    if (connecting) {
+      finishConnector(shape, false, 0);
+      return;
+    }
     onSelectShape(shape.id);
 
     if (readOnly || activeTool !== "select" || shape.kind === "connector") return;
@@ -268,13 +323,53 @@ export const Canvas: React.FC<CanvasProps> = ({
     }
   };
 
+  // Start resizing from the selected shape's corner handle; claimed like a drag so peers cannot edit it meanwhile.
+  const handleStartResize = async (e: React.PointerEvent, shape: Shape) => {
+    e.stopPropagation();
+    if (readOnly || shape.kind === "connector") return;
+    const pos = screenToCanvas(e.clientX, e.clientY);
+    const press = { released: false };
+    pressRef.current = press;
+    const claimRes = await client.claimElement(shape.id);
+    switch (claimOutcome(claimRes.ok, press.released)) {
+      case "drag":
+        setResizing({
+          shapeId: shape.id,
+          startCanvasPointer: pos,
+          initialSize: { width: shape.width, height: shape.height },
+          currentSize: { width: shape.width, height: shape.height },
+        });
+        break;
+      case "release":
+        void client.releaseElement(shape.id);
+        break;
+      case "none":
+        break;
+    }
+  };
+
   // Start connector from shape
   const handleStartConnectorFrom = (shapeId: string, point: { x: number; y: number }) => {
     if (readOnly) return;
+    connectStart.current = point;
     setConnecting({
       fromShapeId: shapeId,
       currentPos: point,
     });
+  };
+
+  const finishConnector = (target: Shape | undefined, isRelease: boolean, movedPx: number) => {
+    if (!connecting) return;
+    const step = connectorStep(connecting.fromShapeId, target, isRelease, movedPx);
+    if (step === "connect" && target) handleEndConnectorTo(target.id);
+    else if (step === "cancel") setConnecting(null);
+  };
+
+  // With the connector tool, a press on a shape starts a connector from its centre, or completes the open one.
+  const handleConnectorToolPress = (shape: Shape) => {
+    if (readOnly) return;
+    if (connecting) finishConnector(shape, false, 0);
+    else handleStartConnectorFrom(shape.id, { x: shape.x + shape.width / 2, y: shape.y + shape.height / 2 });
   };
 
   // Complete connector to target shape
@@ -321,8 +416,12 @@ export const Canvas: React.FC<CanvasProps> = ({
         y: dragging.currentPos.y,
       };
     }
+    if (resizing && resizing.shapeId === s.id && s.kind !== "connector") {
+      return { ...s, ...resizing.currentSize };
+    }
     return s;
   });
+  const renderedById = new Map(renderShapes.map((s) => [s.id, s]));
 
   return (
     <svg
@@ -367,8 +466,9 @@ export const Canvas: React.FC<CanvasProps> = ({
         {renderShapes
           .filter((s) => s.kind === "connector")
           .map((shape) => {
-            const fromShape = state.shapes[shape.fromShapeId];
-            const toShape = state.shapes[shape.toShapeId];
+            // Live positions, so a connector follows a shape while it is dragged or resized.
+            const fromShape = renderedById.get(shape.fromShapeId);
+            const toShape = renderedById.get(shape.toShapeId);
             return (
               <ShapeItem
                 key={shape.id}
@@ -406,8 +506,9 @@ export const Canvas: React.FC<CanvasProps> = ({
                 isClaimedByPeer={isClaimedByPeer}
                 peerClaimant={claim?.actor}
                 onSelect={(e) => handleSelectShape(e, shape)}
+                onStartResize={(e) => void handleStartResize(e, shape)}
                 onStartConnectorFrom={handleStartConnectorFrom}
-                onEndConnectorTo={handleEndConnectorTo}
+                onEndConnectorTo={() => handleConnectorToolPress(shape)}
                 onUpdateLabel={handleUpdateLabel}
               />
             );

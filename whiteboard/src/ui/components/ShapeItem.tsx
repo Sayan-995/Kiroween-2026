@@ -9,6 +9,7 @@ export interface ShapeItemProps {
   readonly readOnly: boolean;
   readonly peerClaimant?: string | undefined;
   readonly onSelect: (e: React.PointerEvent) => void;
+  readonly onStartResize?: ((e: React.PointerEvent) => void) | undefined;
   readonly onStartConnectorFrom: (shapeId: string, point: { x: number; y: number }) => void;
   readonly onEndConnectorTo: (shapeId: string) => void;
   readonly onUpdateLabel: (shapeId: string, label: string) => void;
@@ -24,6 +25,7 @@ export const ShapeItem: React.FC<ShapeItemProps> = ({
   readOnly,
   peerClaimant,
   onSelect,
+  onStartResize,
   onStartConnectorFrom,
   onEndConnectorTo,
   onUpdateLabel,
@@ -134,6 +136,7 @@ export const ShapeItem: React.FC<ShapeItemProps> = ({
       id={`shape-${shape.id}`}
       onPointerDown={(e) => {
         if (isConnectorMode) {
+          e.stopPropagation();
           onEndConnectorTo(shape.id);
         } else {
           onSelect(e);
@@ -314,6 +317,23 @@ export const ShapeItem: React.FC<ShapeItemProps> = ({
             }}
           />
         ))}
+
+      {/* Resize handle (bottom-right corner) */}
+      {isSelected && !readOnly && !isConnectorMode && onStartResize && (
+        <rect
+          x={x + width - 6}
+          y={y + height - 6}
+          width={12}
+          height={12}
+          rx={2}
+          fill="#ffffff"
+          stroke="#2563eb"
+          strokeWidth={1.5}
+          style={{ cursor: "nwse-resize" }}
+          aria-label="Resize shape"
+          onPointerDown={onStartResize}
+        />
+      )}
     </g>
   );
 };

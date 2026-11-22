@@ -68,3 +68,34 @@ export const EPHEMERAL_SEND_GAP_MS = 120;
 export function passesThrottle(lastSentAt: number, now: number, gapMs = EPHEMERAL_SEND_GAP_MS): boolean {
   return now - lastSentAt >= gapMs;
 }
+
+/**
+ * What a press or release does while a connector is being drawn from `fromId`: a different, non-connector shape
+ * completes it; a press anywhere else ends it; a release ends it only after the pointer moved (drag-and-drop), so
+ * press-and-release on an anchor keeps click-to-connect mode.
+ */
+export function connectorStep(
+  fromId: string,
+  target: { readonly id: string; readonly kind: string } | undefined,
+  isRelease: boolean,
+  movedPx: number,
+): "connect" | "cancel" | "keep" {
+  if (target && target.id !== fromId && target.kind !== "connector") return "connect";
+  if (!isRelease) return "cancel";
+  return movedPx > 4 ? "cancel" : "keep";
+}
+
+/** Smallest width or height a resize may produce. */
+export const MIN_SHAPE_SIZE = 20;
+
+/** Size after dragging the bottom-right handle by (dx, dy): whole numbers, never below MIN_SHAPE_SIZE. */
+export function resizedSize(
+  initial: { readonly width: number; readonly height: number },
+  dx: number,
+  dy: number,
+): { width: number; height: number } {
+  return {
+    width: Math.max(MIN_SHAPE_SIZE, Math.round(initial.width + dx)),
+    height: Math.max(MIN_SHAPE_SIZE, Math.round(initial.height + dy)),
+  };
+}
