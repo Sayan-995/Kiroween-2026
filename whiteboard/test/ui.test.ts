@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { anchorPoint, connectorEnds, MIN_SHAPE_SIZE, PALETTE, RESIZE_HANDLES, colorFor, copyShapes, dragBox, fromClipboard, isClick, shapesInBox, styleOf, toClipboard, claimOutcome, connectorStep, inviteLink, newCanvasKeys, passesThrottle, resizeBox, roleFromKey } from "../src/ui/types.js";
+import { anchorPoint, connectorEnds, MIN_SHAPE_SIZE, PALETTE, RESIZE_HANDLES, colorFor, copyShapes, dragBox, fromClipboard, isClick, shapesInBox, styleOf, toClipboard, connectorStep, inviteLink, newCanvasKeys, passesThrottle, resizeBox, roleFromKey } from "../src/ui/types.js";
 import type { Shape } from "../src/domain/types.js";
 
 describe("Whiteboard UI Canvas & Coordinates", () => {
@@ -43,13 +43,6 @@ describe("Whiteboard UI Canvas & Coordinates", () => {
     expect(minY).toBe(50);
     expect(maxX - minX).toBe(370); // 420 - 50
     expect(maxY - minY).toBe(290); // 340 - 50
-  });
-
-  it("decides what to do once a drag claim settles", () => {
-    expect(claimOutcome(true, false)).toBe("drag");
-    expect(claimOutcome(true, true)).toBe("release");
-    expect(claimOutcome(false, false)).toBe("none");
-    expect(claimOutcome(false, true)).toBe("none");
   });
 
   it("makes canvas keys whose prefix names the role", () => {

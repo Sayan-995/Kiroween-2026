@@ -34,11 +34,6 @@ export const PALETTE = [
   "#fbcfe8", // Sticky Pink
 ] as const;
 
-/** What to do once a drag's claim settles: start dragging, give the claim back, or nothing. */
-export function claimOutcome(granted: boolean, released: boolean): "drag" | "release" | "none" {
-  return !granted ? "none" : released ? "release" : "drag";
-}
-
 export type BoardRole = "host" | "editor" | "observer";
 
 export interface CanvasKeys {

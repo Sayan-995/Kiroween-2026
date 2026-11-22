@@ -5,7 +5,6 @@ import type { AnchorSide, Shape, WhiteboardState } from "../../domain/types.js";
 import type { ConnectingState, DrawStyle, ToolMode } from "../types.js";
 import {
   anchorPoint,
-  claimOutcome,
   connectorEnds,
   connectorStep,
   isTypingInField,
@@ -154,8 +153,6 @@ export const Canvas: React.FC<CanvasProps> = ({
   }, [client, state, pending]);
   const create = (shape: Shape) => holdUntilApplied([shape], client.createShape(shape).then((r) => [r]));
 
-  // The press whose claim is in flight; pointer-up marks it released so a late grant is given back.
-  const pressRef = useRef<{ released: boolean } | null>(null);
 
   // shortcut: no trailing send, so peers may see a cursor or ghost up to one gap behind where it stopped; add a trailing timer if that shows.
   const lastCursorSent = useRef(Number.NEGATIVE_INFINITY);
@@ -396,11 +393,6 @@ export const Canvas: React.FC<CanvasProps> = ({
 
   // Pointer Up
   const handlePointerUp = async (e: React.PointerEvent<SVGSVGElement>) => {
-    if (pressRef.current) {
-      pressRef.current.released = true;
-      pressRef.current = null;
-    }
-
     if (isPanning) {
       setIsPanning(false);
       return;
@@ -513,18 +505,16 @@ export const Canvas: React.FC<CanvasProps> = ({
     });
     if (movable.length === 0) return;
 
-    // The server decides whether a peer's claim still blocks (TTL, host override).
-    const press = { released: false };
-    pressRef.current = press;
-    const results = await Promise.all(movable.map((id) => client.startDrag(id)));
-    const granted: string[] = [];
-    results.forEach((res, i) => {
-      const id = movable[i]!;
-      const outcome = claimOutcome(res.ok, press.released);
-      if (outcome === "drag") granted.push(id);
-      else if (outcome === "release") void client.releaseElement(id);
+    // The drag starts at once and the claims go out alongside it, so the shape follows the pointer from the first
+    // move. The server still decides (TTL, host override): a refused shape drops out of the drag and goes back.
+    // The move and release sent on pointer-up queue behind the claim on the same connection, so a quick click still
+    // leaves no claim behind, and a move on a refused shape is refused too.
+    setDragging({ ids: movable, start: pos, offset: { x: 0, y: 0 }, clickedId: shape.id });
+    movable.forEach((id) => {
+      void client.startDrag(id).then((res) => {
+        if (!res.ok) setDragging((d) => (d ? { ...d, ids: d.ids.filter((x) => x !== id) } : d));
+      });
     });
-    if (granted.length > 0) setDragging({ ids: granted, start: pos, offset: { x: 0, y: 0 }, clickedId: shape.id });
   };
 
   // Start resizing from a handle of the one selected shape; claimed like a drag so peers cannot edit it meanwhile.
@@ -532,22 +522,11 @@ export const Canvas: React.FC<CanvasProps> = ({
     e.stopPropagation();
     if (readOnly || shape.kind === "connector") return;
     const pos = screenToCanvas(e.clientX, e.clientY);
-    const press = { released: false };
-    pressRef.current = press;
+    // As with a drag: resize at once, claim alongside; a refused claim ends the resize and the shape goes back.
+    const initialBox = { x: shape.x, y: shape.y, width: shape.width, height: shape.height };
+    setResizing({ shapeId: shape.id, handle, startCanvasPointer: pos, initialBox, currentBox: initialBox });
     const claimRes = await client.claimElement(shape.id);
-    switch (claimOutcome(claimRes.ok, press.released)) {
-      case "drag":
-        {
-          const initialBox = { x: shape.x, y: shape.y, width: shape.width, height: shape.height };
-          setResizing({ shapeId: shape.id, handle, startCanvasPointer: pos, initialBox, currentBox: initialBox });
-        }
-        break;
-      case "release":
-        void client.releaseElement(shape.id);
-        break;
-      case "none":
-        break;
-    }
+    if (!claimRes.ok) setResizing((r) => (r?.shapeId === shape.id ? null : r));
   };
 
   // Double-click: edit a shape's text, or start a text item on empty canvas

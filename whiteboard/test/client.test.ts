@@ -346,4 +346,26 @@ describe("WhiteboardClient", () => {
     injected.close();
     env.cleanup();
   });
+
+  it("applies a drag sent in one go: claim, move and release without waiting for the claim", async () => {
+    const env = setupTestEnvironment();
+    const alice = env.makeClient("alice");
+    const bob = env.makeClient("bob");
+    await env.settle();
+    await alice.createShape(sampleRect);
+    await env.settle();
+
+    // The drag starts before the claim comes back; pointer-up sends the move and release right behind it.
+    const claim = alice.startDrag("shape-1");
+    const move = alice.endDrag("shape-1", 30, -10);
+    expect((await claim).ok).toBe(true);
+    expect((await move).ok).toBe(true);
+    await env.settle();
+
+    expect(bob.getState().shapes["shape-1"]).toMatchObject({ x: sampleRect.x + 30, y: sampleRect.y - 10 });
+    expect(bob.getState().claims["shape-1"]).toBeUndefined();
+    alice.close();
+    bob.close();
+    env.cleanup();
+  });
 });
