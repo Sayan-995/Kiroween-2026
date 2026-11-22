@@ -9,6 +9,7 @@ import {
   resizeShapeSchema,
   labelShapeSchema,
   idOnlySchema,
+  styleShapeSchema,
   restoreBoardSchema,
   whiteboardSchemas,
 } from "../src/domain/schemas.js";
@@ -218,13 +219,14 @@ describe("whiteboard action schemas", () => {
   });
 
   describe("whiteboardSchemas mapping", () => {
-    it("defines schemas for all 9 action types", () => {
+    it("defines schemas for all 10 action types", () => {
       const keys = Object.keys(whiteboardSchemas);
       expect(keys).toEqual([
         "create_shape",
         "move_shape",
         "resize_shape",
         "label_shape",
+        "style_shape",
         "delete_shape",
         "restore_shape",
         "claim_element",
@@ -297,6 +299,31 @@ describe("whiteboard action schemas", () => {
           expect(restoreBoardSchema.safeParse({ targetSeq: 0, snapshotState: state }).success).toBe(true);
         }),
       );
+    });
+  });
+
+  describe("text shapes and style_shape", () => {
+    const base = { id: "t1", kind: "text", x: 0, y: 0, width: 40, height: 25, color: "transparent", label: "Hi", createdAt: 0, createdBy: "a" };
+
+    it("accepts a text shape and valid style fields on create", () => {
+      expect(createShapeSchema.safeParse({ shape: base }).success).toBe(true);
+      expect(
+        createShapeSchema.safeParse({ shape: { ...base, strokeColor: "#e03131", strokeWidth: 4, strokeStyle: "dashed", opacity: 50 } }).success,
+      ).toBe(true);
+    });
+
+    it("rejects bad style fields on create", () => {
+      for (const bad of [{ strokeColor: "red" }, { strokeWidth: 0 }, { strokeWidth: 2.5 }, { strokeStyle: "wavy" }, { opacity: 101 }, { opacity: 0.5 }]) {
+        expect(createShapeSchema.safeParse({ shape: { ...base, ...bad } }).success, JSON.stringify(bad)).toBe(false);
+      }
+    });
+
+    it("accepts partial style changes and rejects empty or invalid ones", () => {
+      expect(styleShapeSchema.safeParse({ id: "s", color: "#a5d8ff" }).success).toBe(true);
+      expect(styleShapeSchema.safeParse({ id: "s", color: "transparent", opacity: 30 }).success).toBe(true);
+      expect(styleShapeSchema.safeParse({ id: "s" }).success).toBe(false);
+      expect(styleShapeSchema.safeParse({ id: "s", color: "javascript:alert(1)" }).success).toBe(false);
+      expect(styleShapeSchema.safeParse({ id: "s", strokeStyle: "wavy" }).success).toBe(false);
     });
   });
 });

@@ -26,8 +26,9 @@ function canModifyShape(state: WhiteboardState, id: string, ctx: Context): Resul
 
 export const whiteboardApp: AppDefinition<WhiteboardState, WhiteboardAction> = {
   id: "whiteboard",
-  // 2: resize_shape may carry a new top-left (x, y). Version 1 entries replay unchanged.
-  version: 2,
+  // 2: resize_shape may carry a new top-left (x, y). 3: text shapes, style fields and style_shape.
+  // Entries written by earlier versions replay unchanged.
+  version: 3,
 
   actions: {
     create_shape: {
@@ -48,6 +49,11 @@ export const whiteboardApp: AppDefinition<WhiteboardState, WhiteboardAction> = {
     label_shape: {
       policy: "rebase",
       schema: whiteboardSchemas.label_shape,
+      paths: (p) => [`/shapes/${(p as { id: string }).id}`],
+    },
+    style_shape: {
+      policy: "rebase",
+      schema: whiteboardSchemas.style_shape,
       paths: (p) => [`/shapes/${(p as { id: string }).id}`],
     },
     delete_shape: {
@@ -106,6 +112,7 @@ export const whiteboardApp: AppDefinition<WhiteboardState, WhiteboardAction> = {
       case "move_shape":
       case "resize_shape":
       case "label_shape":
+      case "style_shape":
       case "delete_shape": {
         return canModifyShape(state, action.payload.id, ctx);
       }
@@ -206,6 +213,15 @@ export const whiteboardApp: AppDefinition<WhiteboardState, WhiteboardAction> = {
         };
       }
 
+      case "style_shape": {
+        const { id, ...style } = action.payload;
+        const shape = state.shapes[id];
+        if (!shape) return state;
+        // Only fields present in the payload change; the schema rejects anything else.
+        const updated = { ...shape, ...style } as Shape;
+        return { ...state, shapes: { ...state.shapes, [id]: updated } };
+      }
+
       case "delete_shape": {
         const { id } = action.payload;
         const shape = state.shapes[id];
@@ -286,6 +302,10 @@ export const whiteboardApp: AppDefinition<WhiteboardState, WhiteboardAction> = {
         }`;
       case "label_shape":
         return `label '${action.payload.id}' as "${action.payload.label}"`;
+      case "style_shape": {
+        const { id, ...style } = action.payload;
+        return `style '${id}' ${Object.entries(style).map(([k, v]) => `${k}=${String(v)}`).join(" ")}`;
+      }
       case "delete_shape":
         return `delete '${action.payload.id}'`;
       case "restore_shape":

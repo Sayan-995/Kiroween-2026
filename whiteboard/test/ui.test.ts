@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { MIN_SHAPE_SIZE, PALETTE, RESIZE_HANDLES, claimOutcome, connectorStep, inviteLink, newCanvasKeys, passesThrottle, resizeBox, roleFromKey } from "../src/ui/types.js";
+import { MIN_SHAPE_SIZE, PALETTE, RESIZE_HANDLES, colorFor, copyShapes, dragBox, fromClipboard, isClick, shapesInBox, styleOf, toClipboard, claimOutcome, connectorStep, inviteLink, newCanvasKeys, passesThrottle, resizeBox, roleFromKey } from "../src/ui/types.js";
+import type { Shape } from "../src/domain/types.js";
 
 describe("Whiteboard UI Canvas & Coordinates", () => {
   it("translates screen coordinates to canvas space with pan and zoom", () => {
@@ -117,5 +118,58 @@ describe("Whiteboard UI Canvas & Coordinates", () => {
     expect(resizeBox(box, "se", 100, 0, true)).toEqual({ x: 0, y: 0, width: 300, height: 150 });
     expect(resizeBox(box, "nw", -100, 0, true)).toEqual({ x: -100, y: -50, width: 300, height: 150 });
     expect(resizeBox(box, "e", 100, 0, true)).toEqual({ x: 0, y: 0, width: 300, height: 100 });
+  });
+
+  const rect = (id: string, x: number, y: number, w = 50, h = 40): Shape => ({
+    id, kind: "rectangle", x, y, width: w, height: h, color: "transparent", createdAt: 0, createdBy: "a",
+  });
+  const conn = (id: string, from: string, to: string): Shape => ({
+    id, kind: "connector", fromShapeId: from, toShapeId: to, x: 0, y: 0, width: 1, height: 1, color: "#1e1e1e", createdAt: 0, createdBy: "a",
+  });
+
+  it("draws a box from the press point in any direction, square with Shift", () => {
+    expect(dragBox({ x: 100, y: 100 }, { x: 160, y: 140 })).toEqual({ x: 100, y: 100, width: 60, height: 40 });
+    expect(dragBox({ x: 100, y: 100 }, { x: 40, y: 70 })).toEqual({ x: 40, y: 70, width: 60, height: 30 });
+    expect(dragBox({ x: 100, y: 100 }, { x: 160, y: 120 }, true)).toEqual({ x: 100, y: 100, width: 60, height: 60 });
+    expect(dragBox({ x: 100, y: 100 }, { x: 40, y: 90 }, true)).toEqual({ x: 40, y: 40, width: 60, height: 60 });
+  });
+
+  it("treats a press that barely moved as a click", () => {
+    expect(isClick({ x: 0, y: 0 }, { x: 2, y: 1 })).toBe(true);
+    expect(isClick({ x: 0, y: 0 }, { x: 3, y: 0 })).toBe(false);
+  });
+
+  it("selects shapes fully inside the selection box, and connectors between them", () => {
+    const shapes = { a: rect("a", 10, 10), b: rect("b", 100, 10), c: rect("c", 300, 300), ab: conn("ab", "a", "b"), ac: conn("ac", "a", "c") };
+    expect(shapesInBox(shapes, { x: 0, y: 0, width: 200, height: 100 }).sort()).toEqual(["a", "ab", "b"]);
+    // Only partly inside: not picked.
+    expect(shapesInBox(shapes, { x: 0, y: 0, width: 40, height: 40 })).toEqual([]);
+  });
+
+  it("copies shapes with fresh IDs and points copied connectors at the copies", () => {
+    let n = 0;
+    const copies = copyShapes([rect("a", 0, 0), rect("b", 100, 0), conn("ab", "a", "b"), conn("ax", "a", "x")], { x: 10, y: 10 }, () => `n${++n}`);
+    expect(copies.map((c) => c.id)).toEqual(["n1", "n2", "n3"]);
+    expect(copies[0]).toMatchObject({ x: 10, y: 10 });
+    expect(copies[2]).toMatchObject({ kind: "connector", fromShapeId: "n1", toShapeId: "n2" });
+  });
+
+  it("round-trips shapes through the clipboard and ignores foreign or invalid data", () => {
+    const shapes = [rect("a", 0, 0), rect("b", 5, 5)];
+    expect(fromClipboard(toClipboard(shapes))).toEqual(shapes);
+    expect(fromClipboard("hello")).toBeUndefined();
+    expect(fromClipboard(JSON.stringify({ type: "other", shapes }))).toBeUndefined();
+    const bad = JSON.stringify({ type: "syncengine-whiteboard/shapes", shapes: [rect("a", 0, 0), { id: "x", kind: "blob" }] });
+    expect(fromClipboard(bad)?.map((s) => s.id)).toEqual(["a"]);
+  });
+
+  it("fills style defaults for shapes drawn before styles existed", () => {
+    expect(styleOf(rect("a", 0, 0))).toEqual({ color: "transparent", strokeColor: "#334155", strokeWidth: 2, strokeStyle: "solid", opacity: 100 });
+    expect(styleOf(conn("c", "a", "b")).strokeColor).toBe("#1e1e1e");
+  });
+
+  it("gives each person a stable colour from the palette", () => {
+    expect(colorFor("Alice")).toBe(colorFor("Alice"));
+    expect(PALETTE).toContain(colorFor("Bob"));
   });
 });

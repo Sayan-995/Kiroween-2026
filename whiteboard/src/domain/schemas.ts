@@ -17,7 +17,26 @@ function isNonEmptyString(val: unknown): val is string {
 }
 
 function isValidKind(kind: unknown): kind is ShapeKind {
-  return kind === "rectangle" || kind === "ellipse" || kind === "sticky_note" || kind === "connector";
+  return kind === "rectangle" || kind === "ellipse" || kind === "sticky_note" || kind === "text" || kind === "connector";
+}
+
+const COLOR = /^#[0-9a-fA-F]{6}$/;
+const isColor = (val: unknown): boolean => val === "transparent" || (typeof val === "string" && COLOR.test(val));
+const STYLE_KEYS = ["strokeColor", "strokeWidth", "strokeStyle", "opacity"] as const;
+
+/** Checks the optional style fields; returns an error message, or undefined when they are valid. */
+function styleError(val: Record<string, unknown>): string | undefined {
+  if (val.strokeColor !== undefined && !isColor(val.strokeColor)) return "strokeColor must be #rrggbb or transparent";
+  if (val.strokeWidth !== undefined && (!isSafeInteger(val.strokeWidth) || val.strokeWidth < 1 || val.strokeWidth > 20)) {
+    return "strokeWidth must be an integer from 1 to 20";
+  }
+  if (val.strokeStyle !== undefined && val.strokeStyle !== "solid" && val.strokeStyle !== "dashed" && val.strokeStyle !== "dotted") {
+    return "strokeStyle must be solid, dashed or dotted";
+  }
+  if (val.opacity !== undefined && (!isSafeInteger(val.opacity) || val.opacity < 0 || val.opacity > 100)) {
+    return "opacity must be an integer from 0 to 100";
+  }
+  return undefined;
 }
 
 export const createShapeSchema: Schema = {
@@ -26,12 +45,14 @@ export const createShapeSchema: Schema = {
     const shape = val.shape;
     if (!isRecord(shape)) return fail("shape must be an object");
     if (!isNonEmptyString(shape.id)) return fail("shape.id must be a non-empty string");
-    if (!isValidKind(shape.kind)) return fail("shape.kind must be rectangle, ellipse, sticky_note, or connector");
+    if (!isValidKind(shape.kind)) return fail("shape.kind must be rectangle, ellipse, sticky_note, text, or connector");
     if (!isSafeInteger(shape.x) || !isSafeInteger(shape.y)) return fail("shape.x and shape.y must be safe integers");
     if (!isSafeInteger(shape.width) || shape.width <= 0) return fail("shape.width must be a positive integer");
     if (!isSafeInteger(shape.height) || shape.height <= 0) return fail("shape.height must be a positive integer");
     if (!isNonEmptyString(shape.color)) return fail("shape.color must be a non-empty string");
     if (shape.label !== undefined && typeof shape.label !== "string") return fail("shape.label must be a string");
+    const badStyle = styleError(shape);
+    if (badStyle) return fail(`shape.${badStyle}`);
 
     if (shape.kind === "connector") {
       if (!isNonEmptyString(shape.fromShapeId) || !isNonEmptyString(shape.toShapeId)) {
@@ -76,6 +97,18 @@ export const labelShapeSchema: Schema = {
   },
 };
 
+export const styleShapeSchema: Schema = {
+  safeParse(val: unknown): SchemaResult {
+    if (!isRecord(val)) return fail("payload must be an object");
+    if (!isNonEmptyString(val.id)) return fail("id must be a non-empty string");
+    if (val.color !== undefined && !isColor(val.color)) return fail("color must be #rrggbb or transparent");
+    const badStyle = styleError(val);
+    if (badStyle) return fail(badStyle);
+    if (val.color === undefined && STYLE_KEYS.every((k) => val[k] === undefined)) return fail("style_shape needs at least one field");
+    return ok;
+  },
+};
+
 export const idOnlySchema: Schema = {
   safeParse(val: unknown): SchemaResult {
     if (!isRecord(val)) return fail("payload must be an object");
@@ -114,6 +147,7 @@ export const whiteboardSchemas = {
   move_shape: moveShapeSchema,
   resize_shape: resizeShapeSchema,
   label_shape: labelShapeSchema,
+  style_shape: styleShapeSchema,
   delete_shape: deleteShapeSchema,
   restore_shape: restoreShapeSchema,
   claim_element: claimElementSchema,

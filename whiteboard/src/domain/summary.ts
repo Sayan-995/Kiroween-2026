@@ -47,7 +47,8 @@ export function generateDiagramOutline(state: WhiteboardState): string {
   const connectors = allShapes.filter((s): s is ConnectorShape => s.kind === "connector");
   const nonConnectors = allShapes.filter((s) => s.kind !== "connector");
   const stickyNotes = allShapes.filter((s) => s.kind === "sticky_note");
-  const diagramShapes = nonConnectors.filter((s) => s.kind !== "sticky_note");
+  const texts = allShapes.filter((s) => s.kind === "text");
+  const diagramShapes = nonConnectors.filter((s) => s.kind !== "sticky_note" && s.kind !== "text");
 
   const lines: string[] = ["# Whiteboard Diagram Outline", ""];
 
@@ -91,7 +92,14 @@ export function generateDiagramOutline(state: WhiteboardState): string {
     lines.push("");
   }
 
-  // 4. Summary metrics
+  // 4. Free text on the canvas
+  if (texts.length > 0) {
+    lines.push("## Text");
+    for (const t of texts) lines.push(`- "${t.label?.trim() || "(empty)"}" (at ${t.x}, ${t.y})`);
+    lines.push("");
+  }
+
+  // 5. Summary metrics
   const stats = getDiagramStats(state);
   lines.push("## Summary Stats");
   lines.push(`- Total Elements: ${stats.totalShapes}`);

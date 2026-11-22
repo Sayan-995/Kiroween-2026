@@ -1,12 +1,25 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import type { RoomId } from "@syncengine/contracts";
 import { createWhiteboardClient, type WhiteboardClient } from "../client/whiteboard-client.js";
-import type { WhiteboardState } from "../domain/types.js";
-import type { BoardRole, CanvasKeys, ToolMode } from "./types.js";
-import { PALETTE, inviteLink, newCanvasKeys, roleFromKey } from "./types.js";
+import type { Shape, StyleShapePayload, WhiteboardState } from "../domain/types.js";
+import type { BoardRole, CanvasKeys, DrawStyle, ToolMode } from "./types.js";
+import {
+  DEFAULT_STYLE,
+  colorFor,
+  copyShapes,
+  fromClipboard,
+  inviteLink,
+  isTypingInField,
+  newCanvasKeys,
+  roleFromKey,
+  styleOf,
+  toClipboard,
+} from "./types.js";
 import type { JoinCredentials } from "../server/room-auth.js";
 import { NamePrompt, Notice } from "./components/Gate.js";
-import { Toolbar } from "./components/Toolbar.js";
+import { TOOLS, Toolbar } from "./components/Toolbar.js";
+import { PropertiesPanel } from "./components/PropertiesPanel.js";
+import { ShareDialog } from "./components/ShareDialog.js";
 import { Canvas } from "./components/Canvas.js";
 import { PresenceBar } from "./components/PresenceBar.js";
 import { Scrubber } from "./components/Scrubber.js";
@@ -92,6 +105,7 @@ const Board: React.FC<{
 }> = ({ access, actor, onRefused }) => {
   const { roomId } = access;
   const isViewer = access.role === "observer";
+  const presenceColor = useMemo(() => colorFor(actor), [actor]);
 
   const client: WhiteboardClient = useMemo(() => {
     const params = new URLSearchParams(window.location.search);
@@ -108,39 +122,42 @@ const Board: React.FC<{
     });
   }, [roomId, actor, access]);
 
-  // 3. Mirror state & connection state
+  // Mirror state & connection state
   const [state, setState] = useState<WhiteboardState>(() => client.getState());
   const [headSeq, setHeadSeq] = useState<number>(0);
   const [connectionState, setConnectionState] = useState<string>("connecting");
   const [, setEphemeralTick] = useState<number>(0);
 
-  // 4. Active interaction states
+  // Interaction state
   const [activeTool, setActiveTool] = useState<ToolMode>("select");
-  const [activeColor, setActiveColor] = useState<string>(PALETTE[0]);
-  const [selectedShapeId, setSelectedShapeId] = useState<string | null>(null);
+  const [drawStyle, setDrawStyle] = useState<DrawStyle>(DEFAULT_STYLE);
+  const [selection, setSelection] = useState<string[]>([]);
   const [zoom, setZoom] = useState<number>(1.0);
+  const [isShareOpen, setIsShareOpen] = useState(false);
 
-  // 5. Slice 8: History Scrubber & Summary Modal state
+  // History scrubber & summary
   const [isScrubberOpen, setIsScrubberOpen] = useState(false);
   const [isSummaryOpen, setIsSummaryOpen] = useState(false);
   const [viewingSeq, setViewingSeq] = useState<number | null>(null);
   const [historicalState, setHistoricalState] = useState<WhiteboardState | null>(null);
   const readOnly = isViewer || historicalState !== null;
+  const shownState = historicalState ?? state;
 
-  // Read by the heartbeat so a colour change does not restart the connection (close() is final).
-  const colorRef = useRef(activeColor);
-  useEffect(() => {
-    colorRef.current = activeColor;
-    client.sendPresencePing(activeColor);
-  }, [client, activeColor]);
+  // Shapes a peer deleted drop out of the selection.
+  const selectedIds = useMemo(() => selection.filter((id) => shownState.shapes[id]), [selection, shownState]);
+  const selectedShapes = useMemo(
+    () => selectedIds.map((id) => shownState.shapes[id]).filter((s): s is Shape => s !== undefined),
+    [selectedIds, shownState],
+  );
 
   // Start client and attach listeners
   useEffect(() => {
     client.start();
+    client.sendPresencePing(presenceColor);
 
     // Heartbeat every 2.5s; the re-render also expires stale peers and claim badges.
     const pingInterval = setInterval(() => {
-      client.sendPresencePing(colorRef.current);
+      client.sendPresencePing(presenceColor);
       setEphemeralTick((t) => t + 1);
     }, 2500);
 
@@ -178,7 +195,7 @@ const Board: React.FC<{
       unsubRefused();
       client.close();
     };
-  }, [client, onRefused]);
+  }, [client, onRefused, presenceColor]);
 
   // Scrub history to specific sequence
   const handleScrubTo = useCallback(
@@ -194,7 +211,7 @@ const Board: React.FC<{
         setHistoricalState(res.state);
       }
     },
-    [client, headSeq]
+    [client, headSeq],
   );
 
   const handleViewLive = useCallback(() => {
@@ -209,54 +226,153 @@ const Board: React.FC<{
     handleViewLive();
   }, [client, viewingSeq, headSeq, historicalState, state, handleViewLive]);
 
-  // Handle deleting selected shape
-  const handleDeleteSelected = useCallback(() => {
-    if (readOnly) return;
-    if (selectedShapeId && state.shapes[selectedShapeId]) {
-      void client.deleteShape(selectedShapeId);
-      setSelectedShapeId(null);
+  // ---- Editing the selection ----------------------------------------------------------------------------------
+
+  /** Deletes the selection, plus connectors left with a deleted end. */
+  const deleteSelected = useCallback(() => {
+    if (readOnly || selectedIds.length === 0) return;
+    const gone = new Set(selectedIds);
+    for (const s of Object.values(state.shapes)) {
+      if (s.kind === "connector" && (gone.has(s.fromShapeId) || gone.has(s.toShapeId))) gone.add(s.id);
     }
-  }, [client, readOnly, selectedShapeId, state.shapes]);
+    for (const id of gone) void client.deleteShape(id);
+    setSelection([]);
+  }, [client, readOnly, selectedIds, state.shapes]);
 
-  // Keyboard shortcuts
+  /** Creates copies of `shapes` moved by `offset` and selects them; connectors come after their ends. */
+  const pasteShapes = useCallback(
+    (shapes: readonly Shape[], offset: { x: number; y: number }) => {
+      if (readOnly) return;
+      const copies = copyShapes(shapes, offset, (kind) => `${kind}-${globalThis.crypto.randomUUID()}`);
+      for (const copy of copies) void client.createShape(copy);
+      setSelection(copies.map((c) => c.id));
+    },
+    [client, readOnly],
+  );
+
+  const duplicateSelected = useCallback(() => pasteShapes(selectedShapes, { x: 10, y: 10 }), [pasteShapes, selectedShapes]);
+
+  /** Applies a style change to the selection and makes it the style for the next shapes. */
+  const changeStyle = useCallback(
+    (change: Partial<DrawStyle>) => {
+      setDrawStyle((prev) => ({ ...prev, ...change }));
+      if (readOnly) return;
+      for (const shape of selectedShapes) {
+        const { color, ...line } = change;
+        // Text has only a colour and opacity; a connector's fill is meaningless.
+        const forShape: Omit<StyleShapePayload, "id"> =
+          shape.kind === "text"
+            ? { ...(line.strokeColor !== undefined ? { strokeColor: line.strokeColor } : {}), ...(line.opacity !== undefined ? { opacity: line.opacity } : {}) }
+            : shape.kind === "connector"
+              ? line
+              : { ...line, ...(color !== undefined ? { color } : {}) };
+        if (Object.keys(forShape).length > 0) void client.styleShape(shape.id, forShape);
+      }
+    },
+    [client, readOnly, selectedShapes],
+  );
+
+  // Keyboard shortcuts (ignored while typing in a field)
+  const handleKeyDown = (e: KeyboardEvent) => {
+    if (isTypingInField()) return;
+    const mod = e.ctrlKey || e.metaKey;
+    const key = e.key.toLowerCase();
+
+    if (mod) {
+      if (key === "a") {
+        e.preventDefault();
+        setSelection(Object.keys(shownState.shapes));
+      } else if (key === "d") {
+        e.preventDefault();
+        duplicateSelected();
+      } else if (key === "=" || key === "+") {
+        e.preventDefault();
+        setZoom((z) => Math.min(3.0, z * 1.15));
+      } else if (key === "-") {
+        e.preventDefault();
+        setZoom((z) => Math.max(0.2, z * 0.85));
+      } else if (key === "0") {
+        e.preventDefault();
+        setZoom(1.0);
+      }
+      return;
+    }
+
+    if (key === "escape") {
+      setSelection([]);
+      return;
+    }
+    if (key === "backspace" || key === "delete") {
+      deleteSelected();
+      return;
+    }
+    if (key.startsWith("arrow")) {
+      if (readOnly || selectedShapes.length === 0) return;
+      e.preventDefault();
+      const step = e.shiftKey ? 10 : 1;
+      const dx = key === "arrowleft" ? -step : key === "arrowright" ? step : 0;
+      const dy = key === "arrowup" ? -step : key === "arrowdown" ? step : 0;
+      for (const s of selectedShapes) if (s.kind !== "connector") void client.moveShape(s.id, dx, dy);
+      return;
+    }
+    const tool = TOOLS.find((t) => t.keys.includes(key) && (!t.edit || !readOnly));
+    if (tool) setActiveTool(tool.id);
+  };
+
+  // Copy, cut and paste through the system clipboard, so shapes move between tabs and canvases
+  const typing = isTypingInField;
+  const onCopy = (e: ClipboardEvent) => {
+    if (typing() || selectedShapes.length === 0) return;
+    e.preventDefault();
+    e.clipboardData?.setData("text/plain", toClipboard(selectedShapes));
+  };
+  const onCut = (e: ClipboardEvent) => {
+    if (typing() || selectedShapes.length === 0 || readOnly) return;
+    onCopy(e);
+    deleteSelected();
+  };
+  const onPaste = (e: ClipboardEvent) => {
+    if (typing() || readOnly) return;
+    const shapes = fromClipboard(e.clipboardData?.getData("text/plain") ?? "");
+    if (!shapes || shapes.length === 0) return;
+    e.preventDefault();
+    pasteShapes(shapes, { x: 20, y: 20 });
+  };
+
+  // Listeners are added once and call the latest handlers through a ref. Re-adding them on every render would
+  // drop a listener mid-event whenever another listener re-renders the board first, losing that key press.
+  const handlers = useRef({ handleKeyDown, onCopy, onCut, onPaste });
+  handlers.current = { handleKeyDown, onCopy, onCut, onPaste };
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      // Don't intercept when user is typing in input or textarea
-      if (
-        document.activeElement?.tagName === "INPUT" ||
-        document.activeElement?.tagName === "TEXTAREA"
-      ) {
-        return;
-      }
-
-      switch (e.key.toLowerCase()) {
-        case "v":
-          setActiveTool("select");
-          break;
-        case "r":
-          setActiveTool("rectangle");
-          break;
-        case "o":
-          setActiveTool("ellipse");
-          break;
-        case "s":
-          setActiveTool("sticky_note");
-          break;
-        case "c":
-          setActiveTool("connector");
-          break;
-        case "backspace":
-        case "delete":
-          handleDeleteSelected();
-          break;
-        default:
-          break;
-      }
+    const keydown = (e: KeyboardEvent) => handlers.current.handleKeyDown(e);
+    const copy = (e: ClipboardEvent) => handlers.current.onCopy(e);
+    const cut = (e: ClipboardEvent) => handlers.current.onCut(e);
+    const paste = (e: ClipboardEvent) => handlers.current.onPaste(e);
+    window.addEventListener("keydown", keydown);
+    document.addEventListener("copy", copy);
+    document.addEventListener("cut", cut);
+    document.addEventListener("paste", paste);
+    return () => {
+      window.removeEventListener("keydown", keydown);
+      document.removeEventListener("copy", copy);
+      document.removeEventListener("cut", cut);
+      document.removeEventListener("paste", paste);
     };
+  }, []);
 
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [handleDeleteSelected]);
+  // Properties panel: for the selection, or for the drawing tool about to be used
+  const drawingTool = activeTool === "rectangle" || activeTool === "ellipse" || activeTool === "connector" || activeTool === "text";
+  const panelKinds = selectedShapes.length > 0 ? selectedShapes.map((s) => s.kind) : drawingTool ? [activeTool] : [];
+  const panel =
+    !readOnly && panelKinds.length > 0
+      ? {
+          style: selectedShapes[0] ? styleOf(selectedShapes[0]) : drawStyle,
+          show: {
+            background: panelKinds.some((k) => k === "rectangle" || k === "ellipse" || k === "sticky_note"),
+            lines: panelKinds.some((k) => k === "rectangle" || k === "ellipse" || k === "sticky_note" || k === "connector"),
+          },
+        }
+      : undefined;
 
   return (
     <div
@@ -270,10 +386,6 @@ const Board: React.FC<{
       <Toolbar
         activeTool={activeTool}
         onSelectTool={setActiveTool}
-        activeColor={activeColor}
-        onSelectColor={setActiveColor}
-        selectedShapeId={selectedShapeId}
-        onDeleteSelected={handleDeleteSelected}
         zoom={zoom}
         onZoomIn={() => setZoom((z) => Math.min(3.0, z * 1.15))}
         onZoomOut={() => setZoom((z) => Math.max(0.2, z * 0.85))}
@@ -284,28 +396,55 @@ const Board: React.FC<{
         onToggleScrubber={() => setIsScrubberOpen((o) => !o)}
         onOpenSummary={() => setIsSummaryOpen(true)}
         canEdit={!isViewer}
-        shareLinks={access.shareLinks}
       />
 
-      <PresenceBar
-        localActor={actor}
-        localColor={activeColor}
-        peers={client.getPeerPresence()}
-        connectionState={connectionState}
-      />
+      <div style={{ position: "absolute", top: 16, right: 16, display: "flex", alignItems: "center", gap: 10, zIndex: 100 }}>
+        <PresenceBar localActor={actor} localColor={presenceColor} peers={client.getPeerPresence()} connectionState={connectionState} />
+        {access.shareLinks && (
+          <button
+            type="button"
+            onClick={() => setIsShareOpen(true)}
+            style={{
+              padding: "9px 16px",
+              borderRadius: 10,
+              border: "none",
+              backgroundColor: "#6965db",
+              color: "#ffffff",
+              fontWeight: 600,
+              fontSize: 14,
+              cursor: "pointer",
+              boxShadow: "0 4px 12px rgba(105, 101, 219, 0.3)",
+            }}
+          >
+            Share
+          </button>
+        )}
+      </div>
+
+      {panel && (
+        <PropertiesPanel
+          style={panel.style}
+          show={panel.show}
+          onChange={changeStyle}
+          actions={selectedShapes.length > 0 ? { onDuplicate: duplicateSelected, onDelete: deleteSelected } : undefined}
+        />
+      )}
 
       <Canvas
         client={client}
-        state={historicalState ?? state}
+        state={shownState}
         activeTool={historicalState ? "select" : activeTool}
         onToolChange={setActiveTool}
-        activeColor={activeColor}
-        selectedShapeId={selectedShapeId}
-        onSelectShape={setSelectedShapeId}
+        drawStyle={drawStyle}
+        presenceColor={presenceColor}
+        selectedIds={selectedIds}
+        onSelect={setSelection}
         zoom={zoom}
         onZoomChange={setZoom}
         readOnly={readOnly}
       />
+
+      {isShareOpen && access.shareLinks && <ShareDialog links={access.shareLinks} onClose={() => setIsShareOpen(false)} />}
 
       {isScrubberOpen && (
         <Scrubber
@@ -322,12 +461,7 @@ const Board: React.FC<{
         />
       )}
 
-      {isSummaryOpen && (
-        <SummaryModal
-          state={historicalState ?? state}
-          onClose={() => setIsSummaryOpen(false)}
-        />
-      )}
+      {isSummaryOpen && <SummaryModal state={shownState} onClose={() => setIsSummaryOpen(false)} />}
     </div>
   );
 };

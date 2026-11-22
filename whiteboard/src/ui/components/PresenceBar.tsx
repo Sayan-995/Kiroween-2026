@@ -34,9 +34,6 @@ export const PresenceBar: React.FC<PresenceBarProps> = ({
   return (
     <div
       style={{
-        position: "absolute",
-        top: 16,
-        right: 16,
         display: "flex",
         alignItems: "center",
         gap: 8,
@@ -44,7 +41,6 @@ export const PresenceBar: React.FC<PresenceBarProps> = ({
         padding: "6px 12px",
         borderRadius: 24,
         boxShadow: "0 4px 16px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.05)",
-        zIndex: 100,
         border: "1px solid #e2e8f0",
       }}
     >

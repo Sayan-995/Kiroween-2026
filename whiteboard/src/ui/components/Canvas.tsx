@@ -1,10 +1,23 @@
 import React, { useRef, useState, useEffect, useCallback } from "react";
 import type { WhiteboardClient } from "../../client/whiteboard-client.js";
 import type { Shape, WhiteboardState } from "../../domain/types.js";
-import type { ConnectingState, ToolMode } from "../types.js";
-import { claimOutcome, connectorStep, passesThrottle, resizeBox, type Box, type ResizeHandle } from "../types.js";
+import type { ConnectingState, DrawStyle, ToolMode } from "../types.js";
+import {
+  claimOutcome,
+  connectorStep,
+  isTypingInField,
+  dashArray,
+  dragBox,
+  isClick,
+  passesThrottle,
+  resizeBox,
+  shapesInBox,
+  styleOf,
+  type Box,
+  type ResizeHandle,
+} from "../types.js";
 import { isClaimActive } from "../../domain/app.js";
-import { ShapeItem } from "./ShapeItem.js";
+import { ShapeItem, TEXT_FONT_FAMILY, TEXT_FONT_SIZE, TEXT_LINE_HEIGHT } from "./ShapeItem.js";
 import { GhostPreview } from "./GhostPreview.js";
 import { Cursors } from "./Cursors.js";
 
@@ -13,13 +26,32 @@ export interface CanvasProps {
   readonly state: WhiteboardState;
   readonly activeTool: ToolMode;
   readonly onToolChange: (tool: ToolMode) => void;
-  readonly activeColor: string;
-  readonly selectedShapeId: string | null;
-  readonly onSelectShape: (id: string | null) => void;
+  /** Style new shapes, text and arrows are drawn with. */
+  readonly drawStyle: DrawStyle;
+  /** This person's colour for their cursor as peers see it. */
+  readonly presenceColor: string;
+  readonly selectedIds: readonly string[];
+  readonly onSelect: (ids: string[]) => void;
   readonly zoom: number;
   readonly onZoomChange: (zoom: number) => void;
-  /** Viewers: the canvas submits no actions. */
+  /** Viewers and history view: the canvas submits no actions. */
   readonly readOnly: boolean;
+}
+
+type Point = { x: number; y: number };
+
+/** Text being typed: a new text item at a point, or the text of an existing shape. */
+type TextEdit = { readonly mode: "new"; readonly at: Point } | { readonly mode: "edit"; readonly id: string };
+
+/** Size of `text` in the canvas text font; empty text still gets room for a caret. */
+function measureText(ctx: CanvasRenderingContext2D | null, text: string): { width: number; height: number } {
+  const lines = text.split("\n");
+  let width = TEXT_FONT_SIZE / 2;
+  if (ctx) {
+    ctx.font = `${TEXT_FONT_SIZE}px ${TEXT_FONT_FAMILY}`;
+    for (const line of lines) width = Math.max(width, ctx.measureText(line).width);
+  }
+  return { width: Math.ceil(width) + 2, height: Math.ceil(lines.length * TEXT_FONT_SIZE * TEXT_LINE_HEIGHT) };
 }
 
 export const Canvas: React.FC<CanvasProps> = ({
@@ -27,9 +59,10 @@ export const Canvas: React.FC<CanvasProps> = ({
   state,
   activeTool,
   onToolChange,
-  activeColor,
-  selectedShapeId,
-  onSelectShape,
+  drawStyle,
+  presenceColor,
+  selectedIds,
+  onSelect,
   zoom,
   onZoomChange,
   readOnly,
@@ -37,39 +70,62 @@ export const Canvas: React.FC<CanvasProps> = ({
   const svgRef = useRef<SVGSVGElement | null>(null);
 
   // Pan & Viewport state
-  const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [pan, setPan] = useState<Point>({ x: 0, y: 0 });
   const [isPanning, setIsPanning] = useState(false);
-  const [panStart, setPanStart] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [panStart, setPanStart] = useState<Point>({ x: 0, y: 0 });
+  const [spaceDown, setSpaceDown] = useState(false);
 
-  // Dragging shape state
+  // Moving the selected shapes together
   const [dragging, setDragging] = useState<{
-    shapeId: string;
-    startCanvasPointer: { x: number; y: number };
-    initialShapePos: { x: number; y: number };
-    currentPos: { x: number; y: number };
+    ids: string[];
+    start: Point;
+    offset: Point;
+    /** Clicking one shape of a multi-selection without moving narrows the selection to it. */
+    clickedId: string;
   } | null>(null);
 
   // Connector drawing state; connectStart is where it began, to tell a click from a drag-and-drop.
   const [connecting, setConnecting] = useState<ConnectingState | null>(null);
-  const connectStart = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const connectStart = useRef<Point>({ x: 0, y: 0 });
 
   // Resize via a handle or edge of the selected shape
   const [resizing, setResizing] = useState<{
     shapeId: string;
     handle: ResizeHandle;
-    startCanvasPointer: { x: number; y: number };
+    startCanvasPointer: Point;
     initialBox: Box;
     currentBox: Box;
   } | null>(null);
 
+  // Drawing a rectangle or ellipse by dragging out its box
+  const [creating, setCreating] = useState<{ kind: "rectangle" | "ellipse"; start: Point; current: Point; square: boolean } | null>(null);
+
+  // Selection box on empty canvas; `base` is the selection kept when Shift adds to it
+  const [marquee, setMarquee] = useState<{ start: Point; current: Point; base: readonly string[] } | null>(null);
+
+  // Text editor, and the text typed so far
+  const [textEdit, setTextEdit] = useState<TextEdit | null>(null);
+  const [textDraft, setTextDraft] = useState("");
+  const textEditRef = useRef<TextEdit | null>(null);
+  textEditRef.current = textEdit;
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const measureCtx = useRef<CanvasRenderingContext2D | null>(null);
+  const measure = (text: string) => {
+    measureCtx.current ??= document.createElement("canvas").getContext("2d");
+    return measureText(measureCtx.current, text);
+  };
+
+  // Focus after the press has finished; focusing during pointerdown loses to the browser's own focus change.
   useEffect(() => {
-    if (!connecting) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setConnecting(null);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [connecting]);
+    if (!textEdit) return;
+    const frame = requestAnimationFrame(() => {
+      const el = textareaRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [textEdit]);
 
   // The press whose claim is in flight; pointer-up marks it released so a late grant is given back.
   const pressRef = useRef<{ released: boolean } | null>(null);
@@ -78,9 +134,32 @@ export const Canvas: React.FC<CanvasProps> = ({
   const lastCursorSent = useRef(Number.NEGATIVE_INFINITY);
   const lastPreviewSent = useRef(Number.NEGATIVE_INFINITY);
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === " " && !isTypingInField()) {
+        e.preventDefault();
+        setSpaceDown(true);
+      }
+      if (e.key === "Escape") {
+        setConnecting(null);
+        setCreating(null);
+        setMarquee(null);
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === " ") setSpaceDown(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+    };
+  }, []);
+
   // Convert screen coordinates to canvas space
   const screenToCanvas = useCallback(
-    (clientX: number, clientY: number): { x: number; y: number } => {
+    (clientX: number, clientY: number): Point => {
       if (!svgRef.current) return { x: 0, y: 0 };
       const rect = svgRef.current.getBoundingClientRect();
       return {
@@ -88,7 +167,7 @@ export const Canvas: React.FC<CanvasProps> = ({
         y: Math.round((clientY - rect.top - pan.y) / zoom),
       };
     },
-    [pan, zoom]
+    [pan, zoom],
   );
 
   // Wheel zoom / trackpad pan
@@ -125,78 +204,112 @@ export const Canvas: React.FC<CanvasProps> = ({
     return () => svg.removeEventListener("wheel", handleWheel);
   }, [zoom, onZoomChange]);
 
+  const startPan = (e: React.PointerEvent) => {
+    setIsPanning(true);
+    setPanStart({ x: e.clientX - pan.x, y: e.clientY - pan.y });
+  };
+
+  // ---- Text editing -------------------------------------------------------------------------------------------
+
+  const openText = (edit: TextEdit) => {
+    if (readOnly) return;
+    setTextDraft(edit.mode === "edit" ? state.shapes[edit.id]?.label ?? "" : "");
+    setTextEdit(edit);
+  };
+
+  /** Saves the open text editor once; blur and an outside click can both ask for it. */
+  const commitText = () => {
+    const edit = textEditRef.current;
+    if (!edit) return;
+    textEditRef.current = null;
+    setTextEdit(null);
+    const text = textDraft.replace(/\s+$/, "");
+    if (edit.mode === "new") {
+      if (!text) return;
+      const size = measure(text);
+      const id = `text-${globalThis.crypto.randomUUID()}`;
+      void client.createShape({
+        id,
+        kind: "text",
+        x: edit.at.x,
+        y: edit.at.y,
+        ...size,
+        color: "transparent",
+        strokeColor: drawStyle.strokeColor,
+        opacity: drawStyle.opacity,
+        label: text,
+        createdAt: Date.now(),
+        createdBy: client.actor,
+      });
+      onSelect([id]);
+      onToolChange("select");
+      return;
+    }
+    const shape = state.shapes[edit.id];
+    if (!shape) return;
+    if (shape.kind === "text") {
+      // An emptied text item is removed, as in Excalidraw.
+      if (!text) {
+        void client.deleteShape(shape.id);
+        return;
+      }
+      if (text !== shape.label) void client.labelShape(shape.id, text);
+      const size = measure(text);
+      if (size.width !== shape.width || size.height !== shape.height) void client.resizeShape(shape.id, size.width, size.height);
+      return;
+    }
+    if (text !== (shape.label ?? "")) void client.labelShape(shape.id, text);
+  };
+
+  // ---- Pointer handling ---------------------------------------------------------------------------------------
+
+  /** What the active drawing tool does on a press at `pos` (on empty canvas or on top of a shape). */
+  const startToolAction = (pos: Point, onShape?: Shape): boolean => {
+    if (readOnly) return false;
+    if (activeTool === "text" && onShape && onShape.kind !== "connector" && onShape.kind !== "sticky_note") {
+      openText({ mode: "edit", id: onShape.id });
+      return true;
+    }
+    if (activeTool === "rectangle" || activeTool === "ellipse") {
+      setCreating({ kind: activeTool, start: pos, current: pos, square: false });
+      return true;
+    }
+    if (activeTool === "text") {
+      openText({ mode: "new", at: pos });
+      return true;
+    }
+    return false;
+  };
+
   // Pointer Down on background
   const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
-    // A press on empty canvas ends an unfinished connector (presses on shapes are handled by the shape).
+    // A press on empty canvas ends an unfinished connector or text (presses on shapes are handled by the shape).
     if (connecting) {
       setConnecting(null);
       return;
     }
-
-    // Middle click, alt+click, or left-click on empty background with select tool starts pan
-    if (e.button === 1 || e.altKey || (e.button === 0 && e.target === svgRef.current && activeTool === "select")) {
-      setIsPanning(true);
-      setPanStart({ x: e.clientX - pan.x, y: e.clientY - pan.y });
-      onSelectShape(null);
+    if (textEditRef.current) {
+      commitText();
       return;
     }
 
-    if (e.button !== 0 || readOnly) return;
+    if (e.button === 1 || e.altKey || spaceDown || activeTool === "hand") {
+      startPan(e);
+      return;
+    }
+    if (e.button !== 0) return;
 
     const pos = screenToCanvas(e.clientX, e.clientY);
-
-    // Create shapes
-    if (activeTool === "rectangle") {
-      const id = `rect-${globalThis.crypto.randomUUID()}`;
-      void client.createShape({
-        id,
-        kind: "rectangle",
-        x: pos.x - 70,
-        y: pos.y - 45,
-        width: 140,
-        height: 90,
-        color: activeColor,
-        createdAt: Date.now(),
-        createdBy: client.actor,
-      });
-      onSelectShape(id);
-      onToolChange("select");
-    } else if (activeTool === "ellipse") {
-      const id = `ellipse-${globalThis.crypto.randomUUID()}`;
-      void client.createShape({
-        id,
-        kind: "ellipse",
-        x: pos.x - 65,
-        y: pos.y - 40,
-        width: 130,
-        height: 80,
-        color: activeColor,
-        createdAt: Date.now(),
-        createdBy: client.actor,
-      });
-      onSelectShape(id);
-      onToolChange("select");
-    } else if (activeTool === "sticky_note") {
-      const id = `sticky-${globalThis.crypto.randomUUID()}`;
-      void client.createShape({
-        id,
-        kind: "sticky_note",
-        x: pos.x - 70,
-        y: pos.y - 70,
-        width: 140,
-        height: 140,
-        color: activeColor === "#3b82f6" ? "#fef08a" : activeColor,
-        createdAt: Date.now(),
-        createdBy: client.actor,
-      });
-      onSelectShape(id);
-      onToolChange("select");
+    if (activeTool === "select") {
+      setMarquee({ start: pos, current: pos, base: e.shiftKey ? selectedIds : [] });
+      if (!e.shiftKey) onSelect([]);
+      return;
     }
+    startToolAction(pos);
   };
 
   // Pointer Move
   const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
-    // 1. Pan movement
     if (isPanning) {
       setPan({
         x: e.clientX - panStart.x,
@@ -219,32 +332,36 @@ export const Canvas: React.FC<CanvasProps> = ({
       return;
     }
 
-    // 2. Dragging shape
+    if (creating) {
+      setCreating((prev) => (prev ? { ...prev, current: pos, square: e.shiftKey } : null));
+      return;
+    }
+
+    if (marquee) {
+      setMarquee((prev) => (prev ? { ...prev, current: pos } : null));
+      return;
+    }
+
     if (dragging) {
-      const dx = pos.x - dragging.startCanvasPointer.x;
-      const dy = pos.y - dragging.startCanvasPointer.y;
-      const newX = dragging.initialShapePos.x + dx;
-      const newY = dragging.initialShapePos.y + dy;
-
-      setDragging((prev) => (prev ? { ...prev, currentPos: { x: newX, y: newY } } : null));
-
+      const offset = { x: pos.x - dragging.start.x, y: pos.y - dragging.start.y };
+      setDragging((prev) => (prev ? { ...prev, offset } : null));
       // Throttled so drag_end and presence pings are not dropped by the room's ephemeral rate limit.
-      if (passesThrottle(lastPreviewSent.current, e.timeStamp)) {
+      // shortcut: peers get a ghost only for a single dragged shape; send one combined preview if group ghosts matter.
+      const only = dragging.ids.length === 1 ? state.shapes[dragging.ids[0]!] : undefined;
+      if (only && passesThrottle(lastPreviewSent.current, e.timeStamp)) {
         lastPreviewSent.current = e.timeStamp;
-        client.sendDragPreview(dragging.shapeId, newX, newY);
+        client.sendDragPreview(only.id, only.x + offset.x, only.y + offset.y);
       }
       return;
     }
 
-    // 3. Connector drawing
     if (connecting) {
       setConnecting((prev) => (prev ? { ...prev, currentPos: pos } : null));
     }
 
-    // 4. Cursor presence emission
     if (passesThrottle(lastCursorSent.current, e.timeStamp)) {
       lastCursorSent.current = e.timeStamp;
-      client.sendCursor(pos.x, pos.y, activeColor);
+      client.sendCursor(pos.x, pos.y, presenceColor);
     }
   };
 
@@ -270,6 +387,34 @@ export const Canvas: React.FC<CanvasProps> = ({
       return;
     }
 
+    if (creating) {
+      const { kind, start, current, square } = creating;
+      setCreating(null);
+      // A click draws nothing; only a drag makes a shape.
+      if (isClick(start, current)) return;
+      const id = `${kind === "rectangle" ? "rect" : "ellipse"}-${globalThis.crypto.randomUUID()}`;
+      void client.createShape({
+        id,
+        kind,
+        ...dragBox(start, current, square),
+        ...drawStyle,
+        createdAt: Date.now(),
+        createdBy: client.actor,
+      });
+      onSelect([id]);
+      onToolChange("select");
+      return;
+    }
+
+    if (marquee) {
+      const { start, current, base } = marquee;
+      setMarquee(null);
+      if (isClick(start, current)) return;
+      const picked = shapesInBox(state.shapes, dragBox(start, current));
+      onSelect([...new Set([...base, ...picked])]);
+      return;
+    }
+
     if (resizing) {
       const { shapeId, initialBox: a, currentBox: b } = resizing;
       setResizing(null);
@@ -282,52 +427,65 @@ export const Canvas: React.FC<CanvasProps> = ({
     }
 
     if (dragging) {
-      const pos = screenToCanvas(e.clientX, e.clientY);
-      const dx = pos.x - dragging.startCanvasPointer.x;
-      const dy = pos.y - dragging.startCanvasPointer.y;
-
-      const shapeId = dragging.shapeId;
+      const { ids, offset, clickedId } = dragging;
       setDragging(null);
-
-      // Settle move in authoritative ledger and release claim
-      await client.endDrag(shapeId, dx, dy);
+      if (offset.x === 0 && offset.y === 0 && selectedIds.length > 1 && !e.shiftKey) onSelect([clickedId]);
+      // Each shape settles with one move (when it moved) and gives its claim back.
+      await Promise.all(ids.map((id) => client.endDrag(id, offset.x, offset.y)));
     }
   };
 
-  // Start dragging a shape
-  const handleSelectShape = async (e: React.PointerEvent, shape: Shape) => {
+  // Press on a shape: select it (Shift toggles), then move the whole selection
+  const handleShapePointerDown = async (e: React.PointerEvent, shape: Shape) => {
     e.stopPropagation();
     if (connecting) {
       finishConnector(shape, false, 0);
       return;
     }
-    onSelectShape(shape.id);
+    if (textEditRef.current) commitText();
+    if (e.button === 1 || spaceDown || activeTool === "hand") {
+      startPan(e);
+      return;
+    }
+    if (e.button !== 0) return;
 
-    if (readOnly || activeTool !== "select" || shape.kind === "connector") return;
+    const pos = screenToCanvas(e.clientX, e.clientY);
+    // Drawing tools draw on top of shapes, as on empty canvas.
+    if (activeTool !== "select") {
+      startToolAction(pos, shape);
+      return;
+    }
+
+    if (e.shiftKey) {
+      onSelect(selectedIds.includes(shape.id) ? selectedIds.filter((id) => id !== shape.id) : [...selectedIds, shape.id]);
+      return;
+    }
+    const selection = selectedIds.includes(shape.id) ? [...selectedIds] : [shape.id];
+    if (!selectedIds.includes(shape.id)) onSelect(selection);
+    if (readOnly) return;
+
+    // Connectors follow their ends, so only boxes, ellipses and text are moved.
+    const movable = selection.filter((id) => {
+      const s = state.shapes[id];
+      return s !== undefined && s.kind !== "connector";
+    });
+    if (movable.length === 0) return;
 
     // The server decides whether a peer's claim still blocks (TTL, host override).
-    const pos = screenToCanvas(e.clientX, e.clientY);
     const press = { released: false };
     pressRef.current = press;
-    const claimRes = await client.startDrag(shape.id);
-    switch (claimOutcome(claimRes.ok, press.released)) {
-      case "drag":
-        setDragging({
-          shapeId: shape.id,
-          startCanvasPointer: pos,
-          initialShapePos: { x: shape.x, y: shape.y },
-          currentPos: { x: shape.x, y: shape.y },
-        });
-        break;
-      case "release":
-        void client.releaseElement(shape.id);
-        break;
-      case "none":
-        break;
-    }
+    const results = await Promise.all(movable.map((id) => client.startDrag(id)));
+    const granted: string[] = [];
+    results.forEach((res, i) => {
+      const id = movable[i]!;
+      const outcome = claimOutcome(res.ok, press.released);
+      if (outcome === "drag") granted.push(id);
+      else if (outcome === "release") void client.releaseElement(id);
+    });
+    if (granted.length > 0) setDragging({ ids: granted, start: pos, offset: { x: 0, y: 0 }, clickedId: shape.id });
   };
 
-  // Start resizing from the selected shape's corner handle; claimed like a drag so peers cannot edit it meanwhile.
+  // Start resizing from a handle of the one selected shape; claimed like a drag so peers cannot edit it meanwhile.
   const handleStartResize = async (e: React.PointerEvent, shape: Shape, handle: ResizeHandle) => {
     e.stopPropagation();
     if (readOnly || shape.kind === "connector") return;
@@ -350,10 +508,18 @@ export const Canvas: React.FC<CanvasProps> = ({
     }
   };
 
-  // Start connector from shape
-  const handleStartConnectorFrom = (shapeId: string, point: { x: number; y: number }) => {
+  // Double-click: edit a shape's text, or start a text item on empty canvas
+  const handleDoubleClick = (e: React.MouseEvent<SVGSVGElement>) => {
+    if (e.target !== svgRef.current || readOnly) return;
+    openText({ mode: "new", at: screenToCanvas(e.clientX, e.clientY) });
+  };
+
+  // ---- Connectors ---------------------------------------------------------------------------------------------
+
+  /** `pressAt` is where the pointer went down, to tell a click (keep waiting) from a drag-and-drop on release. */
+  const handleStartConnectorFrom = (shapeId: string, point: Point, pressAt: Point = point) => {
     if (readOnly) return;
-    connectStart.current = point;
+    connectStart.current = pressAt;
     setConnecting({
       fromShapeId: shapeId,
       currentPos: point,
@@ -368,13 +534,15 @@ export const Canvas: React.FC<CanvasProps> = ({
   };
 
   // With the connector tool, a press on a shape starts a connector from its centre, or completes the open one.
-  const handleConnectorToolPress = (shape: Shape) => {
+  const handleConnectorToolPress = (e: React.PointerEvent, shape: Shape) => {
     if (readOnly) return;
     if (connecting) finishConnector(shape, false, 0);
-    else handleStartConnectorFrom(shape.id, { x: shape.x + shape.width / 2, y: shape.y + shape.height / 2 });
+    else {
+      const centre = { x: shape.x + shape.width / 2, y: shape.y + shape.height / 2 };
+      handleStartConnectorFrom(shape.id, centre, screenToCanvas(e.clientX, e.clientY));
+    }
   };
 
-  // Complete connector to target shape
   const handleEndConnectorTo = (targetShapeId: string) => {
     if (readOnly) return;
     if (connecting && connecting.fromShapeId !== targetShapeId) {
@@ -395,7 +563,12 @@ export const Canvas: React.FC<CanvasProps> = ({
         y: minY,
         width: Math.max(1, maxX - minX),
         height: Math.max(1, maxY - minY),
-        color: activeColor,
+        // A connector's `color` is its line colour.
+        color: drawStyle.strokeColor,
+        strokeColor: drawStyle.strokeColor,
+        strokeWidth: drawStyle.strokeWidth,
+        strokeStyle: drawStyle.strokeStyle,
+        opacity: drawStyle.opacity,
         createdAt: Date.now(),
         createdBy: client.actor,
       });
@@ -409,131 +582,192 @@ export const Canvas: React.FC<CanvasProps> = ({
     void client.labelShape(shapeId, label);
   };
 
-  // Resolve shape for rendering (override with local live drag position if dragging)
+  // ---- Rendering ----------------------------------------------------------------------------------------------
+
+  // Shapes as drawn now: local drag offset and resize box applied before the server confirms them.
+  const dragged = new Set(dragging?.ids ?? []);
   const renderShapes = Object.values(state.shapes).map((s) => {
-    if (dragging && dragging.shapeId === s.id && s.kind !== "connector") {
-      return {
-        ...s,
-        x: dragging.currentPos.x,
-        y: dragging.currentPos.y,
-      };
-    }
-    if (resizing && resizing.shapeId === s.id && s.kind !== "connector") {
-      return { ...s, ...resizing.currentBox };
-    }
+    if (dragging && dragged.has(s.id)) return { ...s, x: s.x + dragging.offset.x, y: s.y + dragging.offset.y };
+    if (resizing && resizing.shapeId === s.id && s.kind !== "connector") return { ...s, ...resizing.currentBox };
     return s;
   });
   const renderedById = new Map(renderShapes.map((s) => [s.id, s]));
+  const singleSelected = selectedIds.length === 1 ? selectedIds[0] : undefined;
+  const editingId = textEdit?.mode === "edit" ? textEdit.id : undefined;
+
+  const cursor = isPanning
+    ? "grabbing"
+    : spaceDown || activeTool === "hand"
+      ? "grab"
+      : activeTool === "text"
+        ? "text"
+        : activeTool === "select"
+          ? "default"
+          : "crosshair";
+
+  // Text editor geometry: free text grows with its content; text in a shape fills the shape and is centred.
+  const editorShape = editingId ? renderedById.get(editingId) : undefined;
+  const draftSize = measure(textDraft);
+  const editor = !textEdit
+    ? undefined
+    : textEdit.mode === "new" || editorShape?.kind === "text"
+      ? {
+          x: textEdit.mode === "new" ? textEdit.at.x : editorShape!.x,
+          y: textEdit.mode === "new" ? textEdit.at.y : editorShape!.y,
+          width: draftSize.width + TEXT_FONT_SIZE,
+          height: draftSize.height,
+          center: false,
+          color: textEdit.mode === "new" ? drawStyle.strokeColor : styleOf(editorShape!).strokeColor,
+        }
+      : editorShape
+        ? {
+            x: editorShape.x,
+            y: editorShape.y,
+            width: editorShape.width,
+            height: editorShape.height,
+            center: true,
+            color: styleOf(editorShape).strokeColor,
+          }
+        : undefined;
+
+  const previewBox = creating ? dragBox(creating.start, creating.current, creating.square) : undefined;
+  const marqueeBox = marquee ? dragBox(marquee.start, marquee.current) : undefined;
 
   return (
     <svg
       ref={svgRef}
+      role="application"
+      aria-label="Whiteboard canvas"
       style={{
         width: "100%",
         height: "100%",
         display: "block",
-        backgroundColor: "#f8fafc",
-        cursor: isPanning ? "grabbing" : activeTool === "select" ? "default" : "crosshair",
+        backgroundColor: "#ffffff",
+        cursor,
         touchAction: "none",
       }}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
-      onPointerLeave={handlePointerUp}
+      // Leaving the canvas (window edge, toolbar, panel) ends a drag, but an arrow waiting for its second click stays.
+      onPointerLeave={(e) => {
+        if (!connecting) void handlePointerUp(e);
+      }}
+      onDoubleClick={handleDoubleClick}
     >
       <defs>
-        {/* Subtle grid pattern */}
-        <pattern id="grid-dots" width={24} height={24} patternUnits="userSpaceOnUse">
-          <circle cx={2} cy={2} r={1} fill="#cbd5e1" />
-        </pattern>
-        {/* Connector arrow marker */}
-        <marker
-          id="arrowhead"
-          markerWidth={10}
-          markerHeight={7}
-          refX={9}
-          refY={3.5}
-          orient="auto"
-        >
-          <polygon points="0 0, 10 3.5, 0 7" fill="#64748b" />
+        {/* The arrowhead takes the colour of the line it ends */}
+        <marker id="arrowhead" markerWidth={10} markerHeight={7} refX={9} refY={3.5} orient="auto">
+          <polygon points="0 0, 10 3.5, 0 7" fill="context-stroke" />
         </marker>
       </defs>
 
-      {/* Grid background */}
-      <rect width="100%" height="100%" fill="url(#grid-dots)" pointerEvents="none" />
-
-      {/* Canvas Viewport Group */}
       <g transform={`translate(${pan.x}, ${pan.y}) scale(${zoom})`}>
         {/* 1. Connectors first so geometric shapes render on top */}
         {renderShapes
           .filter((s) => s.kind === "connector")
-          .map((shape) => {
-            // Live positions, so a connector follows a shape while it is dragged or resized.
-            const fromShape = renderedById.get(shape.fromShapeId);
-            const toShape = renderedById.get(shape.toShapeId);
-            return (
-              <ShapeItem
-                key={shape.id}
-                shape={shape}
-                isSelected={selectedShapeId === shape.id}
-                isConnectorMode={activeTool === "connector"}
-                readOnly={readOnly}
-                isClaimedByPeer={false}
-                onSelect={(e) => handleSelectShape(e, shape)}
-                onStartConnectorFrom={handleStartConnectorFrom}
-                onEndConnectorTo={handleEndConnectorTo}
-                onUpdateLabel={handleUpdateLabel}
-                fromShape={fromShape}
-                toShape={toShape}
-              />
-            );
-          })}
+          .map((shape) => (
+            <ShapeItem
+              key={shape.id}
+              shape={shape}
+              isSelected={selectedIds.includes(shape.id)}
+              showHandles={false}
+              isConnectorMode={activeTool === "connector"}
+              readOnly={readOnly}
+              isEditingText={false}
+              isClaimedByPeer={false}
+              zoom={zoom}
+              onPointerDown={(e) => void handleShapePointerDown(e, shape)}
+              onStartConnectorFrom={handleStartConnectorFrom}
+              onConnectorToolPress={(e) => handleConnectorToolPress(e, shape)}
+              onUpdateLabel={handleUpdateLabel}
+              fromShape={shape.kind === "connector" ? renderedById.get(shape.fromShapeId) : undefined}
+              toShape={shape.kind === "connector" ? renderedById.get(shape.toShapeId) : undefined}
+            />
+          ))}
 
-        {/* 2. Geometric Shapes */}
+        {/* 2. Boxes, ellipses and text */}
         {renderShapes
           .filter((s) => s.kind !== "connector")
           .map((shape) => {
             const claim = state.claims[shape.id];
             // Display only: wall clock vs the claim's server time, so an abandoned claim stops showing a lock.
             const isClaimedByPeer = Boolean(
-              claim && claim.actor !== client.actor && isClaimActive(claim, { time: Date.now() })
+              claim && claim.actor !== client.actor && isClaimActive(claim, { time: Date.now() }),
             );
             return (
               <ShapeItem
                 key={shape.id}
                 shape={shape}
-                isSelected={selectedShapeId === shape.id}
+                isSelected={selectedIds.includes(shape.id)}
+                // Text sizes itself to its content, so it gets no resize handles.
+                showHandles={singleSelected === shape.id && shape.kind !== "text" && activeTool === "select" && !editingId}
                 isConnectorMode={activeTool === "connector"}
                 readOnly={readOnly}
+                isEditingText={editingId === shape.id}
                 isClaimedByPeer={isClaimedByPeer}
                 peerClaimant={claim?.actor}
-                onSelect={(e) => handleSelectShape(e, shape)}
+                onPointerDown={(e) => void handleShapePointerDown(e, shape)}
+                onDoubleClick={shape.kind === "sticky_note" ? undefined : () => openText({ mode: "edit", id: shape.id })}
                 onStartResize={(e, handle) => void handleStartResize(e, shape, handle)}
                 zoom={zoom}
                 onStartConnectorFrom={handleStartConnectorFrom}
-                onEndConnectorTo={() => handleConnectorToolPress(shape)}
+                onConnectorToolPress={(e) => handleConnectorToolPress(e, shape)}
                 onUpdateLabel={handleUpdateLabel}
               />
             );
           })}
 
-        {/* 3. Ghost Drag Previews from other peers */}
+        {/* 3. Shape being drawn */}
+        {previewBox && creating && (
+          <g opacity={drawStyle.opacity / 100} style={{ pointerEvents: "none" }}>
+            {creating.kind === "rectangle" ? (
+              <rect
+                {...previewBox}
+                rx={Math.min(8, previewBox.width / 4, previewBox.height / 4)}
+                fill={drawStyle.color}
+                stroke={drawStyle.strokeColor}
+                strokeWidth={drawStyle.strokeWidth}
+                strokeDasharray={dashArray(drawStyle.strokeStyle, drawStyle.strokeWidth)}
+              />
+            ) : (
+              <ellipse
+                cx={previewBox.x + previewBox.width / 2}
+                cy={previewBox.y + previewBox.height / 2}
+                rx={previewBox.width / 2}
+                ry={previewBox.height / 2}
+                fill={drawStyle.color}
+                stroke={drawStyle.strokeColor}
+                strokeWidth={drawStyle.strokeWidth}
+                strokeDasharray={dashArray(drawStyle.strokeStyle, drawStyle.strokeWidth)}
+              />
+            )}
+          </g>
+        )}
+
+        {/* 4. Selection box */}
+        {marqueeBox && (
+          <rect
+            {...marqueeBox}
+            fill="rgba(105, 101, 219, 0.08)"
+            stroke="#6965db"
+            strokeWidth={1 / zoom}
+            strokeDasharray={`${4 / zoom} ${3 / zoom}`}
+            style={{ pointerEvents: "none" }}
+          />
+        )}
+
+        {/* 5. Ghost Drag Previews from other peers */}
         <GhostPreview previews={client.getPeerDragPreviews()} shapes={state.shapes} />
 
-        {/* 4. Live Multi-User Cursors */}
+        {/* 6. Live Multi-User Cursors */}
         <Cursors cursors={client.getPeerCursors()} />
 
-        {/* 5. Active Connector Drag Preview Line */}
+        {/* 7. Active Connector Drag Preview Line */}
         {connecting && (
           <line
-            x1={
-              (state.shapes[connecting.fromShapeId]?.x ?? 0) +
-              (state.shapes[connecting.fromShapeId]?.width ?? 0) / 2
-            }
-            y1={
-              (state.shapes[connecting.fromShapeId]?.y ?? 0) +
-              (state.shapes[connecting.fromShapeId]?.height ?? 0) / 2
-            }
+            x1={(state.shapes[connecting.fromShapeId]?.x ?? 0) + (state.shapes[connecting.fromShapeId]?.width ?? 0) / 2}
+            y1={(state.shapes[connecting.fromShapeId]?.y ?? 0) + (state.shapes[connecting.fromShapeId]?.height ?? 0) / 2}
             x2={connecting.currentPos.x}
             y2={connecting.currentPos.y}
             stroke="#3b82f6"
@@ -542,6 +776,48 @@ export const Canvas: React.FC<CanvasProps> = ({
             markerEnd="url(#arrowhead)"
             style={{ pointerEvents: "none" }}
           />
+        )}
+
+        {/* 8. Text editor: plain text typed in place, no box around it */}
+        {textEdit && editor && (
+          <foreignObject x={editor.x} y={editor.y} width={editor.width} height={editor.height} style={{ overflow: "visible" }}>
+            <textarea
+              ref={textareaRef}
+              aria-label="Text"
+              value={textDraft}
+              wrap={editor.center ? "soft" : "off"}
+              onChange={(e) => setTextDraft(e.target.value)}
+              onPointerDown={(e) => e.stopPropagation()}
+              onDoubleClick={(e) => e.stopPropagation()}
+              onBlur={commitText}
+              onKeyDown={(e) => {
+                // Enter adds a line; Escape or Ctrl/Cmd+Enter finishes, as in Excalidraw.
+                if (e.key === "Escape" || (e.key === "Enter" && (e.ctrlKey || e.metaKey))) {
+                  e.preventDefault();
+                  commitText();
+                }
+              }}
+              style={{
+                width: "100%",
+                height: "100%",
+                margin: 0,
+                padding: editor.center
+                  ? `${Math.max(0, (editor.height - draftSize.height) / 2)}px 4px 0`
+                  : 0,
+                border: "none",
+                outline: "none",
+                resize: "none",
+                overflow: "hidden",
+                background: "transparent",
+                fontSize: TEXT_FONT_SIZE,
+                lineHeight: TEXT_LINE_HEIGHT,
+                fontFamily: TEXT_FONT_FAMILY,
+                color: editor.color,
+                textAlign: editor.center ? "center" : "left",
+                whiteSpace: editor.center ? "pre-wrap" : "pre",
+              }}
+            />
+          </foreignObject>
         )}
       </g>
     </svg>

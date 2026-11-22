@@ -360,4 +360,16 @@ describe("whiteboardApp", () => {
     expect(isClaimActive(claim, { time: 1_000 + CLAIM_TTL + 1 })).toBe(false);
     expect(isClaimActive(undefined, { time: 0 })).toBe(false);
   });
+
+  it("changes only the style fields a style_shape carries", () => {
+    const ctx = makeContext();
+    let state = whiteboardApp.apply(whiteboardApp.initialState(initContext), { type: "create_shape", payload: { shape: sampleRect } }, ctx);
+    const before = state.shapes["rect-1"]!;
+    const action: WhiteboardAction = { type: "style_shape", payload: { id: "rect-1", strokeColor: "#e03131", opacity: 40 } };
+    expect(whiteboardApp.validate(state, action, ctx).ok).toBe(true);
+    state = whiteboardApp.apply(state, action, ctx);
+    expect(state.shapes["rect-1"]).toEqual({ ...before, strokeColor: "#e03131", opacity: 40 });
+    expect(whiteboardApp.describe?.(action)).toContain("strokeColor=#e03131");
+    expect(whiteboardApp.validate(state, { type: "style_shape", payload: { id: "missing", color: "#ffffff" } }, ctx).ok).toBe(false);
+  });
 });

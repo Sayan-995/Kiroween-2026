@@ -18,7 +18,7 @@ import { createSyncClient } from "@syncengine/client";
 import { createSha256, rngForEntry } from "@syncengine/canonical";
 import { createWsClientTransport, decodeMessage } from "@syncengine/transport";
 import { whiteboardApp } from "../domain/app.js";
-import type { Shape, WhiteboardAction, WhiteboardState } from "../domain/types.js";
+import type { Shape, StyleShapePayload, WhiteboardAction, WhiteboardState } from "../domain/types.js";
 
 export type WhiteboardEphemeralPayload =
   | {
@@ -155,6 +155,7 @@ export interface WhiteboardClient {
   /** `x`/`y` move the top-left corner in the same action, for resizes from the top or left. */
   resizeShape(id: string, width: number, height: number, x?: number, y?: number): Promise<ActionResult>;
   labelShape(id: string, label: string): Promise<ActionResult>;
+  styleShape(id: string, style: Omit<StyleShapePayload, "id">): Promise<ActionResult>;
   deleteShape(id: string): Promise<ActionResult>;
   restoreShape(id: string): Promise<ActionResult>;
   claimElement(id: string): Promise<ActionResult>;
@@ -400,6 +401,7 @@ export function createWhiteboardClient(options: WhiteboardClientOptions): Whiteb
       });
     },
     labelShape: (id, label) => client.submit({ type: "label_shape", payload: { id, label } }),
+    styleShape: (id, style) => client.submit({ type: "style_shape", payload: { ...style, id } }),
     deleteShape: (id) => client.submit({ type: "delete_shape", payload: { id } }),
     restoreShape: (id) => client.submit({ type: "restore_shape", payload: { id } }),
     claimElement: (id) => client.submit({ type: "claim_element", payload: { id } }),

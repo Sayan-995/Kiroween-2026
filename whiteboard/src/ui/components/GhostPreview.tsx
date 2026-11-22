@@ -19,7 +19,7 @@ export const GhostPreview: React.FC<GhostPreviewProps> = ({ previews, shapes }) 
 
         return (
           <g key={p.id} opacity={0.65}>
-            {originalShape.kind === "rectangle" || originalShape.kind === "sticky_note" ? (
+            {originalShape.kind !== "ellipse" ? (
               <rect
                 x={p.x}
                 y={p.y}

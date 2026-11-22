@@ -14,6 +14,7 @@ export const WHITEBOARD_PERMISSIONS: Permissions = {
     "move_shape",
     "resize_shape",
     "label_shape",
+    "style_shape",
     "delete_shape",
     "restore_shape",
     "claim_element",

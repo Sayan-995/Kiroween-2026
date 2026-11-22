@@ -1,4 +1,7 @@
-export type ToolMode = "select" | "rectangle" | "ellipse" | "sticky_note" | "connector";
+import type { Shape, StrokeStyle } from "../domain/types.js";
+import { createShapeSchema } from "../domain/schemas.js";
+
+export type ToolMode = "select" | "hand" | "rectangle" | "ellipse" | "connector" | "text";
 
 export interface PanZoom {
   readonly x: number;
@@ -126,4 +129,142 @@ export function resizeBox(initial: Box, handle: ResizeHandle, dx: number, dy: nu
     width,
     height,
   };
+}
+
+/** Style the next shape is drawn with, and what the properties panel edits. `color` is the fill. */
+export interface DrawStyle {
+  readonly color: string;
+  readonly strokeColor: string;
+  readonly strokeWidth: number;
+  readonly strokeStyle: StrokeStyle;
+  readonly opacity: number;
+}
+
+export const DEFAULT_STYLE: DrawStyle = {
+  color: "transparent",
+  strokeColor: "#1e1e1e",
+  strokeWidth: 2,
+  strokeStyle: "solid",
+  opacity: 100,
+};
+
+export const STROKE_COLORS = ["#1e1e1e", "#e03131", "#2f9e44", "#1971c2", "#f08c00"] as const;
+export const BACKGROUND_COLORS = ["transparent", "#ffc9c9", "#b2f2bb", "#a5d8ff", "#ffec99"] as const;
+export const STROKE_WIDTHS = [1, 2, 4] as const;
+
+/** Style of an existing shape, filling fields older shapes lack with how they render. */
+export function styleOf(shape: Shape): DrawStyle {
+  return {
+    color: shape.color,
+    strokeColor: shape.strokeColor ?? (shape.kind === "connector" ? shape.color : "#334155"),
+    strokeWidth: shape.strokeWidth ?? 2,
+    strokeStyle: shape.strokeStyle ?? "solid",
+    opacity: shape.opacity ?? 100,
+  };
+}
+
+export function dashArray(style: StrokeStyle, width: number): string | undefined {
+  if (style === "dashed") return `${width * 4} ${width * 3}`;
+  if (style === "dotted") return `${width} ${width * 2.5}`;
+  return undefined;
+}
+
+/** A press that moved less than this many pixels is a click, not a drag. */
+export const CLICK_SLOP_PX = 3;
+
+export function isClick(a: { x: number; y: number }, b: { x: number; y: number }): boolean {
+  return Math.hypot(b.x - a.x, b.y - a.y) < CLICK_SLOP_PX;
+}
+
+/** Box drawn from the press point to the pointer, in any direction; `square` (Shift) makes equal sides. */
+export function dragBox(start: { x: number; y: number }, end: { x: number; y: number }, square = false): Box {
+  let dx = end.x - start.x;
+  let dy = end.y - start.y;
+  if (square) {
+    const side = Math.max(Math.abs(dx), Math.abs(dy));
+    dx = Math.sign(dx || 1) * side;
+    dy = Math.sign(dy || 1) * side;
+  }
+  return {
+    x: Math.round(Math.min(start.x, start.x + dx)),
+    y: Math.round(Math.min(start.y, start.y + dy)),
+    width: Math.max(1, Math.round(Math.abs(dx))),
+    height: Math.max(1, Math.round(Math.abs(dy))),
+  };
+}
+
+const inside = (outer: Box, s: Box): boolean =>
+  s.x >= outer.x && s.y >= outer.y && s.x + s.width <= outer.x + outer.width && s.y + s.height <= outer.y + outer.height;
+
+/** Shapes a selection box picks: those fully inside it, plus connectors whose two ends are both picked. */
+export function shapesInBox(shapes: Readonly<Record<string, Shape>>, box: Box): string[] {
+  const picked = Object.values(shapes).filter((s) => s.kind !== "connector" && inside(box, s)).map((s) => s.id);
+  const set = new Set(picked);
+  for (const s of Object.values(shapes)) {
+    if (s.kind === "connector" && set.has(s.fromShapeId) && set.has(s.toShapeId)) picked.push(s.id);
+  }
+  return picked;
+}
+
+/**
+ * Copies of `shapes` moved by `offset`, with fresh IDs. A connector is copied only when both its ends are copied too,
+ * and then points at the copies.
+ */
+export function copyShapes(
+  shapes: readonly Shape[],
+  offset: { x: number; y: number },
+  newId: (kind: string) => string,
+): Shape[] {
+  const ids = new Map<string, string>();
+  const out: Shape[] = [];
+  for (const s of shapes) {
+    if (s.kind === "connector") continue;
+    const id = newId(s.kind);
+    ids.set(s.id, id);
+    out.push({ ...s, id, x: s.x + offset.x, y: s.y + offset.y });
+  }
+  for (const s of shapes) {
+    if (s.kind !== "connector") continue;
+    const from = ids.get(s.fromShapeId);
+    const to = ids.get(s.toShapeId);
+    if (from && to) out.push({ ...s, id: newId(s.kind), fromShapeId: from, toShapeId: to, x: s.x + offset.x, y: s.y + offset.y });
+  }
+  return out;
+}
+
+/** Marker for whiteboard shapes on the system clipboard, so pasting works across tabs. */
+export const CLIPBOARD_TYPE = "syncengine-whiteboard/shapes";
+
+export function toClipboard(shapes: readonly Shape[]): string {
+  return JSON.stringify({ type: CLIPBOARD_TYPE, shapes });
+}
+
+/** Shapes from clipboard text written by toClipboard; invalid entries are dropped. Undefined for any other text. */
+export function fromClipboard(text: string): Shape[] | undefined {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (typeof data !== "object" || data === null || (data as { type?: unknown }).type !== CLIPBOARD_TYPE) return undefined;
+  const shapes = (data as { shapes?: unknown }).shapes;
+  if (!Array.isArray(shapes)) return undefined;
+  return shapes.filter((shape): shape is Shape => createShapeSchema.safeParse({ shape }).success);
+}
+
+/** Stable colour for a person's cursor and avatar. */
+export function colorFor(name: string): string {
+  let h = 0;
+  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) | 0;
+  return PALETTE[Math.abs(h) % 6]!;
+}
+
+/** True while focus is in a field that takes typed text, where single-key shortcuts must not fire. */
+export function isTypingInField(): boolean {
+  // Typed structurally: this module is also checked without DOM types (tsconfig.test.json).
+  const el = (globalThis as { document?: { activeElement?: { tagName?: string; type?: string } | null } }).document
+    ?.activeElement;
+  if (el?.tagName === "TEXTAREA") return true;
+  return el?.tagName === "INPUT" && !["range", "checkbox", "radio", "button", "color"].includes(el.type ?? "");
 }

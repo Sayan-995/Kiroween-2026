@@ -1,9 +1,19 @@
 import type { ActorId, LogicalTime, Seq } from "@syncengine/contracts";
 
-export type GeometricShapeKind = "rectangle" | "ellipse" | "sticky_note";
+export type GeometricShapeKind = "rectangle" | "ellipse" | "sticky_note" | "text";
+export type StrokeStyle = "solid" | "dashed" | "dotted";
+
+/** Optional look of a shape (app version 3). `color` stays the fill; absent fields render with the old defaults. */
+export interface ShapeStyle {
+  readonly strokeColor?: string;
+  readonly strokeWidth?: number;
+  readonly strokeStyle?: StrokeStyle;
+  /** Whole percent, 0 to 100 (rules never use floats). */
+  readonly opacity?: number;
+}
 export type ShapeKind = GeometricShapeKind | "connector";
 
-export interface BaseShape {
+export interface BaseShape extends ShapeStyle {
   readonly id: string;
   readonly kind: GeometricShapeKind;
   readonly x: number;
@@ -61,6 +71,12 @@ export interface LabelShapePayload {
   readonly label: string;
 }
 
+/** Changes any of the fill (`color`) and style fields of a shape. */
+export interface StyleShapePayload extends ShapeStyle {
+  readonly id: string;
+  readonly color?: string;
+}
+
 export interface DeleteShapePayload {
   readonly id: string;
 }
@@ -87,6 +103,7 @@ export type WhiteboardAction =
   | { readonly type: "move_shape"; readonly payload: MoveShapePayload }
   | { readonly type: "resize_shape"; readonly payload: ResizeShapePayload }
   | { readonly type: "label_shape"; readonly payload: LabelShapePayload }
+  | { readonly type: "style_shape"; readonly payload: StyleShapePayload }
   | { readonly type: "delete_shape"; readonly payload: DeleteShapePayload }
   | { readonly type: "restore_shape"; readonly payload: RestoreShapePayload }
   | { readonly type: "claim_element"; readonly payload: ClaimElementPayload }
