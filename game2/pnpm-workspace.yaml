@@ -1,0 +1,6 @@
+packages:
+  - "packages/*"
+  - "spike/*"
+  - "creatures"
+allowBuilds:
+  ffmpeg-static: true

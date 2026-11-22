@@ -1,0 +1,32 @@
+{
+  "formatVersion": 1,
+  "presets": {
+    "low": {
+      "renderScale": 0.67,
+      "shadows": { "enabled": true, "mapSize": 1024, "extentMeters": 40, "updateEveryFrames": 4, "staleMeters": 0.25, "treeShadows": false, "characterShadows": true },
+      "vegetation": { "drawDistanceMeters": 40, "grassDrawDistanceMeters": 20, "grassDensity": 0.4 },
+      "treeLod": { "detailedMeters": 15, "mediumMeters": 35, "farMeters": 120 },
+      "bloom": false,
+      "water": "simple",
+      "anisotropy": 2
+    },
+    "medium": {
+      "renderScale": 0.85,
+      "shadows": { "enabled": true, "mapSize": 1024, "extentMeters": 60, "updateEveryFrames": 2, "staleMeters": 0.25, "treeShadows": true, "characterShadows": true },
+      "vegetation": { "drawDistanceMeters": 55, "grassDrawDistanceMeters": 28, "grassDensity": 0.7 },
+      "treeLod": { "detailedMeters": 20, "mediumMeters": 50, "farMeters": 180 },
+      "bloom": true,
+      "water": "full",
+      "anisotropy": 4
+    },
+    "high": {
+      "renderScale": 1,
+      "shadows": { "enabled": true, "mapSize": 2048, "extentMeters": 80, "updateEveryFrames": 1, "staleMeters": 0.25, "treeShadows": true, "characterShadows": true },
+      "vegetation": { "drawDistanceMeters": 72, "grassDrawDistanceMeters": 33, "grassDensity": 1 },
+      "treeLod": { "detailedMeters": 25, "mediumMeters": 60, "farMeters": 240 },
+      "bloom": true,
+      "water": "full",
+      "anisotropy": 8
+    }
+  }
+}

@@ -1,0 +1,11 @@
+# Provider plugins, state and local settings. The lock files (.terraform.lock.hcl) are committed.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+backend.hcl
+crash.log
+crash.*.log
+.terraform.tfstate.lock.info
+*.tfplan

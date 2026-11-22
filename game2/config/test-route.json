@@ -1,0 +1,12 @@
+{
+  "formatVersion": 1,
+  "forest": { "clusterRadiusMeters": 12, "clearanceMeters": 2, "searchRadiusMeters": 12 },
+  "water": { "scanStepMeters": 4, "ringRadiiMeters": [8, 16, 24], "ringSamples": 8 },
+  "overview": { "distanceMeters": 330 },
+  "spots": [
+    { "id": "spawn", "kind": "spawn", "yawDeg": 0, "pitchDeg": 0 },
+    { "id": "forest", "kind": "forest", "yawDeg": 0, "pitchDeg": 0 },
+    { "id": "water", "kind": "water", "yawDeg": 0, "pitchDeg": -2 },
+    { "id": "overview", "kind": "overview", "yawDeg": 45, "pitchDeg": -30 }
+  ]
+}

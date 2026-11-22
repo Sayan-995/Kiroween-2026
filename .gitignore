@@ -3,9 +3,49 @@ dist/
 *.tsbuildinfo
 examples
 .vscode
-.agents/
-AGENTS.MD
-explanation.md
-overview.md
-tradeoffs.md
+whiteboard
+/game/
+
+# Asset packs are local only, except the sources game2's `pnpm assets:prepare` needs.
+/assets/*
+!/assets/terrain/
+!/assets/Fpp_Fbx/
+!/assets/greenary/
+!/assets/M16/
+!/assets/Npc2/
+!/assets/Transformation/
+# Only the panorama picture is used; the sky model next to it is not.
+/assets/Transformation/source/
+# The rifle's 40 MB ambient occlusion map is not used.
+/assets/M16/textures/Ambient_Occlusion*
+# Only the tree source needs the greenary scene, bark colour and leaf pictures (pnpm assets:trees). The grass, ground and extra maps are not used.
+/assets/greenary/textures/Grass_C_*
+/assets/greenary/textures/material_*
+/assets/greenary/textures/Bark_metallicRoughness.png
+/assets/greenary/textures/Bark_normal.png
+
+# Playwright MCP session logs and screenshots.
+.playwright-mcp/
+
+# Screenshots and scratch pictures from testing.
+/shots/
+
+# Built copies of the arena viewer.
+dist-viewer/
+build/
+coverage/
+
+# Logs, local settings and system files.
+*.log
+.env
+.env.*
 .DS_Store
+Thumbs.db
+!/assets/audio/
+/assets/audio/unused/
+
+
+!/assets/animals/
+
+# Local test screenshots
+game2/.kiro/specs/*/shots/

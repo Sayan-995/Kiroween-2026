@@ -1,0 +1,40 @@
+{
+  "rules": {
+    "maxHealth": 100,
+    "bodyDamage": 20,
+    "headMultiplier": 2,
+    "falloffStartCm": 1500,
+    "falloffEndCm": 6000,
+    "falloffMinPercent": 50,
+    "maxHitDamage": 50,
+    "respawnDelayMs": 10000,
+    "spawnProtectionMs": 1500,
+    "maxPlayers": 16,
+    "playerHeightMm": 1800,
+    "lobbyDurationMs": 180000,
+    "matchDurationMs": 600000,
+    "minSpawnDistanceCm": 2000,
+    "maxFormMs": 30000,
+    "formCooldownMs": 15000,
+    "animalForms": ["eagle", "snake", "kong"],
+    "healthKitCount": 4,
+    "healthKitPercent": 1,
+    "healthKitRespawnMs": 20000,
+    "biteDamage": 10,
+    "venomDamagePerSecond": 5,
+    "biteCooldownMs": 5000
+  },
+  "net": {
+    "poseHz": 20,
+    "interpolationDelayMs": 100,
+    "poseTimeoutMs": 5000
+  },
+  "server": {
+    "host": "0.0.0.0",
+    "port": 8787,
+    "maxRooms": 64
+  },
+  "ui": {
+    "enemyHealthBars": false
+  }
+}

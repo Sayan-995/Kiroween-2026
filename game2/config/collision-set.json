@@ -1,0 +1,14 @@
+{
+  "include": ["Terrain_1", "Cliffs_2", "Haven_3", "Roads_5", "TerrainBase_6", "Object_17", "Object_19"],
+  "maxTriangles": 500000,
+  "water": {
+    "node": "Terrain_1",
+    "texture": "textures/TerrainShader_baseColor.png",
+    "maxDepth": 1.0,
+    "shoreWidth": 6,
+    "cellSize": 0.5,
+    "minEdge": 0.75,
+    "tolerance": 0.05,
+    "maxHeight": 7.75
+  }
+}

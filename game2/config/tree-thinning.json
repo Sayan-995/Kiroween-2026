@@ -1,0 +1,10 @@
+{
+  "removeShare": 0.5,
+  "seed": 20260,
+  "kinds": [
+    { "trunk": "Bark2", "leaves": "Leaves2" },
+    { "trunk": "Bark", "leaves": "Leaves.001" }
+  ],
+  "minTrunkVertices": 3,
+  "leafReachMeters": 14
+}

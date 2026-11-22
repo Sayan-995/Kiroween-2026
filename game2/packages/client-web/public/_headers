@@ -1,0 +1,21 @@
+# Cloudflare Pages headers (the Azure Static Web Apps copy of these rules is staticwebapp.config.json).
+# Asset file names do not change between builds, so a week of caching can serve an old file for up to a week after a deploy.
+/assets/*
+  Cache-Control: public, max-age=604800
+
+# The list of download packs. Each pack's name holds a hash of its contents, so a new build has new pack names; the list
+# must therefore be checked on every visit, or the page would keep asking for last week's packs.
+/asset-packs.json
+  Cache-Control: no-cache
+
+/*.ktx2
+  Content-Type: image/ktx2
+
+/*.glb
+  Content-Type: model/gltf-binary
+
+/*.gltf
+  Content-Type: model/gltf+json
+
+/*.wasm
+  Content-Type: application/wasm

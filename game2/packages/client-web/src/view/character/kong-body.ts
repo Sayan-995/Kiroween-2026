@@ -1,0 +1,350 @@
+import { AnimationMixer, Box3, DoubleSide, Group, LoadingManager, LoopOnce, MeshStandardMaterial, NoColorSpace, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector3 } from 'three';
+import type { AnimationAction, AnimationClip, ColorSpace, Material, Mesh, Object3D, SkinnedMesh, Texture } from 'three';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import type { Vec3 } from '@game2/contracts';
+import type { FormSpec } from '@game2/sim';
+import { DeferredTextureLoader } from '../texture-source.js';
+import type { TextureSource } from '../texture-source.js';
+import type { ActorBody, BodyFactory, BodyFrame } from './actor-body.js';
+import { inPlace, mirrorClip, skeletonOf, travelSpeed, withoutLift, withoutTurn } from './kong-clips.js';
+import { createSlamShockwave } from './slam-shockwave.js';
+import type { SlamWater } from './slam-shockwave.js';
+/** What Kong's body asks the world around it. Both are optional: without them he gets dust and flat-ground timing. */
+export interface KongSurroundings {
+  readonly slamWater?: SlamWater;
+  /**
+   * Seconds until a body at `feet` moving at `velocity` (under `gravity`, slowed in the air at `airAcceleration`) lands,
+   * following its arc; undefined when it meets no ground.
+   */
+  readonly secondsToLanding?: (feet: Vec3, velocity: Vec3, gravity: number, airAcceleration: number) => number | undefined;
+}
+
+
+/** The Mixamo clips, next to the model in the prepared folder. They were made on Kong's own skeleton. */
+const CLIP_FILES = {
+  idle: 'Orc Idle.fbx',
+  walk: 'Mutant Walking.fbx',
+  run: 'Running.fbx',
+  turn: 'Unarmed Turn Right 90.fbx',
+  jump: 'Mutant Jump Attack.fbx',
+} as const;
+export type KongClipId = 'idle' | 'walk' | 'run' | 'turnLeft' | 'turnRight' | 'jump';
+const CLIP_IDS: readonly KongClipId[] = ['idle', 'walk', 'run', 'turnLeft', 'turnRight', 'jump'];
+/** Times in the leap clip: it leaves the ground, lands, and stands up again. */
+export const JUMP_CLIP = Object.freeze({ takeoff: 0.45, touchdown: 1.63, standing: 2.8 });
+/** The clip time held while Kong falls without having jumped (off a ledge): the leap's way down. */
+const FALL_POSE = 1.35;
+/**
+ * The leap's clip time for the next frame in the air. With the time left to the landing (`secondsLeft`, from the predicted
+ * arc) the rest of the air part is spread over it, so the clip keeps moving and touchdown meets the landing however long
+ * the fall (a jump off a hill plays a little slower). Without it (no ground found) the clip goes at its flat-ground pace
+ * (`airRate`) up to the falling pose and holds there.
+ */
+export function leapTimeInAir(leapTime: number, deltaSeconds: number, airRate: number, secondsLeft: number | undefined): number {
+  if (leapTime >= JUMP_CLIP.touchdown) return leapTime;
+  if (secondsLeft === undefined) return Math.max(leapTime, Math.min(leapTime + deltaSeconds * airRate, FALL_POSE));
+  return Math.min(JUMP_CLIP.touchdown, leapTime + (deltaSeconds * (JUMP_CLIP.touchdown - leapTime)) / Math.max(deltaSeconds, secondsLeft));
+}
+/** Degrees the turn clip turns over its length. */
+const TURN_CLIP_DEGREES = 90;
+/** Below this ground speed (m/s) Kong stands. */
+const STAND_BELOW = 0.3;
+const MIN_RATE = 0.5;
+const MAX_RATE = 2.5;
+/** How fast clips blend into each other, per second. */
+const BLEND_RATE = 8;
+/** The pictures `pnpm assets:prepare` copies into `textures/`, named so that the compression step tells colour from normal maps. */
+const MAPS = {
+  bodyColor: 'body_color.jpg',
+  bodyNormal: 'body_normal.jpg',
+  furColor: 'fur_color.png',
+  furNormal: 'fur_normal.jpg',
+  eyesColor: 'eyes_color.jpg',
+  eyesNormal: 'eyes_normal.jpg',
+} as const;
+/**
+ * The colour pictures are dark (the skin averages about 16 % brightness): they are brightened and lit a little by
+ * themselves so the shadowed side keeps its colour, while the sun still shapes the body.
+ */
+const COLOR_BOOST = 1.6;
+const SELF_LIGHT = 0.12;
+/**
+ * The fur is cards whose picture is mostly see-through, with soft-edged strands: pixels below this alpha are not drawn.
+ * With alpha to coverage (the game renders with multisampling) the strands keep soft edges without sorting the cards.
+ */
+const FUR_ALPHA_CUTOFF = 0.3;
+/** Frames sampled to find where the idle stands. */
+const SAMPLES = 16;
+const HIPS = 'root_hips';
+
+/** The loaded Kong at rest, his clips and how to stand him on the origin. Every body clones it, so geometry and textures are shared. */
+export interface KongModel {
+  readonly template: Object3D;
+  readonly clips: Readonly<Record<KongClipId, AnimationClip>>;
+  /** Ground speed of the walk and run at their own pace, in model units per second. */
+  readonly walkSpeed: number;
+  readonly runSpeed: number;
+  /** Height of the idle pose in model units. A body is scaled so that this is the snapshot's height. */
+  readonly height: number;
+  /** Shift (model units) that puts the idle's feet on the ground and its hips over the origin. */
+  readonly offset: Vector3;
+}
+
+/** Loads a picture that repeats: the fur cards' texture coordinates run from 1 to 3, as the FBX's materials expect. */
+async function loadTexture(textures: TextureSource | undefined, url: string, colorSpace: ColorSpace): Promise<Texture> {
+  const texture = textures !== undefined ? await textures.load(url, colorSpace) : await new TextureLoader().loadAsync(url);
+  texture.colorSpace = colorSpace;
+  texture.wrapS = RepeatWrapping;
+  texture.wrapT = RepeatWrapping;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/**
+ * The FBX (converted from an XPS model) wires its materials wrongly: a missing `flatspec.jpg` as colour, the colour
+ * picture as transparency and the fur at opacity 0. Every mesh gets a new material from the right pictures instead.
+ */
+function applyMaterials(model: Object3D, maps: Readonly<Record<keyof typeof MAPS, Texture>>): void {
+  const lit = (options: ConstructorParameters<typeof MeshStandardMaterial>[0]): MeshStandardMaterial => {
+    const material = new MeshStandardMaterial({ metalness: 0, ...options });
+    material.color.setScalar(COLOR_BOOST);
+    material.emissiveMap = material.map;
+    material.emissive.setScalar(SELF_LIGHT);
+    return material;
+  };
+  const fur = lit({ name: 'kong-fur', map: maps.furColor, normalMap: maps.furNormal, roughness: 0.95, alphaTest: FUR_ALPHA_CUTOFF, alphaToCoverage: true, side: DoubleSide });
+  const eyes = lit({ name: 'kong-eyes', map: maps.eyesColor, normalMap: maps.eyesNormal, roughness: 0.3 });
+  const body = lit({ name: 'kong-body', map: maps.bodyColor, normalMap: maps.bodyNormal, roughness: 0.85 });
+  model.traverse((object) => {
+    const mesh = object as Mesh;
+    if (mesh.isMesh !== true) return;
+    const old = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const material of old) disposeMaterial(material);
+    mesh.material = /Fur/.test(mesh.name) ? fur : /Eyes/.test(mesh.name) ? eyes : body;
+    // The idle leaves the bind-pose bounds, so never cull.
+    mesh.frustumCulled = false;
+  });
+}
+
+function disposeMaterial(material: Material): void {
+  const slots = material as unknown as Record<string, unknown>;
+  for (const value of Object.values(slots)) if ((value as Texture | null)?.isTexture === true) (value as Texture).dispose();
+  material.dispose();
+}
+
+/** Measures the idle on a copy of the model: its height, and the shift that stands it on the origin. */
+export function measureIdle(template: Object3D, idle: AnimationClip): { readonly height: number; readonly offset: Vector3 } {
+  const copy = cloneSkinned(template);
+  const hips = copy.getObjectByName(HIPS);
+  if (hips === undefined) throw new Error(`the Kong model has no ${HIPS} bone`);
+  const mixer = new AnimationMixer(copy);
+  mixer.clipAction(idle).play();
+  const point = new Vector3();
+  const centre = new Vector3();
+  for (let i = 0; i < SAMPLES; i += 1) {
+    mixer.setTime((idle.duration * i) / SAMPLES);
+    copy.updateMatrixWorld(true);
+    centre.add(hips.getWorldPosition(point));
+  }
+  centre.divideScalar(SAMPLES);
+  // One exact bound of the skinned meshes, at the start of the idle (it only breathes after that).
+  mixer.setTime(0);
+  copy.updateMatrixWorld(true);
+  const bounds = new Box3().setFromObject(copy, true);
+  mixer.stopAllAction();
+  mixer.uncacheRoot(copy);
+  return { height: bounds.max.y - bounds.min.y, offset: new Vector3(-centre.x, -bounds.min.y, -centre.z) };
+}
+
+/** Loads the Kong model, its pictures and his clips once. */
+export async function loadKongModel(spec: FormSpec, assetBase: string, textures: TextureSource | undefined): Promise<KongModel> {
+  const asset = spec.asset;
+  if (asset === undefined) throw new Error('the form has no asset');
+  const base = `${assetBase}/${asset.folder}`;
+  // The FBX names its pictures by absolute Windows paths, some of them missing: nothing it names is downloaded.
+  const manager = new LoadingManager();
+  manager.addHandler(/\.(png|jpe?g|tga|bmp)$/i, new DeferredTextureLoader(manager));
+  const fbx = new FBXLoader(manager);
+  const file = (name: string): string => `${base}/${encodeURIComponent(name)}`;
+  const tryLoad = async (name: string): Promise<Object3D> => {
+    try {
+      return await fbx.loadAsync(file(name));
+    } catch (cause) {
+      throw new Error(`Could not load ${asset.folder}/${name}: ${String(cause)}`);
+    }
+  };
+  const map = (name: string, colorSpace: ColorSpace): Promise<Texture> => loadTexture(textures, `${base}/textures/${name}`, colorSpace);
+  const clipOf = async (name: string): Promise<AnimationClip> => {
+    const clip = (await tryLoad(name)).animations[0];
+    if (clip === undefined) throw new Error(`${name} has no animation`);
+    return clip;
+  };
+  const [template, idleSource, walkSource, runSource, turnSource, jumpSource, bodyColor, bodyNormal, furColor, furNormal, eyesColor, eyesNormal] = await Promise.all([
+    tryLoad(asset.model),
+    clipOf(CLIP_FILES.idle),
+    clipOf(CLIP_FILES.walk),
+    clipOf(CLIP_FILES.run),
+    clipOf(CLIP_FILES.turn),
+    clipOf(CLIP_FILES.jump),
+    map(MAPS.bodyColor, SRGBColorSpace),
+    map(MAPS.bodyNormal, NoColorSpace),
+    map(MAPS.furColor, SRGBColorSpace),
+    map(MAPS.furNormal, NoColorSpace),
+    map(MAPS.eyesColor, SRGBColorSpace),
+    map(MAPS.eyesNormal, NoColorSpace),
+  ]);
+  applyMaterials(template, { bodyColor, bodyNormal, furColor, furNormal, eyesColor, eyesNormal });
+  let skinned = 0;
+  template.traverse((object) => {
+    if ((object as SkinnedMesh).isSkinnedMesh === true) skinned += 1;
+  });
+  if (skinned === 0) throw new Error(`${asset.model} has no skinned mesh`);
+  const skeleton = skeletonOf(template);
+  const turnRight = withoutTurn(inPlace(turnSource, 'kong.turnRight'), skeleton, 'kong.turnRight');
+  const clips: Record<KongClipId, AnimationClip> = {
+    idle: inPlace(idleSource, 'kong.idle'),
+    walk: inPlace(walkSource, 'kong.walk'),
+    run: inPlace(runSource, 'kong.run'),
+    turnRight,
+    // There is only a right turn: the left one is its mirror image.
+    turnLeft: mirrorClip(turnRight, skeleton, 'kong.turnLeft'),
+    jump: withoutLift(inPlace(jumpSource, 'kong.jump'), skeleton, 'kong.jump', JUMP_CLIP),
+  };
+  const { height, offset } = measureIdle(template, clips.idle);
+  if (!(height > 0)) throw new Error('the Kong model has no height');
+  return { template, clips, walkSpeed: travelSpeed(walkSource), runSpeed: travelSpeed(runSource), height, offset };
+}
+
+/** What the body knows in one frame to choose a clip. */
+export interface KongClipInput {
+  readonly speed: number;
+  readonly grounded: boolean;
+  /** What the simulation says the body does: `turnLeft` and `turnRight` while it turns on the spot. */
+  readonly motion: string;
+  /** Ground speed from which Kong runs. */
+  readonly runFrom: number;
+}
+
+/** Which clip the frame shows, before the leap's own timing: airborne leaps, turns on the spot, then idle, walk or run by speed. */
+export function chooseKongClip(input: KongClipInput): KongClipId {
+  if (!input.grounded) return 'jump';
+  if (input.motion === 'turnLeft' || input.motion === 'turnRight') return input.motion;
+  if (input.speed < STAND_BELOW) return 'idle';
+  return input.speed < input.runFrom ? 'walk' : 'run';
+}
+
+/**
+ * Kong: idle, walk or run by ground speed, a turn on the spot while the simulation turns him in place, and the leap clip while
+ * he is in the air. The air part of the leap is stretched over the simulation's time in the air; after landing, the
+ * leap's stand-up plays while he stays still.
+ */
+export function createKongBodyFactory(model: KongModel, spec: FormSpec, surroundings: KongSurroundings = {}): BodyFactory {
+  const { slamWater, secondsToLanding } = surroundings;
+  const ground = spec.ground;
+  const runFrom = (ground.moveSpeed + ground.sprintSpeed) / 2;
+  // Clip time of the leap's air part per second of the jump's time in the air (up and down at `gravity`, from the take-off speed).
+  const airRateFor = (upSpeed: number): number => (JUMP_CLIP.touchdown - JUMP_CLIP.takeoff) / Math.max(0.2, (2 * upSpeed) / ground.gravity);
+  const plainAirRate = airRateFor(Math.sqrt(2 * ground.gravity * ground.jumpHeight));
+  const windupSeconds = spec.jumpWindupSeconds ?? 0;
+  // The turn clip plays at the pace the simulation turns the body.
+  const turnClipScale = (spec.turnRateDegPerSec ?? TURN_CLIP_DEGREES / model.clips.turnRight.duration) / (TURN_CLIP_DEGREES / model.clips.turnRight.duration);
+  return (): ActorBody => {
+    const clone = cloneSkinned(model.template);
+    const holder = new Group();
+    holder.add(clone);
+    clone.position.copy(model.offset);
+    const root = new Group();
+    root.add(holder);
+    // Outside the holder, so the dust is sized in metres and not by the model's scale.
+    const shockwave = spec.slam === undefined ? undefined : createSlamShockwave(spec.slam.radius);
+    if (shockwave !== undefined) root.add(shockwave.root);
+    let lastMotion = '';
+    const feet = new Vector3();
+    const mixer = new AnimationMixer(clone);
+    const actions = {} as Record<KongClipId, AnimationAction>;
+    const weights: Record<KongClipId, number> = { idle: 1, walk: 0, run: 0, turnLeft: 0, turnRight: 0, jump: 0 };
+    for (const id of CLIP_IDS) {
+      const action = mixer.clipAction(model.clips[id]);
+      if (id === 'jump') {
+        action.setLoop(LoopOnce, 1);
+        action.clampWhenFinished = true;
+        // The body sets the leap's time itself.
+        action.timeScale = 0;
+      }
+      action.play();
+      action.setEffectiveWeight(weights[id]);
+      actions[id] = action;
+    }
+    let scale = Number.NaN;
+    /** Clip time of the leap while airborne or standing up after it; undefined on the ground otherwise. */
+    let leapTime: number | undefined;
+    let wasGrounded = true;
+    let crouching = false;
+    /** A charged jump flies longer than the plain one: the air part of the leap is stretched over each jump's own time. */
+    let airRate = plainAirRate;
+    return {
+      root,
+      update({ current, deltaSeconds }: BodyFrame): void {
+        const bodyScale = current.height / model.height;
+        if (bodyScale !== scale) {
+          scale = bodyScale;
+          holder.scale.setScalar(bodyScale);
+        }
+        // The simulation says `land` only after a jump, for this player and for others alike (it is in the pose).
+        if (shockwave !== undefined && spec.slam !== undefined && current.motion === 'land' && lastMotion !== 'land') {
+          root.getWorldPosition(feet);
+          shockwave.play(slamWater?.(feet.x, feet.y, feet.z, spec.slam.radius));
+        }
+        lastMotion = current.motion;
+        shockwave?.update(deltaSeconds);
+        const speed = Math.hypot(current.velocity.x, current.velocity.z);
+        let chosen = chooseKongClip({ speed, grounded: current.grounded, motion: current.motion, runFrom });
+        if (current.motion === 'windup') {
+          // The crouch plays at the clip's pace and ends at take-off as the simulation jumps.
+          chosen = 'jump';
+          leapTime = crouching && leapTime !== undefined ? Math.min(JUMP_CLIP.takeoff, leapTime + deltaSeconds) : Math.max(0, JUMP_CLIP.takeoff - windupSeconds);
+        } else if (!current.grounded) {
+          // A jump starts the leap at take-off; a fall off a ledge holds the way down.
+          if (wasGrounded) {
+            leapTime = current.velocity.y > 0 ? Math.max(leapTime ?? 0, JUMP_CLIP.takeoff) : FALL_POSE;
+            airRate = current.velocity.y > 0 ? airRateFor(current.velocity.y) : plainAirRate;
+          } else if (leapTime !== undefined && leapTime < JUMP_CLIP.touchdown) {
+            root.getWorldPosition(feet);
+            leapTime = leapTimeInAir(leapTime, deltaSeconds, airRate, secondsToLanding?.(feet, current.velocity, ground.gravity, ground.airAcceleration));
+          }
+        } else if (leapTime !== undefined) {
+          if (!wasGrounded) leapTime = JUMP_CLIP.touchdown;
+          else leapTime += deltaSeconds;
+          // The landing smash plays out while the simulation holds him (`land`); after that, moving cuts the stand-up short.
+          if (leapTime >= JUMP_CLIP.standing || (current.motion !== 'land' && speed >= STAND_BELOW)) leapTime = undefined;
+          else chosen = 'jump';
+        }
+        wasGrounded = current.grounded;
+        crouching = current.motion === 'windup';
+        if (leapTime !== undefined) actions.jump.time = leapTime;
+        const step = BLEND_RATE * deltaSeconds;
+        for (const id of CLIP_IDS) {
+          const target = id === chosen ? 1 : 0;
+          weights[id] = weights[id] < target ? Math.min(target, weights[id] + step) : Math.max(target, weights[id] - step);
+          actions[id].setEffectiveWeight(weights[id]);
+        }
+        const rate = (natural: number): number => (natural > 0 ? Math.min(MAX_RATE, Math.max(MIN_RATE, natural)) : 1);
+        actions.walk.timeScale = rate(speed / (model.walkSpeed * bodyScale));
+        actions.run.timeScale = rate(speed / (model.runSpeed * bodyScale));
+        actions.turnLeft.timeScale = actions.turnRight.timeScale = rate(turnClipScale);
+        mixer.update(deltaSeconds);
+      },
+      onShot(): void {},
+      muzzleWorld(): Vector3 | undefined {
+        return undefined;
+      },
+      dispose(): void {
+        shockwave?.dispose();
+        mixer.stopAllAction();
+        mixer.uncacheRoot(clone);
+        root.removeFromParent();
+      },
+    };
+  };
+}

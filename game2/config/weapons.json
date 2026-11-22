@@ -1,0 +1,10 @@
+{
+  "default": "m16",
+  "weapons": {
+    "m16": {
+      "name": "M16A3",
+      "model": "m16",
+      "icon": { "kind": "render", "widthPx": 320, "heightPx": 110 }
+    }
+  }
+}

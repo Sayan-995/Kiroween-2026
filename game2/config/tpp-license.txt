@@ -1,0 +1,6 @@
+Third-person character (assets/Npc2)
+
+Character model: "a_soldier_mercenary_with_helmet_and_yellow_visor" (rigged with the Mixamo skeleton).
+Author, source page and license: not recorded in the asset folder. To be filled in before the game is shared.
+
+Animations: Mixamo (https://www.mixamo.com), Adobe. Used under the Mixamo terms of use.
