@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MIN_SHAPE_SIZE, PALETTE, RESIZE_HANDLES, colorFor, copyShapes, dragBox, fromClipboard, isClick, shapesInBox, styleOf, toClipboard, claimOutcome, connectorStep, inviteLink, newCanvasKeys, passesThrottle, resizeBox, roleFromKey } from "../src/ui/types.js";
+import { anchorPoint, connectorEnds, MIN_SHAPE_SIZE, PALETTE, RESIZE_HANDLES, colorFor, copyShapes, dragBox, fromClipboard, isClick, shapesInBox, styleOf, toClipboard, claimOutcome, connectorStep, inviteLink, newCanvasKeys, passesThrottle, resizeBox, roleFromKey } from "../src/ui/types.js";
 import type { Shape } from "../src/domain/types.js";
 
 describe("Whiteboard UI Canvas & Coordinates", () => {
@@ -171,5 +171,19 @@ describe("Whiteboard UI Canvas & Coordinates", () => {
   it("gives each person a stable colour from the palette", () => {
     expect(colorFor("Alice")).toBe(colorFor("Alice"));
     expect(PALETTE).toContain(colorFor("Bob"));
+  });
+
+  it("attaches connectors to side midpoints, facing each other unless a side is named", () => {
+    const a = { x: 0, y: 0, width: 100, height: 50 };
+    const b = { x: 300, y: 0, width: 100, height: 50 };
+    expect(anchorPoint(a, "top")).toEqual({ x: 50, y: 0 });
+    expect(anchorPoint(a, "left")).toEqual({ x: 0, y: 25 });
+    // Side by side: right edge of A to left edge of B.
+    expect(connectorEnds(a, b)).toEqual({ from: { x: 100, y: 25 }, to: { x: 300, y: 25 } });
+    // B below A: bottom of A to top of B.
+    expect(connectorEnds(a, { x: 0, y: 300, width: 100, height: 50 })).toEqual({ from: { x: 50, y: 50 }, to: { x: 50, y: 300 } });
+    // Named sides win; the open end still faces the named one.
+    expect(connectorEnds(a, b, "top", "top")).toEqual({ from: { x: 50, y: 0 }, to: { x: 350, y: 0 } });
+    expect(connectorEnds(a, b, "bottom").from).toEqual({ x: 50, y: 50 });
   });
 });

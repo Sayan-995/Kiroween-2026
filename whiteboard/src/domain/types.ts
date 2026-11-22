@@ -26,10 +26,15 @@ export interface BaseShape extends ShapeStyle {
   readonly createdBy: ActorId;
 }
 
+/** Side of a shape a connector end attaches to (app version 4). Absent: the facing side, chosen when drawn. */
+export type AnchorSide = "top" | "right" | "bottom" | "left";
+
 export interface ConnectorShape extends Omit<BaseShape, "kind"> {
   readonly kind: "connector";
   readonly fromShapeId: string;
   readonly toShapeId: string;
+  readonly fromAnchor?: AnchorSide;
+  readonly toAnchor?: AnchorSide;
   readonly style?: "solid" | "dashed";
 }
 

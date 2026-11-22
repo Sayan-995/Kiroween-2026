@@ -27,8 +27,8 @@ function canModifyShape(state: WhiteboardState, id: string, ctx: Context): Resul
 export const whiteboardApp: AppDefinition<WhiteboardState, WhiteboardAction> = {
   id: "whiteboard",
   // 2: resize_shape may carry a new top-left (x, y). 3: text shapes, style fields and style_shape.
-  // Entries written by earlier versions replay unchanged.
-  version: 3,
+  // 4: connectors may name the side each end attaches to. Entries written by earlier versions replay unchanged.
+  version: 4,
 
   actions: {
     create_shape: {

@@ -61,6 +61,9 @@ export const createShapeSchema: Schema = {
       if (shape.style !== undefined && shape.style !== "solid" && shape.style !== "dashed") {
         return fail("connector style must be solid or dashed");
       }
+      const sides = ["top", "right", "bottom", "left"];
+      if (shape.fromAnchor !== undefined && !sides.includes(shape.fromAnchor as string)) return fail("fromAnchor must be top, right, bottom or left");
+      if (shape.toAnchor !== undefined && !sides.includes(shape.toAnchor as string)) return fail("toAnchor must be top, right, bottom or left");
     }
 
     return ok;

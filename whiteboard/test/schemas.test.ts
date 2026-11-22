@@ -326,4 +326,16 @@ describe("whiteboard action schemas", () => {
       expect(styleShapeSchema.safeParse({ id: "s", strokeStyle: "wavy" }).success).toBe(false);
     });
   });
+
+  describe("connector anchor sides", () => {
+    const connector = { id: "c", kind: "connector", fromShapeId: "a", toShapeId: "b", x: 0, y: 0, width: 1, height: 1, color: "#1e1e1e", createdAt: 0, createdBy: "a" };
+    it("accepts named sides and connectors without them", () => {
+      expect(createShapeSchema.safeParse({ shape: connector }).success).toBe(true);
+      expect(createShapeSchema.safeParse({ shape: { ...connector, fromAnchor: "right", toAnchor: "top" } }).success).toBe(true);
+    });
+    it("rejects unknown sides", () => {
+      expect(createShapeSchema.safeParse({ shape: { ...connector, fromAnchor: "middle" } }).success).toBe(false);
+      expect(createShapeSchema.safeParse({ shape: { ...connector, toAnchor: 3 } }).success).toBe(false);
+    });
+  });
 });

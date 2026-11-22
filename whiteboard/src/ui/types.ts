@@ -1,4 +1,4 @@
-import type { Shape, StrokeStyle } from "../domain/types.js";
+import type { AnchorSide, Shape, StrokeStyle } from "../domain/types.js";
 import { createShapeSchema } from "../domain/schemas.js";
 
 export type ToolMode = "select" | "hand" | "rectangle" | "ellipse" | "connector" | "text";
@@ -11,6 +11,8 @@ export interface PanZoom {
 
 export interface ConnectingState {
   readonly fromShapeId: string;
+  /** The side pressed to start, or undefined to face wherever the connector ends. */
+  readonly fromAnchor?: AnchorSide | undefined;
   readonly currentPos: { readonly x: number; readonly y: number };
 }
 
@@ -267,4 +269,42 @@ export function isTypingInField(): boolean {
     ?.activeElement;
   if (el?.tagName === "TEXTAREA") return true;
   return el?.tagName === "INPUT" && !["range", "checkbox", "radio", "button", "color"].includes(el.type ?? "");
+}
+
+export const ANCHOR_SIDES: readonly AnchorSide[] = ["top", "right", "bottom", "left"];
+
+/** Midpoint of one side of a box: where a connector attaches. */
+export function anchorPoint(box: Box, side: AnchorSide): { x: number; y: number } {
+  switch (side) {
+    case "top":
+      return { x: box.x + box.width / 2, y: box.y };
+    case "right":
+      return { x: box.x + box.width, y: box.y + box.height / 2 };
+    case "bottom":
+      return { x: box.x + box.width / 2, y: box.y + box.height };
+    case "left":
+      return { x: box.x, y: box.y + box.height / 2 };
+  }
+}
+
+/**
+ * The two attachment points of a connector. A named side is kept; an open end takes whichever side gives the shortest
+ * line, so it keeps facing the other shape as shapes move.
+ */
+export function connectorEnds(
+  from: Box,
+  to: Box,
+  fromSide?: AnchorSide,
+  toSide?: AnchorSide,
+): { from: { x: number; y: number }; to: { x: number; y: number } } {
+  let best = { from: anchorPoint(from, fromSide ?? "right"), to: anchorPoint(to, toSide ?? "left"), d: Infinity };
+  for (const fs of fromSide ? [fromSide] : ANCHOR_SIDES) {
+    for (const ts of toSide ? [toSide] : ANCHOR_SIDES) {
+      const a = anchorPoint(from, fs);
+      const b = anchorPoint(to, ts);
+      const d = Math.hypot(b.x - a.x, b.y - a.y);
+      if (d < best.d) best = { from: a, to: b, d };
+    }
+  }
+  return { from: best.from, to: best.to };
 }

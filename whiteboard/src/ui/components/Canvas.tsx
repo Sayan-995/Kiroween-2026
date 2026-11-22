@@ -1,9 +1,12 @@
 import React, { useRef, useState, useEffect, useCallback } from "react";
+import type { ActionResult } from "@syncengine/client";
 import type { WhiteboardClient } from "../../client/whiteboard-client.js";
-import type { Shape, WhiteboardState } from "../../domain/types.js";
+import type { AnchorSide, Shape, WhiteboardState } from "../../domain/types.js";
 import type { ConnectingState, DrawStyle, ToolMode } from "../types.js";
 import {
+  anchorPoint,
   claimOutcome,
+  connectorEnds,
   connectorStep,
   isTypingInField,
   dashArray,
@@ -127,6 +130,30 @@ export const Canvas: React.FC<CanvasProps> = ({
     return () => cancelAnimationFrame(frame);
   }, [textEdit]);
 
+  // Shapes as this person just changed them, drawn until the server's entry has been applied, so a dropped, resized
+  // or new shape does not flash back to its old state for one round trip. Refused changes are simply dropped.
+  const [pending, setPending] = useState<ReadonlyArray<{ readonly key: number; readonly shapes: readonly Shape[]; readonly untilSeq?: number }>>([]);
+  const pendingKey = useRef(0);
+  const holdUntilApplied = (shapes: readonly Shape[], submitted: Promise<readonly ActionResult[]>) => {
+    if (shapes.length === 0) return;
+    const key = ++pendingKey.current;
+    setPending((p) => [...p, { key, shapes }]);
+    void submitted.then((results) => {
+      const seqs = results.flatMap((r) => (r.ok ? [r.seq] : []));
+      setPending((p) =>
+        seqs.length === 0 ? p.filter((e) => e.key !== key) : p.map((e) => (e.key === key ? { ...e, untilSeq: Math.max(...seqs) } : e)),
+      );
+    });
+  };
+  useEffect(() => {
+    const head = client.getHeadSeq();
+    setPending((p) => {
+      const next = p.filter((e) => e.untilSeq === undefined || e.untilSeq > head);
+      return next.length === p.length ? p : next;
+    });
+  }, [client, state, pending]);
+  const create = (shape: Shape) => holdUntilApplied([shape], client.createShape(shape).then((r) => [r]));
+
   // The press whose claim is in flight; pointer-up marks it released so a late grant is given back.
   const pressRef = useRef<{ released: boolean } | null>(null);
 
@@ -228,7 +255,7 @@ export const Canvas: React.FC<CanvasProps> = ({
       if (!text) return;
       const size = measure(text);
       const id = `text-${globalThis.crypto.randomUUID()}`;
-      void client.createShape({
+      create({
         id,
         kind: "text",
         x: edit.at.x,
@@ -253,12 +280,14 @@ export const Canvas: React.FC<CanvasProps> = ({
         void client.deleteShape(shape.id);
         return;
       }
-      if (text !== shape.label) void client.labelShape(shape.id, text);
       const size = measure(text);
-      if (size.width !== shape.width || size.height !== shape.height) void client.resizeShape(shape.id, size.width, size.height);
+      const sent: Array<Promise<ActionResult>> = [];
+      if (text !== shape.label) sent.push(client.labelShape(shape.id, text));
+      if (size.width !== shape.width || size.height !== shape.height) sent.push(client.resizeShape(shape.id, size.width, size.height));
+      if (sent.length > 0) holdUntilApplied([{ ...shape, label: text, ...size }], Promise.all(sent));
       return;
     }
-    if (text !== (shape.label ?? "")) void client.labelShape(shape.id, text);
+    if (text !== (shape.label ?? "")) holdUntilApplied([{ ...shape, label: text }], client.labelShape(shape.id, text).then((r) => [r]));
   };
 
   // ---- Pointer handling ---------------------------------------------------------------------------------------
@@ -379,11 +408,13 @@ export const Canvas: React.FC<CanvasProps> = ({
 
     if (connecting) {
       // Releasing over another shape completes a drag-from-anchor connector.
-      const targetEl = (e.target as Element | null)?.closest?.('g[id^="shape-"]');
+      const el = e.target as Element | null;
+      const targetEl = el?.closest?.('g[id^="shape-"]');
       const target = targetEl ? state.shapes[targetEl.id.slice("shape-".length)] : undefined;
+      const side = (el?.closest?.("[data-anchor]")?.getAttribute("data-anchor") ?? undefined) as AnchorSide | undefined;
       const pos = screenToCanvas(e.clientX, e.clientY);
       const moved = Math.hypot(pos.x - connectStart.current.x, pos.y - connectStart.current.y);
-      finishConnector(target, true, moved);
+      finishConnector(target, true, moved, side);
       return;
     }
 
@@ -393,7 +424,7 @@ export const Canvas: React.FC<CanvasProps> = ({
       // A click draws nothing; only a drag makes a shape.
       if (isClick(start, current)) return;
       const id = `${kind === "rectangle" ? "rect" : "ellipse"}-${globalThis.crypto.randomUUID()}`;
-      void client.createShape({
+      create({
         id,
         kind,
         ...dragBox(start, current, square),
@@ -418,9 +449,12 @@ export const Canvas: React.FC<CanvasProps> = ({
     if (resizing) {
       const { shapeId, initialBox: a, currentBox: b } = resizing;
       setResizing(null);
-      if (a.x !== b.x || a.y !== b.y || a.width !== b.width || a.height !== b.height) {
+      const shape = state.shapes[shapeId];
+      if (shape && (a.x !== b.x || a.y !== b.y || a.width !== b.width || a.height !== b.height)) {
         // One action carries size and top-left, so a resize from the top or left never lands half done.
-        await client.resizeShape(shapeId, b.width, b.height, b.x, b.y);
+        const done = client.resizeShape(shapeId, b.width, b.height, b.x, b.y);
+        holdUntilApplied([{ ...shape, ...b }], done.then((r) => [r]));
+        await done;
       }
       void client.releaseElement(shapeId);
       return;
@@ -431,7 +465,15 @@ export const Canvas: React.FC<CanvasProps> = ({
       setDragging(null);
       if (offset.x === 0 && offset.y === 0 && selectedIds.length > 1 && !e.shiftKey) onSelect([clickedId]);
       // Each shape settles with one move (when it moved) and gives its claim back.
-      await Promise.all(ids.map((id) => client.endDrag(id, offset.x, offset.y)));
+      const done = Promise.all(ids.map((id) => client.endDrag(id, offset.x, offset.y)));
+      if (offset.x !== 0 || offset.y !== 0) {
+        const moved = ids.flatMap((id) => {
+          const s = state.shapes[id];
+          return s ? [{ ...s, x: s.x + offset.x, y: s.y + offset.y }] : [];
+        });
+        holdUntilApplied(moved, done);
+      }
+      await done;
     }
   };
 
@@ -517,33 +559,32 @@ export const Canvas: React.FC<CanvasProps> = ({
   // ---- Connectors ---------------------------------------------------------------------------------------------
 
   /** `pressAt` is where the pointer went down, to tell a click (keep waiting) from a drag-and-drop on release. */
-  const handleStartConnectorFrom = (shapeId: string, point: Point, pressAt: Point = point) => {
+  const startConnector = (shape: Shape, side: AnchorSide | undefined, pressAt: Point) => {
     if (readOnly) return;
     connectStart.current = pressAt;
-    setConnecting({
-      fromShapeId: shapeId,
-      currentPos: point,
-    });
+    setConnecting({ fromShapeId: shape.id, fromAnchor: side, currentPos: pressAt });
   };
 
-  const finishConnector = (target: Shape | undefined, isRelease: boolean, movedPx: number) => {
+  const finishConnector = (target: Shape | undefined, isRelease: boolean, movedPx: number, side?: AnchorSide) => {
     if (!connecting) return;
     const step = connectorStep(connecting.fromShapeId, target, isRelease, movedPx);
-    if (step === "connect" && target) handleEndConnectorTo(target.id);
+    if (step === "connect" && target) handleEndConnectorTo(target.id, side);
     else if (step === "cancel") setConnecting(null);
   };
 
-  // With the connector tool, a press on a shape starts a connector from its centre, or completes the open one.
+  // Connector tool: a dot starts or ends the connector on that side; the body leaves the side to face the other end.
+  const handleAnchorPress = (e: React.PointerEvent, shape: Shape, side: AnchorSide) => {
+    if (readOnly) return;
+    if (connecting) finishConnector(shape, false, 0, side);
+    else startConnector(shape, side, screenToCanvas(e.clientX, e.clientY));
+  };
   const handleConnectorToolPress = (e: React.PointerEvent, shape: Shape) => {
     if (readOnly) return;
     if (connecting) finishConnector(shape, false, 0);
-    else {
-      const centre = { x: shape.x + shape.width / 2, y: shape.y + shape.height / 2 };
-      handleStartConnectorFrom(shape.id, centre, screenToCanvas(e.clientX, e.clientY));
-    }
+    else startConnector(shape, undefined, screenToCanvas(e.clientX, e.clientY));
   };
 
-  const handleEndConnectorTo = (targetShapeId: string) => {
+  const handleEndConnectorTo = (targetShapeId: string, toAnchor?: AnchorSide) => {
     if (readOnly) return;
     if (connecting && connecting.fromShapeId !== targetShapeId) {
       const from = state.shapes[connecting.fromShapeId];
@@ -554,11 +595,13 @@ export const Canvas: React.FC<CanvasProps> = ({
       const maxY = from && to ? Math.max(from.y + from.height, to.y + to.height) : 100;
 
       const connectorId = `conn-${globalThis.crypto.randomUUID()}`;
-      void client.createShape({
+      create({
         id: connectorId,
         kind: "connector",
         fromShapeId: connecting.fromShapeId,
         toShapeId: targetShapeId,
+        ...(connecting.fromAnchor ? { fromAnchor: connecting.fromAnchor } : {}),
+        ...(toAnchor ? { toAnchor } : {}),
         x: minX,
         y: minY,
         width: Math.max(1, maxX - minX),
@@ -586,7 +629,9 @@ export const Canvas: React.FC<CanvasProps> = ({
 
   // Shapes as drawn now: local drag offset and resize box applied before the server confirms them.
   const dragged = new Set(dragging?.ids ?? []);
-  const renderShapes = Object.values(state.shapes).map((s) => {
+  const shown: Record<string, Shape> = { ...state.shapes };
+  for (const entry of pending) for (const s of entry.shapes) shown[s.id] = s;
+  const renderShapes = Object.values(shown).map((s) => {
     if (dragging && dragged.has(s.id)) return { ...s, x: s.x + dragging.offset.x, y: s.y + dragging.offset.y };
     if (resizing && resizing.shapeId === s.id && s.kind !== "connector") return { ...s, ...resizing.currentBox };
     return s;
@@ -631,6 +676,14 @@ export const Canvas: React.FC<CanvasProps> = ({
         : undefined;
 
   const previewBox = creating ? dragBox(creating.start, creating.current, creating.square) : undefined;
+  // Start of the connector being drawn: the pressed dot, or the side facing the pointer.
+  const connectSource = connecting ? renderedById.get(connecting.fromShapeId) : undefined;
+  const connectFrom =
+    connecting && connectSource
+      ? connecting.fromAnchor
+        ? anchorPoint(connectSource, connecting.fromAnchor)
+        : connectorEnds(connectSource, { ...connecting.currentPos, width: 0, height: 0 }).from
+      : undefined;
   const marqueeBox = marquee ? dragBox(marquee.start, marquee.current) : undefined;
 
   return (
@@ -678,7 +731,7 @@ export const Canvas: React.FC<CanvasProps> = ({
               isClaimedByPeer={false}
               zoom={zoom}
               onPointerDown={(e) => void handleShapePointerDown(e, shape)}
-              onStartConnectorFrom={handleStartConnectorFrom}
+              onAnchorPress={(side, e) => handleAnchorPress(e, shape, side)}
               onConnectorToolPress={(e) => handleConnectorToolPress(e, shape)}
               onUpdateLabel={handleUpdateLabel}
               fromShape={shape.kind === "connector" ? renderedById.get(shape.fromShapeId) : undefined}
@@ -711,7 +764,7 @@ export const Canvas: React.FC<CanvasProps> = ({
                 onDoubleClick={shape.kind === "sticky_note" ? undefined : () => openText({ mode: "edit", id: shape.id })}
                 onStartResize={(e, handle) => void handleStartResize(e, shape, handle)}
                 zoom={zoom}
-                onStartConnectorFrom={handleStartConnectorFrom}
+                onAnchorPress={(side, e) => handleAnchorPress(e, shape, side)}
                 onConnectorToolPress={(e) => handleConnectorToolPress(e, shape)}
                 onUpdateLabel={handleUpdateLabel}
               />
@@ -764,10 +817,10 @@ export const Canvas: React.FC<CanvasProps> = ({
         <Cursors cursors={client.getPeerCursors()} />
 
         {/* 7. Active Connector Drag Preview Line */}
-        {connecting && (
+        {connecting && connectFrom && (
           <line
-            x1={(state.shapes[connecting.fromShapeId]?.x ?? 0) + (state.shapes[connecting.fromShapeId]?.width ?? 0) / 2}
-            y1={(state.shapes[connecting.fromShapeId]?.y ?? 0) + (state.shapes[connecting.fromShapeId]?.height ?? 0) / 2}
+            x1={connectFrom.x}
+            y1={connectFrom.y}
             x2={connecting.currentPos.x}
             y2={connecting.currentPos.y}
             stroke="#3b82f6"

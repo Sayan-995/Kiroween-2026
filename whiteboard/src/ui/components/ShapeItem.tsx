@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import type { Shape } from "../../domain/types.js";
-import { RESIZE_HANDLES, dashArray, styleOf, type ResizeHandle } from "../types.js";
+import type { AnchorSide, Shape } from "../../domain/types.js";
+import { ANCHOR_SIDES, RESIZE_HANDLES, anchorPoint, connectorEnds, dashArray, styleOf, type ResizeHandle } from "../types.js";
 
 const HANDLE_CURSOR: Record<ResizeHandle, string> = {
   nw: "nwse-resize",
@@ -34,7 +34,8 @@ export interface ShapeItemProps {
   readonly onStartResize?: ((e: React.PointerEvent, handle: ResizeHandle) => void) | undefined;
   /** Canvas zoom, so selection handles keep the same on-screen size. */
   readonly zoom?: number | undefined;
-  readonly onStartConnectorFrom: (shapeId: string, point: { x: number; y: number }) => void;
+  /** Press on one of the four connector dots (connector tool only). */
+  readonly onAnchorPress: (side: AnchorSide, e: React.PointerEvent) => void;
   readonly onConnectorToolPress: (e: React.PointerEvent) => void;
   readonly onUpdateLabel: (shapeId: string, label: string) => void;
   readonly fromShape?: Shape | undefined;
@@ -63,7 +64,7 @@ export const ShapeItem: React.FC<ShapeItemProps> = ({
   onDoubleClick,
   onStartResize,
   zoom = 1,
-  onStartConnectorFrom,
+  onAnchorPress,
   onConnectorToolPress,
   onUpdateLabel,
   fromShape,
@@ -91,13 +92,12 @@ export const ShapeItem: React.FC<ShapeItemProps> = ({
   const dash = dashArray(style.strokeStyle, style.strokeWidth);
   const opacity = style.opacity / 100;
 
-  // 1. Connector line between the centres of two shapes
+  // 1. Connector line between the attachment points on two shapes' sides
   if (shape.kind === "connector") {
     if (!fromShape || !toShape) return null;
-    const x1 = fromShape.x + fromShape.width / 2;
-    const y1 = fromShape.y + fromShape.height / 2;
-    const x2 = toShape.x + toShape.width / 2;
-    const y2 = toShape.y + toShape.height / 2;
+    const ends = connectorEnds(fromShape, toShape, shape.fromAnchor, shape.toAnchor);
+    const { x: x1, y: y1 } = ends.from;
+    const { x: x2, y: y2 } = ends.to;
     return (
       <g onPointerDown={onPointerDown} style={{ cursor: "pointer" }} opacity={opacity} className="whiteboard-shape">
         {isSelected && (
@@ -136,13 +136,6 @@ export const ShapeItem: React.FC<ShapeItemProps> = ({
   const { x, y, width, height } = shape;
   const fill = shape.color === "transparent" ? "transparent" : shape.color;
 
-  // Anchor points for connector snapping
-  const anchors = [
-    { x: x + width / 2, y, pos: "top" },
-    { x: x + width, y: y + height / 2, pos: "right" },
-    { x: x + width / 2, y: y + height, pos: "bottom" },
-    { x, y: y + height / 2, pos: "left" },
-  ];
 
   // Selection box sits just outside the shape; sizes are divided by zoom to stay constant on screen.
   const pad = 4 / zoom;
@@ -313,22 +306,26 @@ export const ShapeItem: React.FC<ShapeItemProps> = ({
 
       {/* Connector anchors: only while the connector tool is active */}
       {isConnectorMode && !readOnly &&
-        anchors.map((anchor) => (
-          <circle
-            key={anchor.pos}
-            cx={anchor.x}
-            cy={anchor.y}
-            r={5 / zoom}
-            fill="#3b82f6"
-            stroke="#ffffff"
-            strokeWidth={1.5 / zoom}
-            style={{ cursor: "crosshair" }}
-            onPointerDown={(e) => {
-              e.stopPropagation();
-              onStartConnectorFrom(shape.id, { x: anchor.x, y: anchor.y });
-            }}
-          />
-        ))}
+        ANCHOR_SIDES.map((side) => {
+          const p = anchorPoint(shape, side);
+          return (
+            <circle
+              key={side}
+              data-anchor={side}
+              cx={p.x}
+              cy={p.y}
+              r={5 / zoom}
+              fill="#3b82f6"
+              stroke="#ffffff"
+              strokeWidth={1.5 / zoom}
+              style={{ cursor: "crosshair" }}
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                onAnchorPress(side, e);
+              }}
+            />
+          );
+        })}
 
       {/* Selection box: outline on every selected shape; edges and 8 handles only on a single selection */}
       {isSelected && !isConnectorMode && (
