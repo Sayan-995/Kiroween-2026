@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Context, InitContext } from "@syncengine/contracts";
-import { whiteboardApp } from "../src/domain/app.js";
+import { CLAIM_TTL, isClaimActive, whiteboardApp } from "../src/domain/app.js";
 import type { Shape, WhiteboardAction, WhiteboardState } from "../src/domain/types.js";
 
 function makeContext(overrides?: Partial<Context>): Context {
@@ -66,7 +66,7 @@ describe("whiteboardApp", () => {
 
     it("rejects duplicate shape id", () => {
       const ctx = makeContext();
-      let state = whiteboardApp.apply(
+      const state = whiteboardApp.apply(
         whiteboardApp.initialState(initContext),
         { type: "create_shape", payload: { shape: sampleRect } },
         ctx,
@@ -342,5 +342,14 @@ describe("whiteboardApp", () => {
       const result2 = runReplay();
       expect(JSON.stringify(result1)).toBe(JSON.stringify(result2));
     });
+  });
+
+  it("treats a claim as active up to CLAIM_TTL, with a full context or just a time", () => {
+    const claim = { actor: "alice", seq: 1, time: 1_000 };
+    expect(isClaimActive(claim, makeContext({ actor: "bob", time: 1_000 + CLAIM_TTL }))).toBe(true);
+    expect(isClaimActive(claim, makeContext({ actor: "bob", time: 1_000 + CLAIM_TTL + 1 }))).toBe(false);
+    expect(isClaimActive(claim, { time: 1_000 + CLAIM_TTL })).toBe(true);
+    expect(isClaimActive(claim, { time: 1_000 + CLAIM_TTL + 1 })).toBe(false);
+    expect(isClaimActive(undefined, { time: 0 })).toBe(false);
   });
 });

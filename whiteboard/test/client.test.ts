@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { ConnectionId, RoomId, Transport, TransportHandler, TransportMessage } from "@syncengine/contracts";
+import type { Authenticator, ConnectionId, RoomId, Transport, TransportHandler, TransportMessage } from "@syncengine/contracts";
 import { FakeClock, FakeTransport } from "@syncengine/test-kit";
 import { createGateway } from "@syncengine/gateway";
 import { createWhiteboardServer } from "../src/server/create-server.js";
-import { defaultAuthenticator } from "../src/server/run.js";
+import { prefixAuthenticator } from "./prefix-authenticator.js";
+import { createRoomAuthenticator } from "../src/server/room-auth.js";
 import { createWhiteboardClient, type WhiteboardClient } from "../src/client/whiteboard-client.js";
 import type { Shape } from "../src/domain/types.js";
 
@@ -41,7 +42,7 @@ class ClientLink implements Transport {
   }
 }
 
-function setupTestEnvironment() {
+function setupTestEnvironment(authenticator: Authenticator = prefixAuthenticator) {
   const clock = new FakeClock(1_000);
   const fake = new FakeTransport();
   const { server, store } = createWhiteboardServer({ clock });
@@ -50,7 +51,7 @@ function setupTestEnvironment() {
     transport: fake,
     server,
     store,
-    authenticator: defaultAuthenticator,
+    authenticator,
   });
   gateway.start();
 
@@ -78,13 +79,13 @@ function setupTestEnvironment() {
     }
   };
 
-  const makeClient = (actor: string): WhiteboardClient => {
+  const makeClient = (actor: string, credentials = actor): WhiteboardClient => {
     const client = createWhiteboardClient({
       roomId,
       actor,
-      credentials: actor,
+      credentials,
       createTransport: () => new ClientLink(fake, links),
-      scheduler: { schedule: (_delay, _cb) => () => {} },
+      scheduler: { schedule: () => () => {} },
     });
     client.start();
     return client;
@@ -295,6 +296,39 @@ describe("WhiteboardClient", () => {
 
     alice.close();
     bob.close();
+    env.cleanup();
+  });
+
+  it("leaves no claim when the drag is released before the claim is granted", async () => {
+    const env = setupTestEnvironment();
+    const alice = env.makeClient("alice");
+    const bob = env.makeClient("bob");
+    await env.settle();
+    await alice.createShape(sampleRect);
+    await env.settle();
+
+    // A quick click: the release goes out before the claim's ack comes back.
+    const claim = alice.startDrag("shape-1");
+    const release = alice.releaseElement("shape-1");
+    expect((await claim).ok).toBe(true);
+    expect((await release).ok).toBe(true);
+    await env.settle();
+
+    expect(alice.getState().claims["shape-1"]).toBeUndefined();
+    expect(bob.getState().claims["shape-1"]).toBeUndefined();
+    alice.close();
+    bob.close();
+    env.cleanup();
+  });
+
+  it("reports a refused join through onJoinRefused", async () => {
+    const env = setupTestEnvironment(createRoomAuthenticator());
+    const reasons: string[] = [];
+    const client = env.makeClient("bob", "not json");
+    client.onJoinRefused((r) => reasons.push(r));
+    await env.settle();
+    expect(reasons).toEqual(["invalid credentials"]);
+    client.close();
     env.cleanup();
   });
 });

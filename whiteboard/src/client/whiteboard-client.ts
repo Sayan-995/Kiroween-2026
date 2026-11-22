@@ -16,7 +16,7 @@ import type {
 } from "@syncengine/client";
 import { createSyncClient } from "@syncengine/client";
 import { createSha256, rngForEntry } from "@syncengine/canonical";
-import { createWsClientTransport } from "@syncengine/transport";
+import { createWsClientTransport, decodeMessage } from "@syncengine/transport";
 import { whiteboardApp } from "../domain/app.js";
 import type { Shape, WhiteboardAction, WhiteboardState } from "../domain/types.js";
 
@@ -134,6 +134,8 @@ export interface WhiteboardClient {
   requestReplay(seq: Seq): Promise<ReplayResult<WhiteboardState>>;
   onChange(listener: (state: WhiteboardState, seq: Seq) => void): () => void;
   onConnectionChange(listener: StateListener): () => void;
+  /** Observes the server refusing this client's join (for example "canvas not found"). */
+  onJoinRefused(listener: (reason: string) => void): () => void;
 
   // Ephemeral Presence
   onEphemeral(
@@ -188,6 +190,34 @@ export function createWhiteboardClient(options: WhiteboardClientOptions): Whiteb
     throw new Error("createWhiteboardClient requires transport, createTransport, or url");
   }
 
+  // The sync client ignores join rejects, so watch the wire for them without changing what it sees.
+  const joinRefusedListeners = new Set<(reason: string) => void>();
+  const baseTransport = createTransport;
+  const watchedTransport = (): Transport => {
+    const t = baseTransport();
+    return {
+      listen: (handler) =>
+        t.listen({
+          ...handler,
+          onMessage(conn, raw) {
+            // Cheap substring test first so cursor and entry traffic is not parsed twice.
+            const decoded = typeof raw === "string" && raw.includes('"join"') ? decodeMessage(raw) : undefined;
+            if (
+              decoded?.ok &&
+              decoded.message.type === "reject" &&
+              decoded.message.actionId === "join" &&
+              decoded.message.roomId === roomId
+            ) {
+              for (const l of [...joinRefusedListeners]) l(decoded.message.rejection.message);
+            }
+            handler.onMessage(conn, raw);
+          },
+        }),
+      send: (conn, msg) => t.send(conn, msg),
+      close: (conn) => t.close(conn),
+    };
+  };
+
   let counter = 0;
   const generateActionId = () => `${actor}-${Date.now()}-${++counter}`;
 
@@ -200,7 +230,7 @@ export function createWhiteboardClient(options: WhiteboardClientOptions): Whiteb
     app: whiteboardApp,
     rngFor,
     scheduler: options.scheduler ?? defaultScheduler,
-    createTransport,
+    createTransport: watchedTransport,
     newActionId: options.newActionId ?? generateActionId,
     ...(options.credentials !== undefined ? { credentials: options.credentials } : {}),
     ...(options.backoff !== undefined ? { backoff: options.backoff } : {}),
@@ -300,6 +330,10 @@ export function createWhiteboardClient(options: WhiteboardClientOptions): Whiteb
       return () => void changeListeners.delete(listener);
     },
     onConnectionChange: (listener) => client.onStateChange(listener),
+    onJoinRefused: (listener) => {
+      joinRefusedListeners.add(listener);
+      return () => void joinRefusedListeners.delete(listener);
+    },
 
     onEphemeral: (listener) => {
       ephemeralListeners.add(listener);

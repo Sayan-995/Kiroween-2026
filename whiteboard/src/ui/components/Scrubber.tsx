@@ -7,6 +7,8 @@ export interface ScrubberProps {
   readonly onViewLive: () => void;
   readonly onRestore: () => void;
   readonly onClose: () => void;
+  /** Only the host may restore; others just browse history. */
+  readonly canRestore: boolean;
 }
 
 export const Scrubber: React.FC<ScrubberProps> = ({
@@ -16,6 +18,7 @@ export const Scrubber: React.FC<ScrubberProps> = ({
   onViewLive,
   onRestore,
   onClose,
+  canRestore,
 }) => {
   const currentSeq = viewingSeq ?? headSeq;
   const isHistorical = viewingSeq !== null && viewingSeq < headSeq;
@@ -52,21 +55,23 @@ export const Scrubber: React.FC<ScrubberProps> = ({
           }}
         >
           <span>⏳ Viewing historical state at <strong>Seq {currentSeq}</strong> (Read Only)</span>
-          <button
-            onClick={onRestore}
-            style={{
-              backgroundColor: "#10b981",
-              color: "#ffffff",
-              border: "none",
-              padding: "4px 10px",
-              borderRadius: 6,
-              fontWeight: 600,
-              fontSize: 12,
-              cursor: "pointer",
-            }}
-          >
-            ↺ Restore to This Point
-          </button>
+          {canRestore && (
+            <button
+              onClick={onRestore}
+              style={{
+                backgroundColor: "#10b981",
+                color: "#ffffff",
+                border: "none",
+                padding: "4px 10px",
+                borderRadius: 6,
+                fontWeight: 600,
+                fontSize: 12,
+                cursor: "pointer",
+              }}
+            >
+              ↺ Restore to This Point
+            </button>
+          )}
         </div>
       )}
 

@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import type { ToolMode } from "../types.js";
 import { PALETTE } from "../types.js";
 
@@ -18,7 +18,22 @@ export interface ToolbarProps {
   readonly isScrubberOpen: boolean;
   readonly onToggleScrubber: () => void;
   readonly onOpenSummary: () => void;
+  /** False for viewers: drawing tools, colours and delete are hidden. */
+  readonly canEdit: boolean;
+  /** Host only: invite links to copy and share. */
+  readonly shareLinks?: { readonly editor: string; readonly viewer: string } | undefined;
 }
+
+const shareButtonStyle: React.CSSProperties = {
+  padding: "5px 8px",
+  borderRadius: 6,
+  border: "1px solid #bbf7d0",
+  backgroundColor: "#f0fdf4",
+  color: "#166534",
+  fontSize: 12,
+  fontWeight: 600,
+  cursor: "pointer",
+};
 
 export const Toolbar: React.FC<ToolbarProps> = ({
   activeTool,
@@ -36,7 +51,21 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   isScrubberOpen,
   onToggleScrubber,
   onOpenSummary,
+  canEdit,
+  shareLinks,
 }) => {
+  const [copied, setCopied] = useState<"editor" | "viewer" | null>(null);
+  const copyLink = async (kind: "editor" | "viewer", url: string) => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(kind);
+      setTimeout(() => setCopied(null), 2000);
+    } catch {
+      // Clipboard can be blocked; let the host copy the link by hand.
+      window.prompt(`Copy this ${kind} link`, url);
+    }
+  };
+
   const tools: Array<{ id: ToolMode; label: string; icon: string }> = [
     { id: "select", label: "Select (V)", icon: "↖" },
     { id: "rectangle", label: "Rectangle (R)", icon: "▭" },
@@ -63,79 +92,89 @@ export const Toolbar: React.FC<ToolbarProps> = ({
         border: "1px solid #e2e8f0",
       }}
     >
-      {/* Tool buttons */}
-      <div style={{ display: "flex", gap: 4 }}>
-        {tools.map((t) => (
-          <button
-            key={t.id}
-            title={t.label}
-            onClick={() => onSelectTool(t.id)}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              width: 38,
-              height: 38,
-              borderRadius: 8,
-              border: activeTool === t.id ? "2px solid #3b82f6" : "1px solid transparent",
-              backgroundColor: activeTool === t.id ? "#eff6ff" : "transparent",
-              color: activeTool === t.id ? "#1d4ed8" : "#334155",
-              fontSize: 18,
-              cursor: "pointer",
-              transition: "all 0.15s ease",
-            }}
-          >
-            {t.icon}
-          </button>
-        ))}
-      </div>
-
-      <div style={{ width: 1, height: 24, backgroundColor: "#e2e8f0" }} />
-
-      {/* Color Palette */}
-      <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-        {PALETTE.slice(0, 6).map((c) => (
-          <button
-            key={c}
-            onClick={() => onSelectColor(c)}
-            style={{
-              width: 22,
-              height: 22,
-              borderRadius: "50%",
-              backgroundColor: c,
-              border: activeColor === c ? "2px solid #0f172a" : "2px solid #ffffff",
-              boxShadow: activeColor === c ? "0 0 0 1px #94a3b8" : "none",
-              cursor: "pointer",
-              padding: 0,
-            }}
-            title={c}
-          />
-        ))}
-      </div>
-
-      {selectedShapeId && (
+      {canEdit && (
         <>
+          {/* Tool buttons */}
+          <div style={{ display: "flex", gap: 4 }}>
+            {tools.map((t) => (
+              <button
+                key={t.id}
+                title={t.label}
+                onClick={() => onSelectTool(t.id)}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  width: 38,
+                  height: 38,
+                  borderRadius: 8,
+                  border: activeTool === t.id ? "2px solid #3b82f6" : "1px solid transparent",
+                  backgroundColor: activeTool === t.id ? "#eff6ff" : "transparent",
+                  color: activeTool === t.id ? "#1d4ed8" : "#334155",
+                  fontSize: 18,
+                  cursor: "pointer",
+                  transition: "all 0.15s ease",
+                }}
+              >
+                {t.icon}
+              </button>
+            ))}
+          </div>
+
           <div style={{ width: 1, height: 24, backgroundColor: "#e2e8f0" }} />
-          <button
-            onClick={onDeleteSelected}
-            title="Delete selected shape (Del/Backspace)"
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 4,
-              padding: "6px 10px",
-              borderRadius: 6,
-              border: "1px solid #fecaca",
-              backgroundColor: "#fef2f2",
-              color: "#b91c1c",
-              fontSize: 13,
-              cursor: "pointer",
-              fontWeight: 500,
-            }}
-          >
-            🗑 Delete
-          </button>
+
+          {/* Color Palette */}
+          <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+            {PALETTE.slice(0, 6).map((c) => (
+              <button
+                key={c}
+                onClick={() => onSelectColor(c)}
+                style={{
+                  width: 22,
+                  height: 22,
+                  borderRadius: "50%",
+                  backgroundColor: c,
+                  border: activeColor === c ? "2px solid #0f172a" : "2px solid #ffffff",
+                  boxShadow: activeColor === c ? "0 0 0 1px #94a3b8" : "none",
+                  cursor: "pointer",
+                  padding: 0,
+                }}
+                title={c}
+              />
+            ))}
+          </div>
+
+          {selectedShapeId && (
+            <>
+              <div style={{ width: 1, height: 24, backgroundColor: "#e2e8f0" }} />
+              <button
+                onClick={onDeleteSelected}
+                title="Delete selected shape (Del/Backspace)"
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 4,
+                  padding: "6px 10px",
+                  borderRadius: 6,
+                  border: "1px solid #fecaca",
+                  backgroundColor: "#fef2f2",
+                  color: "#b91c1c",
+                  fontSize: 13,
+                  cursor: "pointer",
+                  fontWeight: 500,
+                }}
+              >
+                🗑 Delete
+              </button>
+            </>
+          )}
         </>
+      )}
+
+      {!canEdit && (
+        <span style={{ fontSize: 12, fontWeight: 600, color: "#64748b" }} title="You joined with a viewer link">
+          👁 View only
+        </span>
       )}
 
       <div style={{ width: 1, height: 24, backgroundColor: "#e2e8f0" }} />
@@ -229,6 +268,28 @@ export const Toolbar: React.FC<ToolbarProps> = ({
       </div>
 
       <div style={{ width: 1, height: 24, backgroundColor: "#e2e8f0" }} />
+
+      {shareLinks && (
+        <>
+          <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+            <button
+              onClick={() => void copyLink("editor", shareLinks.editor)}
+              title="Copy a link that lets people edit this canvas"
+              style={shareButtonStyle}
+            >
+              {copied === "editor" ? "✓ Copied" : "🔗 Copy editor link"}
+            </button>
+            <button
+              onClick={() => void copyLink("viewer", shareLinks.viewer)}
+              title="Copy a link that lets people only watch this canvas"
+              style={shareButtonStyle}
+            >
+              {copied === "viewer" ? "✓ Copied" : "🔗 Copy viewer link"}
+            </button>
+          </div>
+          <div style={{ width: 1, height: 24, backgroundColor: "#e2e8f0" }} />
+        </>
+      )}
 
       {/* User & Connection Indicator */}
       <div style={{ display: "flex", alignItems: "center", gap: 6 }}>

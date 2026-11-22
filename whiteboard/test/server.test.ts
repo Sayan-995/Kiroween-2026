@@ -5,8 +5,9 @@ import { everyNEntries } from "@syncengine/replay";
 import { createGateway } from "@syncengine/gateway";
 import { decodeMessage, encodeMessage, type ProtocolMessage } from "@syncengine/transport";
 import { createWhiteboardServer, WHITEBOARD_PERMISSIONS } from "../src/server/create-server.js";
-import { defaultAuthenticator, startWhiteboardServer } from "../src/server/run.js";
-import type { Shape } from "../src/domain/types.js";
+import { startWhiteboardServer } from "../src/server/run.js";
+import { prefixAuthenticator } from "./prefix-authenticator.js";
+import type { Shape, WhiteboardState } from "../src/domain/types.js";
 
 const sampleShape: Shape = {
   id: "rect-srv-1",
@@ -23,7 +24,7 @@ const sampleShape: Shape = {
 
 describe("whiteboard server & gateway integration", () => {
   it("enforces role permissions: editor can create, observer is rejected", async () => {
-    let mockTime = 100;
+    const mockTime = 100;
     const { server } = createWhiteboardServer({ clock: { now: () => mockTime } });
     const roomId = "test-room" as RoomId;
 
@@ -70,7 +71,7 @@ describe("whiteboard server & gateway integration", () => {
       transport: fake,
       server,
       store,
-      authenticator: defaultAuthenticator,
+      authenticator: prefixAuthenticator,
     });
     gateway.start();
 
@@ -204,7 +205,7 @@ describe("whiteboard server & gateway integration", () => {
     const snap2 = await snapshotStore.nearest(roomId, 2);
     expect(snap2).toBeDefined();
     expect(snap2?.seq).toBe(2);
-    expect(snap2?.state.shapes["rect-srv-1"]?.x).toBe(15);
+    expect((snap2?.state as WhiteboardState | undefined)?.shapes["rect-srv-1"]?.x).toBe(15);
   });
 
   it("exports startWhiteboardServer and default permissions correctly", () => {
@@ -212,5 +213,17 @@ describe("whiteboard server & gateway integration", () => {
     expect(WHITEBOARD_PERMISSIONS.editor).toContain("create_shape");
     expect(WHITEBOARD_PERMISSIONS.observer).toEqual([]);
     expect(typeof startWhiteboardServer).toBe("function");
+  });
+
+  it("keeps accepting actions after the canvas sits idle for longer than a minute", async () => {
+    const clock = new FakeClock(1_000);
+    const { server } = createWhiteboardServer({ clock });
+    const roomId = "idle-room" as RoomId;
+    await server.join(roomId, "alice", "editor");
+    clock.advance(10 * 60_000);
+    const outcome = await server.submit(roomId, {
+      action: { type: "create_shape", payload: { shape: sampleShape }, actor: "alice", actionId: "idle-1", baseSeq: 0 },
+    });
+    expect(outcome.ok).toBe(true);
   });
 });

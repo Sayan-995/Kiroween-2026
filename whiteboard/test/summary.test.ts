@@ -3,7 +3,7 @@ import type { ConnectionId, RoomId, Transport, TransportHandler, TransportMessag
 import { FakeClock, FakeTransport } from "@syncengine/test-kit";
 import { createGateway } from "@syncengine/gateway";
 import { createWhiteboardServer } from "../src/server/create-server.js";
-import { defaultAuthenticator } from "../src/server/run.js";
+import { prefixAuthenticator } from "./prefix-authenticator.js";
 import { createWhiteboardClient, type WhiteboardClient } from "../src/client/whiteboard-client.js";
 import type { Shape, WhiteboardState } from "../src/domain/types.js";
 import { generateDiagramOutline, getDiagramStats } from "../src/domain/summary.js";
@@ -51,7 +51,7 @@ function setupSummaryTest() {
     transport: fake,
     server,
     store,
-    authenticator: defaultAuthenticator,
+    authenticator: prefixAuthenticator,
   });
   gateway.start();
 
@@ -85,7 +85,7 @@ function setupSummaryTest() {
       actor,
       credentials,
       createTransport: () => new ClientLink(fake, links),
-      scheduler: { schedule: (_delay, _cb) => () => {} },
+      scheduler: { schedule: () => () => {} },
     });
     client.start();
     return client;
@@ -179,7 +179,7 @@ describe("Whiteboard Summary & History Replay", () => {
 
   it("requests historical replay and performs append-only board restore", async () => {
     const env = setupSummaryTest();
-    // Host credentials start with "host" for host role authorization
+    // The test authenticator grants host by the "host" name prefix
     const host = env.makeClient("host-alice", "host-alice");
     const editor = env.makeClient("bob", "bob");
     await env.settle();

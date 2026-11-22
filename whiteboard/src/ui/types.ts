@@ -1,5 +1,3 @@
-import type { Shape } from "../domain/types.js";
-
 export type ToolMode = "select" | "rectangle" | "ellipse" | "sticky_note" | "connector";
 
 export interface PanZoom {
@@ -30,3 +28,36 @@ export const PALETTE = [
   "#fef08a", // Sticky Yellow
   "#fbcfe8", // Sticky Pink
 ] as const;
+
+/** What to do once a drag's claim settles: start dragging, give the claim back, or nothing. */
+export function claimOutcome(granted: boolean, released: boolean): "drag" | "release" | "none" {
+  return !granted ? "none" : released ? "release" : "drag";
+}
+
+export type BoardRole = "host" | "editor" | "observer";
+
+export interface CanvasKeys {
+  readonly hostKey: string;
+  readonly editorKey: string;
+  readonly viewerKey: string;
+}
+
+/** Fresh secret keys for a new canvas; the prefix tells the browser which role a key grants. */
+export function newCanvasKeys(): CanvasKeys {
+  const uuid = () => globalThis.crypto.randomUUID();
+  return { hostKey: `h_${uuid()}`, editorKey: `e_${uuid()}`, viewerKey: `v_${uuid()}` };
+}
+
+/** Role a key grants, read from its prefix. Display only: the server checks the whole key. */
+export function roleFromKey(key: string): BoardRole | undefined {
+  if (key.startsWith("h_")) return "host";
+  if (key.startsWith("e_")) return "editor";
+  if (key.startsWith("v_")) return "observer";
+  return undefined;
+}
+
+export function inviteLink(base: string, roomId: string, key: string): string {
+  const url = new URL(base);
+  url.search = new URLSearchParams({ room: roomId, invite: key }).toString();
+  return url.toString();
+}

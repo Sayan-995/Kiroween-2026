@@ -3,7 +3,7 @@ import type { ConnectionId, RoomId, Transport, TransportHandler, TransportMessag
 import { FakeClock, FakeTransport } from "@syncengine/test-kit";
 import { createGateway } from "@syncengine/gateway";
 import { createWhiteboardServer } from "../src/server/create-server.js";
-import { defaultAuthenticator } from "../src/server/run.js";
+import { prefixAuthenticator } from "./prefix-authenticator.js";
 import { createWhiteboardClient, type WhiteboardClient } from "../src/client/whiteboard-client.js";
 
 class ClientLink implements Transport {
@@ -49,7 +49,7 @@ function setupPresenceTest() {
     transport: fake,
     server,
     store,
-    authenticator: defaultAuthenticator,
+    authenticator: prefixAuthenticator,
   });
   gateway.start();
 
@@ -83,7 +83,7 @@ function setupPresenceTest() {
       actor,
       credentials: actor,
       createTransport: () => new ClientLink(fake, links),
-      scheduler: { schedule: (_delay, _cb) => () => {} },
+      scheduler: { schedule: () => () => {} },
     });
     client.start();
     return client;

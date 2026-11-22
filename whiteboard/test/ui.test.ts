@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PALETTE } from "../src/ui/types.js";
+import { PALETTE, claimOutcome, inviteLink, newCanvasKeys, roleFromKey } from "../src/ui/types.js";
 
 describe("Whiteboard UI Canvas & Coordinates", () => {
   it("translates screen coordinates to canvas space with pan and zoom", () => {
@@ -42,5 +42,25 @@ describe("Whiteboard UI Canvas & Coordinates", () => {
     expect(minY).toBe(50);
     expect(maxX - minX).toBe(370); // 420 - 50
     expect(maxY - minY).toBe(290); // 340 - 50
+  });
+
+  it("decides what to do once a drag claim settles", () => {
+    expect(claimOutcome(true, false)).toBe("drag");
+    expect(claimOutcome(true, true)).toBe("release");
+    expect(claimOutcome(false, false)).toBe("none");
+    expect(claimOutcome(false, true)).toBe("none");
+  });
+
+  it("makes canvas keys whose prefix names the role", () => {
+    const keys = newCanvasKeys();
+    expect(roleFromKey(keys.hostKey)).toBe("host");
+    expect(roleFromKey(keys.editorKey)).toBe("editor");
+    expect(roleFromKey(keys.viewerKey)).toBe("observer");
+    expect(roleFromKey("x")).toBeUndefined();
+    expect(new Set(Object.values(newCanvasKeys())).size).toBe(3);
+  });
+
+  it("builds invite links with only the room and the invite key", () => {
+    expect(inviteLink("http://localhost:3000/", "r1", "e_k")).toBe("http://localhost:3000/?room=r1&invite=e_k");
   });
 });

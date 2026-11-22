@@ -1,4 +1,4 @@
-import type { AppDefinition, Context, InitContext, Result } from "@syncengine/contracts";
+import type { AppDefinition, Context, Result } from "@syncengine/contracts";
 import type { Shape, WhiteboardAction, WhiteboardState } from "./types.js";
 import { whiteboardSchemas } from "./schemas.js";
 
@@ -8,7 +8,7 @@ const fail = (message: string): Result => ({ ok: false, message });
 /** Maximum duration in logical time a claim remains valid without renewal (60 seconds). */
 export const CLAIM_TTL = 60_000;
 
-export function isClaimActive(claim: { actor: string; seq: number; time: number } | undefined, ctx: Context): boolean {
+export function isClaimActive(claim: { actor: string; seq: number; time: number } | undefined, ctx: Pick<Context, "time">): boolean {
   if (!claim) return false;
   return ctx.time - claim.time <= CLAIM_TTL;
 }
@@ -76,7 +76,7 @@ export const whiteboardApp: AppDefinition<WhiteboardState, WhiteboardAction> = {
     },
   },
 
-  initialState(_ctx: InitContext): WhiteboardState {
+  initialState(): WhiteboardState {
     return {
       shapes: {},
       claims: {},

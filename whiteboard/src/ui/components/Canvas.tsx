@@ -2,6 +2,8 @@ import React, { useRef, useState, useEffect, useCallback } from "react";
 import type { WhiteboardClient } from "../../client/whiteboard-client.js";
 import type { Shape, WhiteboardState } from "../../domain/types.js";
 import type { ConnectingState, ToolMode } from "../types.js";
+import { claimOutcome } from "../types.js";
+import { isClaimActive } from "../../domain/app.js";
 import { ShapeItem } from "./ShapeItem.js";
 import { GhostPreview } from "./GhostPreview.js";
 import { Cursors } from "./Cursors.js";
@@ -16,6 +18,8 @@ export interface CanvasProps {
   readonly onSelectShape: (id: string | null) => void;
   readonly zoom: number;
   readonly onZoomChange: (zoom: number) => void;
+  /** Viewers: the canvas submits no actions. */
+  readonly readOnly: boolean;
 }
 
 export const Canvas: React.FC<CanvasProps> = ({
@@ -28,6 +32,7 @@ export const Canvas: React.FC<CanvasProps> = ({
   onSelectShape,
   zoom,
   onZoomChange,
+  readOnly,
 }) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
 
@@ -46,6 +51,9 @@ export const Canvas: React.FC<CanvasProps> = ({
 
   // Connector drawing state
   const [connecting, setConnecting] = useState<ConnectingState | null>(null);
+
+  // The press whose claim is in flight; pointer-up marks it released so a late grant is given back.
+  const pressRef = useRef<{ released: boolean } | null>(null);
 
   // Convert screen coordinates to canvas space
   const screenToCanvas = useCallback(
@@ -104,7 +112,7 @@ export const Canvas: React.FC<CanvasProps> = ({
       return;
     }
 
-    if (e.button !== 0) return;
+    if (e.button !== 0 || readOnly) return;
 
     const pos = screenToCanvas(e.clientX, e.clientY);
 
@@ -198,6 +206,11 @@ export const Canvas: React.FC<CanvasProps> = ({
 
   // Pointer Up
   const handlePointerUp = async (e: React.PointerEvent<SVGSVGElement>) => {
+    if (pressRef.current) {
+      pressRef.current.released = true;
+      pressRef.current = null;
+    }
+
     if (isPanning) {
       setIsPanning(false);
       return;
@@ -221,29 +234,33 @@ export const Canvas: React.FC<CanvasProps> = ({
     e.stopPropagation();
     onSelectShape(shape.id);
 
-    if (activeTool !== "select" || shape.kind === "connector") return;
+    if (readOnly || activeTool !== "select" || shape.kind === "connector") return;
 
-    // Check if claimed by another user
-    const claim = state.claims[shape.id];
-    if (claim && claim.actor !== client.actor) {
-      return; // Shape is locked by someone else
-    }
-
-    // Claim shape on drag start
-    const claimRes = await client.startDrag(shape.id);
-    if (!claimRes.ok) return;
-
+    // The server decides whether a peer's claim still blocks (TTL, host override).
     const pos = screenToCanvas(e.clientX, e.clientY);
-    setDragging({
-      shapeId: shape.id,
-      startCanvasPointer: pos,
-      initialShapePos: { x: shape.x, y: shape.y },
-      currentPos: { x: shape.x, y: shape.y },
-    });
+    const press = { released: false };
+    pressRef.current = press;
+    const claimRes = await client.startDrag(shape.id);
+    switch (claimOutcome(claimRes.ok, press.released)) {
+      case "drag":
+        setDragging({
+          shapeId: shape.id,
+          startCanvasPointer: pos,
+          initialShapePos: { x: shape.x, y: shape.y },
+          currentPos: { x: shape.x, y: shape.y },
+        });
+        break;
+      case "release":
+        void client.releaseElement(shape.id);
+        break;
+      case "none":
+        break;
+    }
   };
 
   // Start connector from shape
   const handleStartConnectorFrom = (shapeId: string, point: { x: number; y: number }) => {
+    if (readOnly) return;
     setConnecting({
       fromShapeId: shapeId,
       currentPos: point,
@@ -252,6 +269,7 @@ export const Canvas: React.FC<CanvasProps> = ({
 
   // Complete connector to target shape
   const handleEndConnectorTo = (targetShapeId: string) => {
+    if (readOnly) return;
     if (connecting && connecting.fromShapeId !== targetShapeId) {
       const from = state.shapes[connecting.fromShapeId];
       const to = state.shapes[targetShapeId];
@@ -280,6 +298,7 @@ export const Canvas: React.FC<CanvasProps> = ({
   };
 
   const handleUpdateLabel = (shapeId: string, label: string) => {
+    if (readOnly) return;
     void client.labelShape(shapeId, label);
   };
 
@@ -346,6 +365,7 @@ export const Canvas: React.FC<CanvasProps> = ({
                 shape={shape}
                 isSelected={selectedShapeId === shape.id}
                 isConnectorMode={activeTool === "connector"}
+                readOnly={readOnly}
                 isClaimedByPeer={false}
                 onSelect={(e) => handleSelectShape(e, shape)}
                 onStartConnectorFrom={handleStartConnectorFrom}
@@ -362,13 +382,17 @@ export const Canvas: React.FC<CanvasProps> = ({
           .filter((s) => s.kind !== "connector")
           .map((shape) => {
             const claim = state.claims[shape.id];
-            const isClaimedByPeer = Boolean(claim && claim.actor !== client.actor);
+            // Display only: wall clock vs the claim's server time, so an abandoned claim stops showing a lock.
+            const isClaimedByPeer = Boolean(
+              claim && claim.actor !== client.actor && isClaimActive(claim, { time: Date.now() })
+            );
             return (
               <ShapeItem
                 key={shape.id}
                 shape={shape}
                 isSelected={selectedShapeId === shape.id}
                 isConnectorMode={activeTool === "connector"}
+                readOnly={readOnly}
                 isClaimedByPeer={isClaimedByPeer}
                 peerClaimant={claim?.actor}
                 onSelect={(e) => handleSelectShape(e, shape)}

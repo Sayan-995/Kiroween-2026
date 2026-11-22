@@ -6,6 +6,7 @@ export interface ShapeItemProps {
   readonly isSelected: boolean;
   readonly isConnectorMode: boolean;
   readonly isClaimedByPeer: boolean;
+  readonly readOnly: boolean;
   readonly peerClaimant?: string | undefined;
   readonly onSelect: (e: React.PointerEvent) => void;
   readonly onStartConnectorFrom: (shapeId: string, point: { x: number; y: number }) => void;
@@ -20,6 +21,7 @@ export const ShapeItem: React.FC<ShapeItemProps> = ({
   isSelected,
   isConnectorMode,
   isClaimedByPeer,
+  readOnly,
   peerClaimant,
   onSelect,
   onStartConnectorFrom,
@@ -120,7 +122,9 @@ export const ShapeItem: React.FC<ShapeItemProps> = ({
           onSelect(e);
         }
       }}
-      onDoubleClick={() => setIsEditingLabel(true)}
+      onDoubleClick={() => {
+        if (!readOnly) setIsEditingLabel(true);
+      }}
       style={{
         cursor: isConnectorMode ? "crosshair" : isClaimedByPeer ? "not-allowed" : "move",
       }}
@@ -180,7 +184,8 @@ export const ShapeItem: React.FC<ShapeItemProps> = ({
         <foreignObject x={x + 8} y={y + 8} width={width - 16} height={height - 16}>
           <textarea
             value={shape.label ?? ""}
-            placeholder="Type note..."
+            readOnly={readOnly}
+            placeholder={readOnly ? "" : "Type note..."}
             onChange={(e) => onUpdateLabel(shape.id, e.target.value)}
             style={{
               width: "100%",
@@ -256,7 +261,7 @@ export const ShapeItem: React.FC<ShapeItemProps> = ({
       )}
 
       {/* Anchor Handles (when in connector tool mode or selected) */}
-      {(isConnectorMode || isSelected) &&
+      {(isConnectorMode || isSelected) && !readOnly &&
         anchors.map((anchor) => (
           <circle
             key={anchor.pos}

@@ -1,4 +1,4 @@
-import type { ConnectorShape, Shape, WhiteboardState } from "./types.js";
+import type { ConnectorShape, WhiteboardState } from "./types.js";
 
 export interface DiagramStats {
   readonly totalShapes: number;

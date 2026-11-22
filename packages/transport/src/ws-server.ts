@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import type { ConnectionId, Transport, TransportHandler, TransportMessage } from "@syncengine/contracts";
 import type { RawData, WebSocket, WebSocketServer } from "ws";
 import type { BackpressureListener } from "./backpressure.js";
@@ -72,7 +71,8 @@ export function createWsServerTransport(options: WsServerOptions): Transport {
   return {
     listen(handler: TransportHandler) {
       options.server.on("connection", (socket) => {
-        const conn: ConnectionId = randomUUID();
+        // Web Crypto global (Node >= 19, browsers) keeps this module safe to bundle for the browser.
+        const conn: ConnectionId = globalThis.crypto.randomUUID();
         sockets.set(conn, socket);
         alive.add(socket);
         socket.on("pong", () => alive.add(socket));

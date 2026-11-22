@@ -1,9 +1,10 @@
 import type { AddressInfo } from "node:net";
 import { WebSocketServer } from "ws";
-import type { Authenticator, AuthRequest, ConnectionId, Identity } from "@syncengine/contracts";
+import type { Authenticator } from "@syncengine/contracts";
 import { createGateway } from "@syncengine/gateway";
 import { createWsServerTransport } from "@syncengine/transport";
 import { createWhiteboardServer, type WhiteboardServerOptions } from "./create-server.js";
+import { createRoomAuthenticator } from "./room-auth.js";
 
 export interface RunOptions extends WhiteboardServerOptions {
   readonly port?: number;
@@ -11,26 +12,10 @@ export interface RunOptions extends WhiteboardServerOptions {
   readonly authenticator?: Authenticator;
 }
 
-export const defaultAuthenticator: Authenticator = {
-  async authenticate(_conn: ConnectionId, request: AuthRequest): Promise<Identity | undefined> {
-    const cred = request.credentials?.trim();
-    if (!cred) {
-      return { actor: "guest-" + Math.floor(Math.random() * 10000), role: "editor" };
-    }
-    if (cred.startsWith("host")) {
-      return { actor: cred, role: "host" };
-    }
-    if (cred.startsWith("observer")) {
-      return { actor: cred, role: "observer" };
-    }
-    return { actor: cred, role: "editor" };
-  },
-};
-
 export async function startWhiteboardServer(options?: RunOptions) {
   const port = options?.port ?? Number(process.env.PORT || 8080);
   const host = options?.host ?? "127.0.0.1";
-  const authenticator = options?.authenticator ?? defaultAuthenticator;
+  const authenticator = options?.authenticator ?? createRoomAuthenticator();
 
   const { server, store, snapshotStore, clock } = createWhiteboardServer(options);
 

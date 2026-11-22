@@ -8,5 +8,6 @@ export * from "./domain/schemas.js";
 export * from "./domain/app.js";
 export * from "./server/create-server.js";
 export * from "./server/run.js";
+export * from "./server/room-auth.js";
 export * from "./client/whiteboard-client.js";
 export * from "./domain/summary.js";
