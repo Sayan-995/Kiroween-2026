@@ -155,4 +155,17 @@ describe("WebSocket heartbeat", () => {
     await waitFor(() => ws.readyState === WebSocket.OPEN);
     ws.close();
   });
+  it("gives every accepted connection a distinct id", async () => {
+    const { server, url } = await start();
+    const ids: string[] = [];
+    createWsServerTransport({ server, heartbeatIntervalMs: 0 }).listen({
+      onConnect: (c) => ids.push(c),
+      onMessage: () => {},
+      onClose: () => {},
+    });
+    const sockets = [new WebSocket(url), new WebSocket(url), new WebSocket(url)];
+    await waitFor(() => ids.length === 3);
+    expect(new Set(ids).size).toBe(3);
+    for (const ws of sockets) ws.close();
+  });
 });

@@ -3,7 +3,7 @@ packages:
   - "modules/*"
   - "tools/*"
   - "examples/*"
-  - "whiteboard/packages/*"
+  - "whiteboard"
 allowBuilds:
   better-sqlite3: true
   esbuild: true
