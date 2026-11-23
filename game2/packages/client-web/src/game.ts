@@ -1043,8 +1043,6 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       hud.update({
         state: current,
         weapon: weaponState,
-        reloadProgress: weaponState.phase === 'reloading' ? 1 - weaponState.reloadTicksLeft / weaponConfig.reloadTicks : 0,
-        sprinting,
         aimAmount,
         reserveCapacity: weaponConfig.reserveAmmo,
         infiniteReserve: weaponConfig.infiniteReserve,

@@ -4,7 +4,7 @@ export interface GearButton {
   dispose(): void;
 }
 
-/** Bottom right: a small round gold-ringed gear. A click opens Settings. */
+/** Bottom right: a small gear in a notched gold ring. A click opens Settings. */
 export function createGearButton(doc: Document, root: HTMLElement, onClick: () => void): GearButton {
   installHudStyles(doc);
   const button = doc.createElement('button');

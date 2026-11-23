@@ -5,9 +5,6 @@ import { DEBUG_OFF_CLASS, DEBUG_ONLY_CLASS, installHudStyles } from './hud-theme
 export interface HudData {
   readonly state: PlayerState;
   readonly weapon: WeaponState;
-  /** Reload progress from 0 to 1 while reloading. */
-  readonly reloadProgress: number;
-  readonly sprinting: boolean;
   /** 0 at the hip, 1 aiming down the sights. The crosshair fades out as the sights come up. */
   readonly aimAmount: number;
   readonly reserveCapacity: number;
@@ -64,20 +61,12 @@ export function createHud(doc: Document, root: HTMLElement): Hud {
   const bar = (css: string): HTMLDivElement => styled(doc, 'div', `position:absolute;background:#fff;box-shadow:0 0 2px #000;${css}`);
   crosshair.append(bar('left:-1px;top:-14px;width:2px;height:8px;'), bar('left:-1px;top:6px;width:2px;height:8px;'), bar('left:-14px;top:-1px;width:8px;height:2px;'), bar('left:6px;top:-1px;width:8px;height:2px;'));
 
-  // Ammo count, bottom right beside the Settings gear, with the status line above it and the reload bar below.
+  // Ammo count, bottom right beside the Settings gear. The count turns red when the magazine is empty.
   const ammo = doc.createElement('div');
   ammo.id = 'hud-ammo';
   const ammoCount = doc.createElement('div');
   ammoCount.className = 'hud-ammo-count';
-  const ammoStatus = doc.createElement('div');
-  ammoStatus.className = 'hud-ammo-status';
-  const reloadBar = doc.createElement('div');
-  reloadBar.className = 'hud-ammo-reload';
-  reloadBar.style.display = 'none';
-  const reloadFill = doc.createElement('div');
-  reloadBar.append(reloadFill);
-  ammo.append(ammoCount, ammoStatus, reloadBar);
-  let ammoShown = true;
+  ammo.append(ammoCount);
 
   const keys = doc.createElement('div');
   keys.id = 'hud-keys';
@@ -106,21 +95,10 @@ export function createHud(doc: Document, root: HTMLElement): Hud {
   let debugLines: readonly string[] = [];
 
   return {
-    update({ state, weapon, reloadProgress, sprinting, aimAmount, reserveCapacity, infiniteReserve, fps, triangles, renderStats }): void {
+    update({ state, weapon, aimAmount, reserveCapacity, infiniteReserve, fps, triangles, renderStats }): void {
       crosshair.style.opacity = String(Math.max(0, 1 - aimAmount * 2));
       ammoCount.textContent = `${weapon.magazine} / ${infiniteReserve ? '\u221e' : weapon.reserve}`;
       ammoCount.className = weapon.magazine === 0 ? 'hud-ammo-count hud-empty' : 'hud-ammo-count';
-      if (weapon.phase === 'reloading') {
-        ammoStatus.textContent = 'RELOADING';
-        reloadBar.style.display = ammoShown ? 'block' : 'none';
-        reloadFill.style.width = `${Math.round(reloadProgress * 100)}%`;
-      } else {
-        reloadBar.style.display = 'none';
-        if (weapon.magazine === 0 && weapon.reserve === 0 && !infiniteReserve) ammoStatus.textContent = 'NO AMMO';
-        else if (weapon.magazine === 0) ammoStatus.textContent = 'EMPTY, PRESS R';
-        else if (sprinting) ammoStatus.textContent = 'SPRINTING';
-        else ammoStatus.textContent = '';
-      }
       if (!statsVisible) return;
       const speed = Math.hypot(state.velocity.x, state.velocity.z);
       stats.textContent = [
@@ -165,9 +143,7 @@ export function createHud(doc: Document, root: HTMLElement): Hud {
     },
     setAmmoVisible(visible: boolean): void {
       // The whole plate goes: only the forms that can fire have ammunition.
-      ammoShown = visible;
       ammo.style.display = visible ? '' : 'none';
-      if (!visible) reloadBar.style.display = 'none';
     },
     showNotice(text: string, seconds: number): void {
       const view = doc.defaultView;

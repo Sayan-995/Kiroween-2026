@@ -23,8 +23,8 @@ export interface PlayerPanel {
   dispose(): void;
 }
 
-const TOP_PX = 12;
-const HEIGHT_PX = 104;
+const TOP_PX = 10;
+const HEIGHT_PX = 112;
 
 function part<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, className: string): HTMLElementTagNameMap[K] {
   const element = doc.createElement(tag);
@@ -32,12 +32,11 @@ function part<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, clas
   return element;
 }
 
+/** A bar track that sits in one of the frame slots of the panel art. */
 function bar(doc: Document, kind: string): { readonly root: HTMLDivElement; readonly fill: HTMLDivElement } {
-  const root = part(doc, 'div', `hud-bar ${kind}`);
-  const track = part(doc, 'div', 'hud-bar-track');
-  const fill = part(doc, 'div', 'hud-bar-fill');
-  track.append(fill);
-  root.append(track);
+  const root = part(doc, 'div', `hud-track ${kind}`);
+  const fill = part(doc, 'div', 'hud-fill');
+  root.append(fill);
   return { root, fill };
 }
 
@@ -56,16 +55,14 @@ export function createPlayerPanel(doc: Document, root: HTMLElement): PlayerPanel
   badgeName.id = 'hud-weapon-name';
   badge.append(image, badgeName);
 
-  const bars = part(doc, 'div', 'hud-bars');
-  const health = bar(doc, 'hud-bar-health');
+  const health = bar(doc, 'hud-track-health');
   health.root.id = 'hud-health';
   health.fill.id = 'hud-health-fill';
-  const form = bar(doc, 'hud-bar-form');
+  const form = bar(doc, 'hud-track-form');
   form.root.id = 'hud-form-bar';
   form.fill.id = 'hud-form-fill';
-  bars.append(health.root, form.root);
 
-  panel.append(bars, badge);
+  panel.append(health.root, form.root, badge);
   root.append(panel);
 
   let weapon: BadgeAnimal = { name: '', iconUrl: undefined };
@@ -96,7 +93,7 @@ export function createPlayerPanel(doc: Document, root: HTMLElement): PlayerPanel
     setHealth(value, maxHealth, poisoned = false) {
       const fraction = maxHealth > 0 ? Math.max(0, Math.min(1, value / maxHealth)) : 0;
       health.fill.style.width = `${fraction * 100}%`;
-      health.fill.className = `hud-bar-fill${poisoned ? ' hud-poisoned' : fraction > 0.5 ? '' : fraction > 0.25 ? ' hud-low' : ' hud-critical'}`;
+      health.fill.className = `hud-fill${poisoned ? ' hud-poisoned' : fraction > 0.5 ? '' : fraction > 0.25 ? ' hud-low' : ' hud-critical'}`;
     },
     showAnimal(next) {
       if (next?.name === animal?.name && next?.iconUrl === animal?.iconUrl) return;
@@ -111,8 +108,8 @@ export function createPlayerPanel(doc: Document, root: HTMLElement): PlayerPanel
       if (key === meterKey) return;
       meterKey = key;
       form.fill.style.width = `${percent}%`;
-      form.fill.className = `hud-bar-fill${meter.look === 'refilling' ? ' hud-refilling' : ''}`;
-      form.root.className = `hud-bar hud-bar-form${meter.look === 'ready' ? ' hud-form-ready' : meter.look === 'off' ? ' hud-form-off' : ''}`;
+      form.fill.className = `hud-fill${meter.look === 'refilling' ? ' hud-refilling' : ''}`;
+      form.root.className = `hud-track hud-track-form${meter.look === 'ready' ? ' hud-form-ready' : meter.look === 'off' ? ' hud-form-off' : ''}`;
     },
     bottomPx: TOP_PX + HEIGHT_PX,
     dispose() {
