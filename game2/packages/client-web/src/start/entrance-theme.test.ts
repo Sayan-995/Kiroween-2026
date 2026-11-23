@@ -70,6 +70,17 @@ describe('installEntranceStyles', () => {
     expect(styles).toHaveLength(0);
   });
 
+  it('replaces stale text left by an earlier copy of the module', () => {
+    const { doc, styles } = fakeDocument();
+    installEntranceStyles(doc);
+    const first = styles[0];
+    if (first === undefined) throw new Error('no style');
+    first.textContent = '.old {}';
+    installEntranceStyles(doc);
+    expect(styles).toHaveLength(1);
+    expect(styles[0]?.textContent).toBe(ENTRANCE_CSS);
+  });
+
   it('turns motion down under prefers-reduced-motion and hides the corner buttons in the entrance', () => {
     expect(ENTRANCE_CSS).toContain('@media (prefers-reduced-motion: reduce)');
     expect(ENTRANCE_CSS).toContain('.entrance-active .corner-button { display: none; }');

@@ -307,7 +307,8 @@ export const ENTRANCE_CSS = `
   text-align: left;
   text-transform: uppercase;
   cursor: pointer;
-  transition: transform var(--ent-slide) ease, filter var(--ent-slide) ease, color var(--ent-slide) ease;
+  /* Only the slide is animated. The colours change at once, so the lit button always matches the focus and the pointer, even while the island makes frames slow. */
+  transition: transform var(--ent-slide) ease;
 }
 .ent-button::before, .ent-button::after { content: ''; position: absolute; clip-path: var(--ent-shape); pointer-events: none; }
 .ent-button::before { inset: 0; z-index: -2; background: var(--ent-btn-edge); }
@@ -606,13 +607,16 @@ export const ENTRANCE_CSS = `
 
 const STYLE_ID = 'entrance-theme-style';
 
-/** Adds the stylesheet once. Calling it again reuses the same element. The returned function removes it. */
+/**
+ * Adds the stylesheet once. Calling it again reuses the same element, and puts the current text in it when it differs
+ * (a reloaded module in the dev server brings new CSS; the old text must not stay). The returned function removes it.
+ */
 export function installEntranceStyles(doc: Document): () => void {
   const existing = doc.getElementById(STYLE_ID);
   const style = existing ?? doc.createElement('style');
+  if (style.textContent !== ENTRANCE_CSS) style.textContent = ENTRANCE_CSS;
   if (existing === null) {
     style.id = STYLE_ID;
-    style.textContent = ENTRANCE_CSS;
     (doc.head ?? doc.documentElement).append(style);
   }
   return () => {
