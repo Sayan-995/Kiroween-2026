@@ -1,7 +1,7 @@
-/** The working title. One constant, so the final name is a one-line change. */
-export const GAME_TITLE = 'Feral Isle';
+/** The name of the game. One constant, used by the page title, the logo text and the menus. */
+export const GAME_TITLE = 'genx0';
 
-/** The logo picture, served from `public/brand`. Used as it is. */
+/** The logo picture, served from `public/brand`. Used as it is; the file keeps its old name. */
 export const LOGO_URL = '/brand/feral-isle-logo.png';
 
 /** The line under the menus. */
