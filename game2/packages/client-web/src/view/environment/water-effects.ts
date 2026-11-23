@@ -18,8 +18,8 @@ export interface WaterEffects {
   readonly group: Group;
   /** A ring that spreads over the water surface. `radius` is where it ends, in metres. */
   ripple(x: number, y: number, z: number, radius: number, strength: number): void;
-  /** Drops flying up with a ring beneath, for a bullet or a jump into water. */
-  splash(x: number, y: number, z: number): void;
+  /** Drops flying up with a ring beneath, for a bullet or a jump into water. `size` scales it: 1 for a bullet, more for a heavy body. */
+  splash(x: number, y: number, z: number, size?: number): void;
   /** Height of the drawing area in pixels, so droplets keep their size on screen. */
   setViewHeight(pixels: number): void;
   dispose(): void;
@@ -30,6 +30,8 @@ const RING_LIFE = 1.5;
 const DROP_COUNT = 240;
 const DROP_LIFE = 0.9;
 const DROPS_PER_SPLASH = 16;
+/** The most drops one splash takes from the pool, so a big one does not empty it. */
+const MAX_DROPS_PER_SPLASH = 96;
 
 const RING_VERTEX = /* glsl */ `
 attribute vec3 aCenter;
@@ -166,19 +168,26 @@ export function createWaterEffects(time: IUniform<number>, seed: number): WaterE
   return {
     group,
     ripple,
-    splash(x, y, z): void {
-      ripple(x, y, z, 1.8, 0.9);
+    splash(x, y, z, size = 1): void {
+      ripple(x, y, z, 1.8 * size, 0.9);
+      if (size > 1) {
+        // Rings inside and beyond the main one, so a heavy splash spreads in waves.
+        ripple(x, y, z, size, 0.7);
+        ripple(x, y, z, 2.7 * size, 0.5);
+      }
       const originArray = origins.array as Float32Array;
-      for (let i = 0; i < DROPS_PER_SPLASH; i += 1) {
+      const count = Math.min(MAX_DROPS_PER_SPLASH, Math.round(DROPS_PER_SPLASH * size * size));
+      const lift = Math.sqrt(size);
+      for (let i = 0; i < count; i += 1) {
         const slot = nextDrop;
         nextDrop = (nextDrop + 1) % DROP_COUNT;
         const angle = rng.range(0, Math.PI * 2);
-        const spread = rng.range(0.2, 1.3);
+        const spread = rng.range(0.2, 1.3) * size;
         originArray[slot * 3] = x;
         originArray[slot * 3 + 1] = y + 0.05;
         originArray[slot * 3 + 2] = z;
         velocityArray[slot * 4] = Math.cos(angle) * spread;
-        velocityArray[slot * 4 + 1] = rng.range(2.2, 4.4);
+        velocityArray[slot * 4 + 1] = rng.range(2.2, 4.4) * lift;
         velocityArray[slot * 4 + 2] = Math.sin(angle) * spread;
         velocityArray[slot * 4 + 3] = time.value;
       }

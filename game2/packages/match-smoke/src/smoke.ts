@@ -30,6 +30,7 @@ const rules: MatchRules = {
   lobbyDurationMs: 60_000,
   minSpawnDistanceCm: 2000,
   healthKitCount: 2,
+  animalForms: ['eagle', 'snake'],
   spawnPoints: [
     { x: 0, z: 0 },
     { x: 2500, z: 0 },
@@ -369,6 +370,55 @@ try {
   skew.ms += rules.healthKitRespawnMs + 10;
   const full = await alice.requestPickup(1);
   check('a kit is refused at full health, and kits never heal past the maximum', !full.ok && full.reason === REFUSALS.healthFull && alice.view().self?.health === 100, full.reason ?? '');
+
+  // 7c. The snake's venomous bite. A page estimates the server clock when it joins, and the script has moved the
+  // server clock on since then, so the bitten player's page joins again first: its view counts the venom in real time.
+  const freshPage = async (id: string, session: string): Promise<MatchSession> => {
+    const page = player(id, CODE, { session });
+    await waitFor(() => page.view().self !== undefined && page.serverNow() !== undefined, `${id}'s new page to be in the match`);
+    return page;
+  };
+  const bobPage = await freshPage('bob', 'bob-venom-page');
+  await waitFor(() => alice.view().players.some((p) => p.id === 'bob'), 'alice to see bob for the bite');
+  const soldierBite = await alice.reportBite('bob');
+  check('only the snake can bite', !soldierBite.ok && soldierBite.reason === REFUSALS.notVenomous, soldierBite.reason ?? '');
+  const toSnake = await alice.requestTransform('snake');
+  await waitFor(() => formOf(alice, 'alice')?.form === 'snake', 'alice to be the snake');
+  const bobBefore = bobPage.view().self?.health ?? 0;
+  const bite = await alice.reportBite('bob');
+  await waitFor(() => bobPage.view().self?.poisoned === true, 'bob to be poisoned');
+  check(
+    'a bite takes biteDamage (10) at once and poisons the target',
+    toSnake.ok && bite.ok && bobPage.view().self?.health === bobBefore - rules.biteDamage,
+    `${bite.reason ?? 'accepted'}, health ${bobBefore} -> ${bobPage.view().self?.health}`,
+  );
+  const tooFast = await alice.reportBite('bob');
+  check('a second bite within biteCooldownMs is refused', !tooFast.ok && tooFast.reason === REFUSALS.biteNotReady, tooFast.reason ?? '');
+  await waitFor(() => bobPage.view().self?.health === bobBefore - rules.biteDamage - 2 * rules.venomDamagePerSecond, 'two seconds of venom', 3500);
+  check('the venom takes venomDamagePerSecond (5) every second', true, `health ${bobPage.view().self?.health}`);
+  const cureKit = bobPage.view().kits.find((k) => k.availableAt <= serverClock());
+  const cure = cureKit === undefined ? { ok: false, reason: 'no kit available' } : await bobPage.requestPickup(cureKit.id);
+  await waitFor(() => bobPage.view().self?.poisoned === false, 'bob to be cured');
+  const cured = bobPage.view().self?.health ?? 0;
+  await sleep(1300);
+  check('a health kit ends the venom: the health stops dropping', cure.ok && bobPage.view().self?.health === cured, `${cure.reason ?? 'accepted'}, health ${cured} -> ${bobPage.view().self?.health}`);
+
+  // A lethal dose: bob has 16 health; the bite leaves 6 and the venom takes the rest in 2 seconds. The bite cooldown
+  // is passed on the server clock, so bob's page joins again to follow it.
+  skew.ms += rules.biteCooldownMs + 100;
+  bobPage.close();
+  const bobLast = await freshPage('bob', 'bob-lethal-page');
+  const killsBefore = formOf(bobLast, 'alice')?.kills ?? 0;
+  const deathsBefore = bobLast.view().self?.deaths ?? 0;
+  const lethal = await alice.reportBite('bob');
+  await waitFor(() => (bobLast.view().self?.deaths ?? 0) > deathsBefore, 'the venom to kill bob', 8000);
+  const victim = bobLast.view().self;
+  check(
+    'venom that takes the last health kills: the death is recorded with the biter as the killer, who gets the kill',
+    lethal.ok && victim?.alive === false && victim.health === 0 && victim.killer === 'alice' && formOf(bobLast, 'alice')?.kills === killsBefore + 1,
+    `${lethal.reason ?? 'accepted'}, health before ${cured}, alive ${victim?.alive}, killer ${victim?.killer}, kills ${killsBefore} -> ${formOf(bobLast, 'alice')?.kills}`,
+  );
+  bobLast.close();
 
   // 7b. The match ends matchDurationMs after the start.
   const endsIn = alice.view().room;

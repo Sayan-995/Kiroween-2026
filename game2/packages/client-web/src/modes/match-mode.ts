@@ -122,7 +122,8 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
         if (fullNoticeKit === kit.id) fullNoticeKit = undefined;
         continue;
       }
-      if (self.health >= self.maxHealth) {
+      // A kit always cures the venom, even at full health.
+      if (self.health >= self.maxHealth && !self.poisoned) {
         if (fullNoticeKit !== kit.id) context.hud.showNotice('Health is full', 1.5);
         fullNoticeKit = kit.id;
         continue;
@@ -132,7 +133,7 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
       void session.requestPickup(kit.id).then((outcome) => {
         pickups.delete(kit.id);
         const after = session.view().self?.health ?? before;
-        if (outcome.ok) ctx?.hud.showNotice(`Health kit: +${Math.max(1, after - before)} health`, 2);
+        if (outcome.ok) ctx?.hud.showNotice(`Health kit: ${after > before ? `+${after - before} health` : 'health'}${self.poisoned ? ', venom cured' : ''}`, 2);
       });
     }
   };
@@ -214,7 +215,17 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
   };
 
   const showHealth = (self: MatchPlayerView | undefined): void => {
-    panel?.setHealth(self?.health ?? session.rules.maxHealth, self?.maxHealth ?? session.rules.maxHealth);
+    panel?.setHealth(self?.health ?? session.rules.maxHealth, self?.maxHealth ?? session.rules.maxHealth, self?.poisoned === true);
+  };
+
+  /** Says so when a bite poisons the local player, and when a kit cures it. */
+  const noticeVenom = (self: MatchPlayerView | undefined, before: MatchPlayerView | undefined): void => {
+    if (self === undefined || before === undefined) return;
+    if (self.poisoned && !before.poisoned) {
+      ctx?.hud.showNotice(`Venom! You lose ${session.rules.venomDamagePerSecond} health every second until you touch a health kit`, 3.5);
+    } else if (!self.poisoned && before.poisoned && self.alive) {
+      ctx?.hud.showNotice('Venom cured', 2);
+    }
   };
 
   /** Puts the local player on the spawn point the shared state chose, or on the next free one in the list. */
@@ -308,6 +319,7 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
         session.onView((view, previous) => {
           syncRemotes(view);
           showHealth(view.self);
+          noticeVenom(view.self, previous.self);
           if (view.self !== undefined && previous.self !== undefined && view.self.health < previous.self.health) damage?.flash();
           refreshChip();
         }),

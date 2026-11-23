@@ -19,6 +19,9 @@ export const REFUSALS = Object.freeze({
   unknownForm: 'Unknown form.',
   sameForm: 'Already in this form.',
   hostOnly: 'Only the host can start the match.',
+  notVenomous: 'Only the snake can bite.',
+  biteNotReady: 'The bite is not ready yet.',
+  venomNotDone: 'The venom has not killed this player.',
 });
 
 /** The refusal of a transformation during the cooldown. */

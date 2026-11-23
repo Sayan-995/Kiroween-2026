@@ -102,6 +102,13 @@ export interface Environment {
   castShadowsFrom(root: Object3D): void;
   /** A bullet or other impact at a world point. Splashes if the point is on water. */
   impactAt(x: number, y: number, z: number): void;
+  /**
+   * A heavy landing whose blow reaches `radius` metres. In large water it makes a big splash and returns the water
+   * surface height; on land it does nothing and returns undefined.
+   */
+  slamAt(x: number, y: number, z: number, radius: number): number | undefined;
+  /** Height of the water surface over a point (the sea, or a lake that is higher), or undefined where no water covers it. */
+  waterSurfaceAt(x: number, z: number): number | undefined;
   /** Debug: shows or hides the drawn trees. */
   toggleTrees(): void;
   /** Debug: switches the trees' shadows on or off. */
@@ -533,6 +540,18 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
       // Under the water the solid ground is a bed up to about a metre below the drawn surface (see config/collision-set.json),
       // so a bullet that stops there splashes on the surface above it.
       if (waterAt(x, z) && y < waterSample.height + 0.8 && y > waterSample.height - 1.6) waterEffects.splash(x, waterSample.height, z);
+    },
+    slamAt(x, y, z, radius): number | undefined {
+      // Feet a little above the surface still splash, and so do feet on the bed of water up to about a body deep.
+      if (!waterAt(x, z) || y > waterSample.height + 0.8 || y < waterSample.height - 3) return undefined;
+      waterEffects.splash(x, waterSample.height, z, radius / 1.8);
+      return waterSample.height;
+    },
+    waterSurfaceAt(x, z): number | undefined {
+      const lake = waterAt(x, z) ? waterSample.height : undefined;
+      const seaLevel = sea === undefined ? undefined : SEA_LEVEL_M;
+      if (lake === undefined) return seaLevel;
+      return seaLevel === undefined ? lake : Math.max(lake, seaLevel);
     },
     toggleTrees(): void {
       treesShown = !treesShown;

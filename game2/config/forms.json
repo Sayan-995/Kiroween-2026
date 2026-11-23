@@ -72,7 +72,7 @@
       "canFire": false,
       "aimHeightRatio": 0.35,
       "locomotion": "walker",
-      "keyHint": "WASD slither  Shift fast  Space hop",
+      "keyHint": "WASD slither  Shift fast  Space bite (aim with the mouse)",
       "asset": {
         "folder": "animals/Snake",
         "model": "exported-model.glb",
@@ -90,7 +90,36 @@
         "maxStepHeight": 0.2,
         "snapToGroundDistance": 0.25
       },
+      "bite": { "cooldownSeconds": 6, "damage": 10, "venomPerSecond": 5, "lungeSeconds": 0.35, "reach": 1.1, "heightRatio": 0.3 },
       "chase": { "distance": 3.2, "height": 1.1, "groundDistance": 3, "groundHeight": 1, "groundMaxPitchDeg": -14, "followSeconds": 0.12, "lagSeconds": 0.12 }
+    },
+    "kong": {
+      "heightMeters": 2.2,
+      "view": "chase",
+      "canFire": false,
+      "aimHeightRatio": 0.6,
+      "locomotion": "walker",
+      "keyHint": "WASD move  Shift run  Space jump  Hold Space + WASD aim leap, release to jump",
+      "jumpForwardSpeed": 8,
+      "jumpLandSeconds": 1.1,
+      "jumpWindupSeconds": 0.45,
+      "jumpCharge": { "maxForwardSpeed": 16, "maxJumpHeight": 11, "aimSpeed": 12 },
+      "slam": { "damage": 40, "radius": 4 },
+      "asset": { "folder": "kong", "model": "Kong.fbx" },
+      "hitbox": { "bodyRadius": 0.55, "bodyBottom": 0, "bodyTop": 1.7, "headCenter": 1.95, "headRadius": 0.28 },
+      "ground": {
+        "moveSpeed": 2,
+        "sprintSpeed": 5,
+        "aimSpeed": 1.5,
+        "gravity": 12,
+        "jumpHeight": 7,
+        "airAcceleration": 1.5,
+        "capsuleRadius": 0.5,
+        "capsuleHeight": 2,
+        "maxStepHeight": 0.4,
+        "snapToGroundDistance": 0.3
+      },
+      "chase": { "distance": 5, "height": 1.2, "groundDistance": 4, "groundHeight": 1.3, "groundMaxPitchDeg": -10, "followSeconds": 0.12, "lagSeconds": 0.12 }
     }
   }
 }

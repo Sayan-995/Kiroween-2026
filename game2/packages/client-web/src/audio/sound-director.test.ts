@@ -61,7 +61,7 @@ function setup(): {
   let last: PlayerState = player();
   const step = (s: Partial<SoundStep>): void => {
     const current = s.current ?? last;
-    director.step({ previous: s.previous ?? last, current, frame: s.frame ?? IDLE, weaponEvents: s.weaponEvents ?? [] });
+    director.step({ previous: s.previous ?? last, current, frame: s.frame ?? IDLE, weaponEvents: s.weaponEvents ?? [], form: s.form ?? 'soldier', motion: s.motion ?? '' });
     last = current;
   };
   return { director, played, loops, rates, step };
@@ -197,5 +197,49 @@ describe('jump and landing', () => {
     for (let i = 0; i < 60; i += 1) step({ current: player({ grounded: false, vy: -8, respawns: 1 }) });
     step({ current: player({ respawns: 1 }) });
     expect(played.filter((p) => p.id === 'land')).toEqual([]);
+  });
+});
+
+describe('eagle', () => {
+  const eagle = (motion: string, state: PlayerState = player({ grounded: false })): Partial<SoundStep> => ({ form: 'eagle', motion, current: state });
+  it('beats its wings while taking off and flapping, in time with the flap animation', () => {
+    const { loops, rates, step } = setup();
+    for (const motion of ['takeoff', 'flap']) {
+      step(eagle(motion));
+      expect([loops.get('wings'), loops.get('glide')]).toEqual([true, false]);
+      expect(rates.get('wings')).toBeCloseTo(0.687 / 0.8, 5);
+    }
+  });
+  it('plays the wind while gliding and diving, and nothing on the ground', () => {
+    const { loops, step } = setup();
+    for (const motion of ['glide', 'dive']) {
+      step(eagle(motion));
+      expect([loops.get('wings'), loops.get('glide')]).toEqual([false, true]);
+    }
+    step(eagle('stand', player()));
+    expect([loops.get('wings'), loops.get('glide')]).toEqual([false, false]);
+  });
+  it('cries when the player becomes the eagle and when a dive starts, not when the game starts as one', () => {
+    const { played, step } = setup();
+    step(eagle('glide'));
+    expect(played).toEqual([]);
+    step({ form: 'soldier' });
+    step(eagle('flap'));
+    expect(played.map((p) => p.id)).toEqual(['eagleCry']);
+    step(eagle('dive'));
+    step(eagle('dive'));
+    step(eagle('glide'));
+    expect(played.map((p) => p.id)).toEqual(['eagleCry', 'eagleCry']);
+  });
+  it('makes none of the soldier sounds', () => {
+    const { played, loops, step } = setup();
+    landFirstTime(step);
+    step({ ...eagle('walk', player({ vx: 4 })), frame: SPRINT });
+    expect([loops.get('walk'), loops.get('sprint')]).toEqual([false, false]);
+    step(eagle('takeoff', player({ grounded: false, vy: 5 })));
+    for (let i = 0; i < 60; i += 1) step(eagle('flap', player({ grounded: false, vy: -8 })));
+    step(eagle('stand', player()));
+    // The one cry is the change into the eagle.
+    expect(played.map((p) => p.id)).toEqual(['eagleCry']);
   });
 });

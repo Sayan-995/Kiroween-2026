@@ -36,7 +36,7 @@ Files: `assets/animals/Eagle`. The animations are generated from code by `creatu
 
 ## Snake
 
-Files: `assets/animals/Snake/exported-model.glb` and the skin pictures `assets/animals/Snake/textures/snake_body_texture.webp` and `snake_eye_texture.webp` (their source and license are not recorded either). The game plays the model's own `Idle` and `Side_winding` clips. Author, source and license are not recorded: to be filled in before the game is shared (`assets/animals/Snake/license.txt` holds a placeholder, which the Credits panel shows).
+Files: `assets/animals/Snake/exported-model.glb` and the skin pictures `assets/animals/Snake/textures/snake_body_texture.webp` and `snake_eye_texture.webp` (their source and license are not recorded either). The game plays the model's own `Idle`, `Side_winding` and `Bite` clips. Author, source and license are not recorded: to be filled in before the game is shared (`assets/animals/Snake/license.txt` holds a placeholder, which the Credits panel shows).
 
 ## Sounds
 
@@ -51,3 +51,10 @@ File: `assets/shooter/source/Stormtrooper shooting 1.glb`.
 - License: unknown, to be filled in before the game is shared
 
 The folder has no license file. The model looks like a Star Wars character, so check that its license allows your use before sharing the game.
+## Kong
+Files: `king-kong-2005/` (model `source/Kong.fbx`, its pictures, and the Mixamo clips in `animations/`), credit text in `config/kong-license.txt`.
+- Author: unknown, to be filled in before the game is shared
+- Source: unknown, to be filled in before the game is shared
+- License: unknown, to be filled in before the game is shared
+- Animations: Mixamo (Adobe). The left turn is the right turn mirrored in code.
+The model looks like King Kong (2005), which is film property, so check that its license allows your use before sharing the game.

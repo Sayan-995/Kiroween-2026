@@ -28,6 +28,8 @@ export interface PrepareTexturesInput {
   readonly treesFile: string;
   readonly fppTarget: string;
   readonly rifleTarget: string;
+  /** Kong's loose maps in `textures/`, shrunk to the animals' size. */
+  readonly kongTarget: string;
   readonly panoramaTarget: string;
   readonly basisTarget: string;
   /** A file of the client package, used to find the `three` it installs (the transcoder files come from there). */
@@ -107,6 +109,7 @@ export async function prepareTextures(input: PrepareTexturesInput): Promise<Text
   add('first-person weapon', await compressFolder(join(input.fppTarget, 'textures'), config.firstPerson.maxSize, q, toolkit, isPng));
   // The game drew the rifle's maps through a canvas at 1024 pixels before.
   add('rifle', await compressFolder(join(input.rifleTarget, 'textures'), config.rifle.maxSize, q, toolkit, isPng), 1024);
+  add('kong', await compressFolder(join(input.kongTarget, 'textures'), config.animals.maxSize, q, toolkit, (name) => /\.(png|jpe?g)$/i.test(name)));
   // The panorama was uploaded at full size without mipmaps before.
   add('panorama', await compressFolder(input.panoramaTarget, config.panorama.maxSize, q, toolkit, (name) => /\.jpe?g$/i.test(name)), undefined, false);
   return lines;

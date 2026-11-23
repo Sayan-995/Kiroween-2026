@@ -12,10 +12,10 @@ export interface WebSoundPlayerDeps {
   readonly warn: (message: string) => void;
 }
 
-/** Time constant of the loop fades. The level is within 5 % of its target after three times this. */
+/** Time constant of the loop fades, unless the loop sets its own. The level is within 5 % of its target after three times this. */
 const FADE_SECONDS = 0.015;
-/** A stopped loop is cut off this long after its fade starts, once it is silent. */
-const STOP_AFTER_SECONDS = 0.1;
+/** A stopped loop is cut off this many fade time constants after its fade starts, once it is silent (below 0.1 %). */
+const STOP_AFTER_FADES = 7;
 /** A clip that is cut short fades out over its last moments, so the cut does not click. */
 const CUT_FADE_SECONDS = 0.04;
 /** A loop's speed moves to a new value over this time constant, so the pitch does not jump. */
@@ -53,7 +53,7 @@ export function createWebSoundPlayer(deps: WebSoundPlayerDeps): SoundPlayer {
     source.playbackRate.value = rate;
     const gain = context.createGain();
     gain.gain.value = 0;
-    gain.gain.setTargetAtTime(loop.gain, context.currentTime, FADE_SECONDS);
+    gain.gain.setTargetAtTime(loop.gain, context.currentTime, loop.fade ?? FADE_SECONDS);
     source.connect(gain).connect(master);
     source.start(0, loop.loopStart);
     running.set(id, { source, gain, rate });
@@ -63,8 +63,9 @@ export function createWebSoundPlayer(deps: WebSoundPlayerDeps): SoundPlayer {
     const loop = running.get(id);
     if (loop === undefined) return;
     running.delete(id);
-    loop.gain.gain.setTargetAtTime(0, context.currentTime, FADE_SECONDS);
-    loop.source.stop(context.currentTime + STOP_AFTER_SECONDS);
+    const fade = LOOPS[id].fade ?? FADE_SECONDS;
+    loop.gain.gain.setTargetAtTime(0, context.currentTime, fade);
+    loop.source.stop(context.currentTime + STOP_AFTER_FADES * fade);
   };
 
   const load = async (): Promise<void> => {

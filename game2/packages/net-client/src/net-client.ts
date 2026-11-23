@@ -1,7 +1,7 @@
 import type { ActionOutcome, ConnectionStatus, MatchPlayerView, MatchRulesView, MatchSession, MatchView, PoseSample, ShotNotice } from '@game2/contracts';
 import type { ActorId, HitReport } from '@game2/contracts';
-import { SOLDIER, createMatchApp, getPlayer, rulesFingerprint } from '@game2/match-app';
-import type { JoinMode, MatchAction, MatchRules, MatchState, NetOptions } from '@game2/match-app';
+import { SOLDIER, VENOM_TICK_MS, createMatchApp, getPlayer, rulesFingerprint, venomDeathAt, venomHealthAt } from '@game2/match-app';
+import type { JoinMode, MatchAction, MatchPlayer, MatchRules, MatchState, NetOptions } from '@game2/match-app';
 import { rngForEntry } from '@syncengine/canonical';
 import { createSyncClient } from '@syncengine/client';
 import type { ConnectionState, Scheduler, SyncClient } from '@syncengine/client';
@@ -81,30 +81,57 @@ function watchJoinRefusals(inner: Transport, onRefused: (message: string) => voi
   };
 }
 
-function viewOf(state: MatchState, seq: number, selfId: ActorId, rules: MatchRules, code: string): MatchView {
+/** While a player is poisoned the view is worked out again this often, so its health drops on screen every second. */
+const VENOM_REFRESH_MS = 200;
+/** A refused or lost `succumb` is sent again after this long while the venom death is still not recorded. */
+const SUCCUMB_RETRY_MS = 500;
+
+/** A player of the state whose venom has taken the last health by server time `now`, while the state still has it alive. */
+function diedOfVenom(state: MatchState, player: MatchPlayer, now: number | undefined, rules: MatchRules): boolean {
+  if (now === undefined || !player.alive || player.poisonedAt === null) return false;
+  return venomHealthAt(player, venomTime(state, now, rules), rules.venomDamagePerSecond, VENOM_TICK_MS) <= 0;
+}
+
+/** The venom stops at the end of the match, as it does in the rules. */
+function venomTime(state: MatchState, now: number, rules: MatchRules): number {
+  return state.room === null ? now : Math.min(now, state.room.startsAt + rules.matchDurationMs);
+}
+
+/**
+ * The view of the state at server time `now` (undefined until the clock is known). The venom is counted up to `now`:
+ * a poisoned player's health drops each second, and a player the venom has killed is shown dead before its death is recorded.
+ */
+function viewOf(state: MatchState, seq: number, selfId: ActorId, rules: MatchRules, code: string, now: number | undefined): MatchView {
   const { maxHealth, maxFormMs, matchDurationMs } = rules;
   // Players whose page left during the match keep their seat in the state but are not shown until they come back.
   const players: MatchPlayerView[] = Object.entries(state.players)
     .filter(([, p]) => p.present)
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    .map(([id, p]) => ({
-      id,
-      name: p.name,
-      order: p.order,
-      health: p.health,
-      maxHealth,
-      alive: p.alive,
-      heightMm: p.heightMm,
-      kills: p.kills,
-      deaths: p.deaths,
-      spawnIndex: p.spawnIndex,
-      respawns: p.respawns,
-      diedAt: p.diedAt,
-      killer: p.killer,
-      form: p.form,
-      formEndsAt: p.form === SOLDIER ? null : p.formSince + maxFormMs,
-      formReadyAt: p.formReadyAt,
-    }));
+    .map(([id, p]) => {
+      const venomDead = diedOfVenom(state, p, now, rules);
+      const health = now === undefined ? p.health : venomHealthAt(p, venomTime(state, now, rules), rules.venomDamagePerSecond, VENOM_TICK_MS);
+      const form = venomDead ? SOLDIER : p.form;
+      return {
+        id,
+        name: p.name,
+        order: p.order,
+        health,
+        maxHealth,
+        alive: p.alive && !venomDead,
+        heightMm: p.heightMm,
+        kills: p.kills,
+        deaths: p.deaths,
+        spawnIndex: p.spawnIndex,
+        respawns: p.respawns,
+        diedAt: venomDead ? venomDeathAt(p, rules.venomDamagePerSecond, VENOM_TICK_MS) : p.diedAt,
+        killer: venomDead ? p.poisonedBy : p.killer,
+        form,
+        formEndsAt: form === SOLDIER ? null : p.formSince + maxFormMs,
+        formReadyAt: p.formReadyAt,
+        poisoned: p.alive && p.poisonedAt !== null && !venomDead,
+        biteReadyAt: p.biteReadyAt,
+      };
+    });
   const room =
     state.room === null ? undefined : { code, createdAt: state.room.createdAt, startsAt: state.room.startsAt, endsAt: state.room.startsAt + matchDurationMs, host: state.room.host };
   // A kit lies on a spawn point; the list is in centimetres, the view in metres.
@@ -130,6 +157,8 @@ export function createNetClient(deps: NetClientDeps): MatchSession {
     animalForms: rules.animalForms,
     respawnDelayMs: rules.respawnDelayMs,
     spawnProtectionMs: rules.spawnProtectionMs,
+    biteCooldownMs: rules.biteCooldownMs,
+    venomDamagePerSecond: rules.venomDamagePerSecond,
     spawnPoints: rules.spawnPoints.map((p) => ({ x: p.x / 100, z: p.z / 100 })),
   };
 
@@ -229,12 +258,66 @@ export function createNetClient(deps: NetClientDeps): MatchSession {
     joinSentAt = undefined;
   };
 
+  const serverNow = (): number | undefined => (clockOffset === undefined ? undefined : deps.now() + clockOffset);
+
+  let venomTimer: (() => void) | undefined;
+  /** When `succumb` was last sent for each target, so a death is not reported on every refresh. */
+  const succumbSentAt = new Map<string, number>();
+
+  /**
+   * Records the deaths by venom that this page is responsible for: its own player's, and those of the players it bit.
+   * Either page may be first; the room refuses the second report.
+   */
+  const reportVenomDeaths = (state: MatchState): void => {
+    if (status !== 'connected') return;
+    const now = serverNow();
+    for (const [id, player] of Object.entries(state.players)) {
+      if (id !== playerId && player.poisonedBy !== playerId) continue;
+      if (!diedOfVenom(state, player, now, rules)) {
+        succumbSentAt.delete(id);
+        continue;
+      }
+      const at = deps.now();
+      const last = succumbSentAt.get(id);
+      if (last !== undefined && at - last < SUCCUMB_RETRY_MS) continue;
+      succumbSentAt.set(id, at);
+      void sync.submit({ type: 'succumb', payload: { target: id } });
+    }
+  };
+
+  /** Shows a new view when the venom (counted up to now) changed something in it. */
+  const refreshVenom = (): void => {
+    venomTimer = undefined;
+    const state = sync.getState();
+    const next = viewOf(state, view.seq, playerId, rules, roomId, serverNow());
+    const changed = next.players.some((p, i) => {
+      const before = view.players[i];
+      return before === undefined || before.id !== p.id || before.health !== p.health || before.alive !== p.alive;
+    });
+    if (changed) {
+      const previous = view;
+      view = next;
+      for (const listener of [...viewListeners]) listener(view, previous);
+    }
+    reportVenomDeaths(state);
+    scheduleVenom(state);
+  };
+
+  /** Keeps refreshing the view while any player of the room is poisoned. */
+  const scheduleVenom = (state: MatchState): void => {
+    if (venomTimer !== undefined || status === 'refused' || status === 'closed') return;
+    if (!Object.values(state.players).some((p) => p.alive && p.poisonedAt !== null)) return;
+    venomTimer = deps.scheduler.schedule(VENOM_REFRESH_MS, refreshVenom);
+  };
+
   sync.onChange((state, seq) => {
     const previous = view;
     estimateClock(state);
-    view = viewOf(state, seq, playerId, rules, roomId);
+    view = viewOf(state, seq, playerId, rules, roomId, serverNow());
     for (const listener of [...viewListeners]) listener(view, previous);
     ensureJoined();
+    reportVenomDeaths(state);
+    scheduleVenom(state);
   });
 
   const mapConnection = (state: ConnectionState): ConnectionStatus => {
@@ -281,6 +364,8 @@ export function createNetClient(deps: NetClientDeps): MatchSession {
     close() {
       retryTimer?.();
       retryTimer = undefined;
+      venomTimer?.();
+      venomTimer = undefined;
       sync.close();
       if (status !== 'refused') setStatus('closed');
     },
@@ -291,7 +376,7 @@ export function createNetClient(deps: NetClientDeps): MatchSession {
       return () => void statusListeners.delete(listener);
     },
     view: () => view,
-    serverNow: () => (clockOffset === undefined ? undefined : deps.now() + clockOffset),
+    serverNow,
     onView(listener) {
       viewListeners.add(listener);
       return () => void viewListeners.delete(listener);
@@ -319,6 +404,9 @@ export function createNetClient(deps: NetClientDeps): MatchSession {
       // The rules use whole centimetres. A distance that is not a finite number counts as point-blank.
       const distanceCm = Number.isFinite(hit.distanceMeters) ? Math.min(1_000_000, Math.max(0, Math.round(hit.distanceMeters * 100))) : 0;
       return outcomeOf(sync.submit({ type: 'hit', payload: { target: hit.target, part: hit.part, distanceCm } }));
+    },
+    reportBite(target) {
+      return outcomeOf(sync.submit({ type: 'bite', payload: { target } }));
     },
     requestRespawn() {
       return outcomeOf(sync.submit({ type: 'respawn', payload: {} }));

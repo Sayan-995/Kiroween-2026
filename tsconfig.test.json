@@ -8,5 +8,6 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["packages/*/src/**/*.ts", "modules/*/src/**/*.ts", "tools/*/src/**/*.ts", "examples/*/src/**/*.ts"]
+  "include": ["packages/*/src/**/*.ts", "modules/*/src/**/*.ts", "tools/*/src/**/*.ts", "examples/*/src/**/*.ts", "whiteboard/src/**/*.ts",
+"whiteboard/test/**/*.ts"]
 }

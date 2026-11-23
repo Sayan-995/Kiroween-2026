@@ -47,6 +47,12 @@ export interface MatchRules {
   readonly healthKitPercent: number;
   /** After a pickup the kit appears on another random point this much later. */
   readonly healthKitRespawnMs: number;
+  /** Health a venomous bite (the snake's attack) takes at once. */
+  readonly biteDamage: number;
+  /** After a bite the target loses this much health every second until it touches a health kit, respawns or dies. */
+  readonly venomDamagePerSecond: number;
+  /** Least time between two bites of one player. */
+  readonly biteCooldownMs: number;
   readonly spawnPoints: readonly SpawnPoint[];
 }
 
@@ -56,6 +62,10 @@ export type MatchRuleNumbers = Omit<MatchRules, 'spawnPoints'>;
 export const START_DELAY_MS = 3000;
 /** The form every player starts in and returns to. */
 export const SOLDIER = 'soldier';
+/** The animal form whose attack is a venomous bite. */
+export const VENOM_FORM = 'snake';
+/** Venom takes its health in whole steps of this length. */
+export const VENOM_TICK_MS = 1000;
 /** Form names: short lower-case words, as the keys of `config/forms.json`. */
 export const FORM_NAME_PATTERN = /^[a-z][a-z0-9-]{0,15}$/;
 
@@ -80,6 +90,9 @@ export const DEFAULT_RULE_NUMBERS: MatchRuleNumbers = Object.freeze({
   healthKitCount: 4,
   healthKitPercent: 1,
   healthKitRespawnMs: 20_000,
+  biteDamage: 10,
+  venomDamagePerSecond: 5,
+  biteCooldownMs: 5000,
 });
 
 export interface ConfigError {
@@ -124,6 +137,9 @@ const ruleNumbersShape = {
   healthKitCount: z.number().int().min(0).max(16),
   healthKitPercent: z.number().int().min(1).max(100),
   healthKitRespawnMs: z.number().int().min(0).max(600_000),
+  biteDamage: z.number().int().min(0).max(10_000),
+  venomDamagePerSecond: z.number().int().min(0).max(10_000),
+  biteCooldownMs: z.number().int().min(0).max(600_000),
 };
 
 export const ruleNumbersSchema = z.strictObject(ruleNumbersShape);
@@ -208,6 +224,9 @@ export function rulesFingerprint(rules: MatchRules, hash: HashAlgorithm): string
     healthKitCount: rules.healthKitCount,
     healthKitPercent: rules.healthKitPercent,
     healthKitRespawnMs: rules.healthKitRespawnMs,
+    biteDamage: rules.biteDamage,
+    venomDamagePerSecond: rules.venomDamagePerSecond,
+    biteCooldownMs: rules.biteCooldownMs,
     spawnPoints: rules.spawnPoints.map((p) => ({ x: p.x, z: p.z })),
   });
 }

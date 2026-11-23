@@ -16,10 +16,13 @@
     "minSpawnDistanceCm": 2000,
     "maxFormMs": 30000,
     "formCooldownMs": 15000,
-    "animalForms": ["eagle", "snake"],
+    "animalForms": ["eagle", "snake", "kong"],
     "healthKitCount": 4,
     "healthKitPercent": 1,
-    "healthKitRespawnMs": 20000
+    "healthKitRespawnMs": 20000,
+    "biteDamage": 10,
+    "venomDamagePerSecond": 5,
+    "biteCooldownMs": 5000
   },
   "net": {
     "poseHz": 20,

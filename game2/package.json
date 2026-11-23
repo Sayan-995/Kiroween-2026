@@ -20,7 +20,7 @@
     "dev": "pnpm dev:syncengine && pnpm dev:libs && pnpm --filter @game2/match-server build && pnpm --parallel --filter @game2/match-server --filter @game2/client-web dev",
     "creatures": "pnpm --filter @game2/creatures dev",
     "match-smoke": "pnpm --filter @game2/match-smoke smoke",
-    "match-smoke": "pnpm --filter @game2/match-smoke smoke",
+    "eagle-sounds": "node --experimental-transform-types --no-warnings --import ./tools/register-ts-hooks.mjs tools/make-eagle-sounds.ts",
     "spawn-points": "node --experimental-transform-types --no-warnings --import ./tools/register-ts-hooks.mjs tools/generate-spawn-points.ts",
     "spike": "node --experimental-transform-types --no-warnings --import ./tools/register-ts-hooks.mjs spike/rapier-terrain.ts"
   },
@@ -37,6 +37,7 @@
     "@types/node": "26.6.6",
     "@typescript/native": "npm:typescript@7.0.2",
     "eslint": "10.14.0",
+    "fft.js": "4.0.4",
     "pure-rand": "8.4.2",
     "typescript": "npm:@typescript/typescript6@6.0.2",
     "typescript-eslint": "8.72.2"
