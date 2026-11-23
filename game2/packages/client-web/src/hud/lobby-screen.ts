@@ -1,5 +1,6 @@
 import type { MatchSession } from '@game2/contracts';
 import { secondsLeft } from '../modes/match-phase.js';
+import { createIconButton, installEntranceStyles } from '../start/entrance-theme.js';
 import { createLoadingBar } from './loading-bar.js';
 import type { ProgressView } from './load-progress.js';
 
@@ -9,7 +10,7 @@ export interface LobbyScreenDeps {
   readonly every: (ms: number, callback: () => void) => () => void;
   /** Copies text to the clipboard. */
   readonly copy: (text: string) => Promise<void>;
-  /** The Leave button was pressed. */
+  /** The Leave button was pressed: back to Home. */
   readonly onLeave: () => void;
 }
 
@@ -31,65 +32,65 @@ const START_DELAY_S = 3;
  */
 export function createLobbyScreen(doc: Document, deps: LobbyScreenDeps): LobbyScreen {
   const { session } = deps;
+  installEntranceStyles(doc);
   const panel = doc.createElement('div');
   panel.id = 'lobby-screen';
-  panel.style.cssText =
-    'position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 40%,rgba(20,40,60,0.9),rgba(5,10,18,0.96));color:#fff;font:15px system-ui,sans-serif;';
+  panel.className = 'ent-root ent-rooms';
+  // A translucent plate, so the game loop's view of the spawn shows through.
   const card = doc.createElement('div');
-  card.style.cssText = 'width:min(460px,92vw);padding:28px;border-radius:10px;background:rgba(0,0,0,0.45);box-shadow:0 8px 32px rgba(0,0,0,0.5);display:flex;flex-direction:column;gap:12px;';
+  card.className = 'ent-plate';
   panel.append(card);
 
   const caption = doc.createElement('div');
   caption.textContent = 'Room code: share it with your friends';
-  caption.style.cssText = 'color:#9bb;font:600 13px system-ui,sans-serif;';
+  caption.className = 'ent-label';
 
   const codeRow = doc.createElement('div');
-  codeRow.style.cssText = 'display:flex;align-items:center;gap:12px;';
+  codeRow.className = 'ent-row';
+  codeRow.style.alignItems = 'center';
   const code = doc.createElement('div');
   code.id = 'lobby-code';
   code.textContent = session.roomId;
-  code.style.cssText = 'font:700 40px ui-monospace,monospace;letter-spacing:6px;user-select:all;';
+  code.style.cssText = 'flex:1;font:700 clamp(28px,6vw,40px) ui-monospace,monospace;letter-spacing:6px;user-select:all;color:var(--ent-amber);';
   const copyButton = doc.createElement('button');
   copyButton.type = 'button';
   copyButton.id = 'lobby-copy';
   copyButton.textContent = 'Copy code';
-  copyButton.style.cssText = 'padding:8px 12px;border-radius:6px;border:0;background:#2f5f9d;color:#fff;font:600 14px system-ui,sans-serif;cursor:pointer;';
+  copyButton.className = 'ent-button';
   codeRow.append(code, copyButton);
 
   const countdown = doc.createElement('div');
   countdown.id = 'lobby-countdown';
-  countdown.style.cssText = 'font:700 22px system-ui,sans-serif;color:#ffd66b;';
+  countdown.style.cssText = 'font:700 1.5em var(--ent-display);letter-spacing:0.06em;color:var(--ent-amber);';
 
   // How far the island has loaded. It loads behind this screen (from the start screen on), so the match can start at once.
-  const loadBar = createLoadingBar(doc, { id: 'lobby-load', label: 'Loading the island' });
+  const loadBar = createLoadingBar(doc, { id: 'lobby-load', label: 'Loading the island', layout: 'inline' });
   loadBar.element.style.margin = '2px 0 4px';
 
   const count = doc.createElement('div');
   count.id = 'lobby-count';
-  count.style.cssText = 'color:#9bb;font:600 13px system-ui,sans-serif;';
+  count.className = 'ent-label';
 
   const list = doc.createElement('ol');
   list.id = 'lobby-players';
-  list.style.cssText = 'margin:0;padding-left:22px;max-height:40vh;overflow:auto;line-height:1.7;';
+  list.style.cssText = 'margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;max-height:40vh;overflow:auto;';
 
-  const leaveButton = doc.createElement('button');
-  leaveButton.type = 'button';
-  leaveButton.id = 'lobby-leave';
-  leaveButton.textContent = 'Leave';
-  leaveButton.style.cssText = 'align-self:flex-start;padding:8px 14px;border-radius:6px;border:0;background:#6b2f2f;color:#fff;font:600 14px system-ui,sans-serif;cursor:pointer;';
+  const leaveButton = createIconButton(doc, { text: 'Leave', icon: 'back', id: 'lobby-leave', className: 'ent-button-small' });
 
   const startButton = doc.createElement('button');
   startButton.type = 'button';
   startButton.id = 'lobby-start';
   startButton.textContent = 'Start now';
-  startButton.style.cssText = 'display:none;align-self:flex-start;padding:10px 18px;border-radius:6px;border:0;background:#2f8f4f;color:#fff;font:700 15px system-ui,sans-serif;cursor:pointer;';
+  startButton.className = 'ent-button ent-button-primary';
+  startButton.style.display = 'none';
 
   const notice = doc.createElement('div');
   notice.id = 'lobby-notice';
-  notice.style.cssText = 'color:#f19b9b;font:600 13px system-ui,sans-serif;';
+  notice.className = 'ent-problem';
 
   const buttons = doc.createElement('div');
-  buttons.style.cssText = 'display:flex;gap:12px;align-items:center;';
+  buttons.className = 'ent-row';
+  buttons.style.alignItems = 'center';
   buttons.append(leaveButton, startButton);
 
   card.append(caption, codeRow, countdown, loadBar.element, count, list, notice, buttons);
@@ -118,9 +119,21 @@ export function createLobbyScreen(doc: Document, deps: LobbyScreenDeps): LobbySc
     list.replaceChildren(
       ...players.map((player) => {
         const item = doc.createElement('li');
-        const marks = [player.id === view.room?.host ? 'host' : '', player.id === session.selfId ? 'you' : ''].filter((m) => m !== '');
-        item.textContent = marks.length > 0 ? `${player.name}  (${marks.join(', ')})` : player.name;
-        if (player.id === session.selfId) item.style.color = '#8fe3a8';
+        item.className = 'ent-lobby-row';
+        const mark = doc.createElement('span');
+        mark.className = 'ent-mark';
+        mark.textContent = Array.from(player.name.trim())[0]?.toUpperCase() ?? '?';
+        const name = doc.createElement('span');
+        name.textContent = player.name;
+        name.style.flex = '1';
+        item.append(mark, name);
+        const labels = [player.id === view.room?.host ? 'host' : '', player.id === session.selfId ? 'you' : ''].filter((m) => m !== '');
+        for (const label of labels) {
+          const chip = doc.createElement('span');
+          chip.className = 'ent-chip';
+          chip.textContent = label;
+          item.append(chip);
+        }
         return item;
       }),
     );
@@ -175,7 +188,10 @@ export function createLobbyScreen(doc: Document, deps: LobbyScreenDeps): LobbySc
       },
     );
   });
-  leaveButton.addEventListener('click', () => deps.onLeave());
+  leaveButton.addEventListener('click', () => {
+    leaveButton.disabled = true;
+    deps.onLeave();
+  });
   startButton.addEventListener('click', () => {
     startRequested = true;
     notice.textContent = '';

@@ -136,6 +136,27 @@ describe('createQualityController', () => {
     expect(calls).toBe(4);
   });
 
+  it('draws with the held preset and scale without changing the choice, and goes back on release', () => {
+    const store = memoryStore(null);
+    const quality = createQualityController(config(), 'low', 0.5);
+    persistQualityChoice(quality, store);
+    const release = quality.hold('high', 1);
+    expect(quality.held).toBe(true);
+    expect(quality.settings).toEqual(config().presets.high);
+    expect(quality.renderScale).toBe(1);
+    expect(quality.preset).toBe('low');
+    quality.set('medium');
+    expect(quality.settings.bloom).toBe(true);
+    expect(quality.settings.shadows.mapSize).toBe(2048);
+    expect(loadQualityPreferences(store)).toEqual({ preset: 'medium', renderScale: 0.5 });
+    release();
+    release();
+    expect(quality.held).toBe(false);
+    expect(quality.preset).toBe('medium');
+    expect(quality.renderScale).toBe(0.5);
+    expect(quality.settings.shadows.mapSize).toBe(1024);
+  });
+
   it('keeps separate state per controller', () => {
     const a = createQualityController(config(), 'low');
     const b = createQualityController(config(), 'high');

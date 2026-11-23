@@ -11,25 +11,28 @@ import { DefaultLoadingManager } from 'three';
 import matchConfigFile from '../../../config/match.json';
 import spawnPointsFile from '../../../config/spawn-points.json';
 import qualityFile from '../../../config/quality.json';
+import menuCameraFile from '../../../config/menu-camera.json';
 import testRouteFile from '../../../config/test-route.json';
 import weaponsFile from '../../../config/weapons.json';
 import { openAssetPacks } from './assets/asset-packs.js';
 import type { AssetPacks } from './assets/asset-packs.js';
 import { createDownloadMeter, describeDownload } from './assets/download-meter.js';
 import { cueFiles } from './audio/sound-cues.js';
+import { createVolumeControl, loadVolume, persistVolume } from './audio/volume.js';
 import { createWebSoundPlayer } from './audio/web-sound-player.js';
 import { DEFAULT_CLIENT_OPTIONS } from './client-options.js';
 import { chooseDefaultServer } from './default-server.js';
 import { startGame } from './game.js';
 import { createLoadProgress } from './hud/load-progress.js';
-import type { LoadProgress, LoadReporter } from './hud/load-progress.js';
+import type { LoadProgress, LoadReporter, ProgressView } from './hud/load-progress.js';
+import type { EntrancePanels } from './hud/panel-handle.js';
 import { createTacticalLoader } from './hud/tactical-loader.js';
 import { createLobbyScreen } from './hud/lobby-screen.js';
 import type { LobbyScreen } from './hud/lobby-screen.js';
-import type { GameMode } from './modes/game-mode.js';
+import type { ChosenMode, GameMode } from './modes/game-mode.js';
 import { parseQualityConfig } from './quality/quality-config.js';
 import { createQualityController } from './quality/quality-controller.js';
-import { createStorageStore, loadQualityPreferences, persistQualityChoice } from './quality/quality-preferences.js';
+import { FIRST_RUN_PRESET, createStorageStore, loadQualityPreferences, persistQualityChoice } from './quality/quality-preferences.js';
 import { createMatchMode } from './modes/match-mode.js';
 import { phaseOf } from './modes/match-phase.js';
 import { createOfflineMode } from './modes/offline-mode.js';
@@ -37,13 +40,16 @@ import { joinRoom } from './start/join-room.js';
 import type { JoinRequest } from './start/join-room.js';
 import { newRoomCode } from './start/room-code.js';
 import { createStartScreen, displayNameProblem } from './start/start-screen.js';
+import type { EntrancePanelHandles, StartScreen } from './start/start-screen.js';
 import { readUrlParams } from './url-params.js';
 import type { PageParams } from './url-params.js';
+import { parseMenuCameraConfig } from './view/menu-camera.js';
 import { parseTestRoute } from './view/test-route.js';
 import { parseWeaponRegistry } from './weapons/weapon-registry.js';
 import type { WeaponRegistry } from './weapons/weapon-registry.js';
 
 const QUALITY_STORAGE_KEY = 'game2.quality';
+const VOLUME_STORAGE_KEY = 'game2.volume';
 /**
  * Every asset URL goes through three's loading manager, models and pictures as well as the files read here directly, so
  * a file from a downloaded asset pack is read from memory and every other file from the server.
@@ -189,12 +195,66 @@ function rememberRoomInAddress(code: string): void {
   history.replaceState(null, '', `${location.pathname}?${query.toString()}`);
 }
 
-/** Back to the start screen: the same address without the room. */
-function leaveRoom(): void {
+/** The room is left: the address no longer names it, so a refresh lands on Home. Other parameters are kept. */
+function forgetRoomInAddress(): void {
   const query = new URLSearchParams(location.search);
   query.delete('room');
   const search = query.toString();
-  location.assign(search === '' ? location.pathname : `${location.pathname}?${search}`);
+  history.replaceState(null, '', search === '' ? location.pathname : `${location.pathname}?${search}`);
+}
+
+/** What the page and the game tell each other about the entrance. One per page load, made in `main`. */
+interface EntranceLink {
+  /** The entrance shell, once `chooseMode` has made it. */
+  screen: StartScreen | undefined;
+  /** The Settings and Credits panels, once the game has made them. */
+  panels: EntrancePanels | undefined;
+  /** The island was drawn on the canvas before the shell existed. */
+  backdropReady: boolean;
+  readonly reducedMotion: boolean;
+  readonly hudRoot: HTMLElement;
+}
+
+/** Opens a panel the game hands out later than the shell is made; before that, a press does nothing. */
+const lazyPanels = (link: EntranceLink): EntrancePanelHandles => ({
+  open: (which, onClose) => {
+    const panel = link.panels?.[which];
+    if (panel === undefined) {
+      onClose?.();
+      return;
+    }
+    if (onClose !== undefined) {
+      const stop = panel.onClose(() => {
+        stop();
+        onClose();
+      });
+    }
+    panel.open();
+  },
+});
+
+/** A mode with the promise that ends it. `leave` ends it from the page (the lobby's Leave, the final screen, Settings). */
+function withLeave(mode: GameMode, onLeave?: () => void): ChosenMode {
+  let resolve: () => void = () => undefined;
+  const left = new Promise<void>((done) => {
+    resolve = done;
+  });
+  let gone = false;
+  const leave = (): void => {
+    if (gone) return;
+    gone = true;
+    onLeave?.();
+    resolve();
+  };
+  return { mode, left, leave };
+}
+
+/** Picks the mode for the first visit and again each time the player comes back to Home. */
+interface ModeChooser {
+  /** The first choice: the loading screen, then Home, or a direct join or `?mode=offline` from the address. */
+  first(): Promise<ChosenMode | undefined>;
+  /** Back from a game: Home at once, over the island that is drawn already. */
+  next(): Promise<ChosenMode | undefined>;
 }
 
 /**
@@ -202,83 +262,161 @@ function leaveRoom(): void {
  * the page joins that room directly (a refresh), and falls back to the start screen if that fails. The island loads
  * meanwhile; `progress` says how far, and the lobby shows it.
  */
-async function chooseMode(progress: LoadProgress): Promise<GameMode | undefined> {
-  const config = parseMatchConfig(matchConfigFile);
-  if (!config.ok) {
-    showProblem('config/match.json is not valid:', describe(config.error));
-    return undefined;
-  }
-  const url = readUrlParams({
-    search: location.search,
-    storage: sessionStorage,
-    newId: () => nanoid(),
-    defaultServer: chooseDefaultServer({ configured: import.meta.env.VITE_MATCH_SERVER, hostname: location.hostname, port: config.value.server.port }),
-  });
-  if (url.kind === 'invalid') {
-    showProblem('The page address has a problem:', url.errors);
-    return undefined;
-  }
-  const params: PageParams = url.params;
-  if (params.offline) return createOfflineMode();
-
-  const online = readOnlineConfig(config.value);
-  if (online === undefined) return undefined;
-
+function createModeChooser(progress: LoadProgress, entrance: EntranceLink): ModeChooser {
+  let params: PageParams | undefined;
+  let matchConfig: MatchConfig | undefined;
+  let online: OnlineConfig | undefined;
   const scheduler = createTimerScheduler();
-  const connect = (name: string) => (code: string, intent: JoinMode) =>
-    createNetClient({
-      roomId: code,
-      playerId: params.player,
-      sessionId: params.session,
-      serverUrl: params.server,
-      intent,
-      name,
-      rules: online.rules,
-      net: online.config.net,
-      hash: createDefaultHash(),
-      scheduler,
-      now: () => performance.now(),
-      newActionId: () => nanoid(),
-    });
-  const attempt = (request: JoinRequest, name: string) =>
-    joinRoom(request, { connect: connect(name), newCode: newRoomCode, schedule: (ms, cb) => scheduler.schedule(ms, cb), serverLabel: params.server });
 
-  const remembered = localStorage.getItem(NAME_KEY) ?? '';
-  let message = '';
-  if (params.room !== undefined && displayNameProblem(remembered) === undefined) {
-    const direct = await attempt({ kind: 'join', code: params.room }, remembered);
-    if (direct.ok) return enterRoom(direct.session, online, progress);
-    message = direct.message;
-  }
-
-  const screen = createStartScreen(document, { name: remembered, code: params.room ?? '' });
-  const stopShowingProgress = progress.follow(screen);
-  const closeScreen = (): void => {
-    stopShowingProgress();
-    screen.dispose();
+  const onlineConfig = (): OnlineConfig | undefined => {
+    if (online === undefined && matchConfig !== undefined) online = readOnlineConfig(matchConfig);
+    return online;
   };
-  screen.showMessage(message);
-  for (;;) {
-    const choice = await screen.choose();
-    if (choice.kind === 'offline') {
-      closeScreen();
-      return createOfflineMode();
-    }
-    localStorage.setItem(NAME_KEY, choice.name);
-    screen.setBusy(true, choice.kind === 'create' ? 'Creating a room…' : `Joining ${choice.code}…`);
-    const result = await attempt(choice.kind === 'create' ? { kind: 'create' } : { kind: 'join', code: choice.code }, choice.name);
-    if (result.ok) {
-      closeScreen();
-      return enterRoom(result.session, online, progress);
-    }
-    screen.setBusy(false, result.message);
-  }
-}
 
+  const attempt = (page: PageParams, config: OnlineConfig, request: JoinRequest, name: string) => {
+    const connect = (code: string, intent: JoinMode) =>
+      createNetClient({
+        roomId: code,
+        playerId: page.player,
+        sessionId: page.session,
+        serverUrl: page.server,
+        intent,
+        name,
+        rules: config.rules,
+        net: config.config.net,
+        hash: createDefaultHash(),
+        scheduler,
+        now: () => performance.now(),
+        newActionId: () => nanoid(),
+      });
+    return joinRoom(request, { connect, newCode: newRoomCode, schedule: (ms, cb) => scheduler.schedule(ms, cb), serverLabel: page.server });
+  };
+
+  /** The menu loop: waits for a choice, joins when it is online, and shows the reason when that fails. */
+  const pick = async (screen: StartScreen, page: PageParams, release: () => void): Promise<ChosenMode | undefined> => {
+    for (;;) {
+      const choice = await screen.choose();
+      if (choice.kind === 'offline') {
+        screen.raiseDip();
+        release();
+        return withLeave(createOfflineMode());
+      }
+      const config = onlineConfig();
+      if (config === undefined) {
+        release();
+        return undefined;
+      }
+      localStorage.setItem(NAME_KEY, choice.name);
+      screen.setBusy(true, choice.kind === 'create' ? 'Creating a room…' : `Joining ${choice.code}…`);
+      const result = await attempt(page, config, choice.kind === 'create' ? { kind: 'create' } : { kind: 'join', code: choice.code }, choice.name);
+      if (result.ok) {
+        release();
+        // With a lobby the match starts after its countdown; the dip is for a match that starts at once.
+        return enterRoom(result.session, config, progress, () => screen.raiseDip());
+      }
+      screen.setBusy(false, result.message);
+    }
+  };
+
+  return {
+    async first() {
+      const config = parseMatchConfig(matchConfigFile);
+      if (!config.ok) {
+        showProblem('config/match.json is not valid:', describe(config.error));
+        return undefined;
+      }
+      matchConfig = config.value;
+      const url = readUrlParams({
+        search: location.search,
+        storage: sessionStorage,
+        newId: () => nanoid(),
+        defaultServer: chooseDefaultServer({ configured: import.meta.env.VITE_MATCH_SERVER, hostname: location.hostname, port: config.value.server.port }),
+      });
+      if (url.kind === 'invalid') {
+        showProblem('The page address has a problem:', url.errors);
+        return undefined;
+      }
+      const page = url.params;
+      params = page;
+
+      // The shell is always a follower of the load progress, from here until the game starts, so the full-screen loader never
+      // appears. When a mode is chosen without the menu (`?mode=offline`, a direct join) the shell stays until the island is loaded.
+      const remembered = localStorage.getItem(NAME_KEY) ?? '';
+      const screen = createStartScreen(document, {
+        name: remembered,
+        code: page.room ?? '',
+        reducedMotion: entrance.reducedMotion,
+        hudRoot: entrance.hudRoot,
+        panels: lazyPanels(entrance),
+      });
+      entrance.screen = screen;
+      if (entrance.backdropReady) screen.backdropReady();
+      let loaded = false;
+      let released = false;
+      const view: ProgressView = {
+        setProgress(share, stage) {
+          if (share >= 1) loaded = true;
+          if (released && loaded) screen.dispose();
+          else screen.setProgress(share, stage);
+        },
+        setLoadFailed: () => screen.setLoadFailed(),
+      };
+      const stopFollowing = progress.follow(view);
+      /** The shell is no longer needed: it goes now, or as soon as the island is loaded. */
+      const release = (): void => {
+        released = true;
+        if (loaded) {
+          stopFollowing();
+          screen.dispose();
+        }
+      };
+      if (page.offline) {
+        release();
+        return withLeave(createOfflineMode());
+      }
+
+      const configs = onlineConfig();
+      if (configs === undefined) {
+        screen.dispose();
+        return undefined;
+      }
+
+      let message = '';
+      if (page.room !== undefined && displayNameProblem(remembered) === undefined) {
+        const direct = await attempt(page, configs, { kind: 'join', code: page.room }, remembered);
+        if (direct.ok) {
+          release();
+          return enterRoom(direct.session, configs, progress);
+        }
+        message = direct.message;
+      }
+      screen.showMessage(message);
+      return pick(screen, page, release);
+    },
+
+    async next() {
+      const page = params;
+      if (page === undefined) return undefined;
+      const screen = createStartScreen(document, {
+        name: localStorage.getItem(NAME_KEY) ?? '',
+        code: '',
+        reducedMotion: entrance.reducedMotion,
+        hudRoot: entrance.hudRoot,
+        panels: lazyPanels(entrance),
+        startAt: 'home',
+      });
+      entrance.screen = screen;
+      return pick(screen, page, () => screen.dispose());
+    },
+  };
+}
 /** The page is in a room: show the lobby (with how far the island has loaded) while it lasts and build the match mode on the joined session. */
-function enterRoom(session: MatchSession, online: OnlineConfig, progress: LoadProgress): GameMode {
+function enterRoom(session: MatchSession, online: OnlineConfig, progress: LoadProgress, onNoLobby?: () => void): ChosenMode {
   rememberRoomInAddress(session.roomId);
   let lobby: LobbyScreen | undefined;
+  let stopFollowing: (() => void) | undefined;
+  // Leaving goes back to Home; the game disposes the mode, which closes the session and removes the lobby.
+  let leave: () => void = () => undefined;
   if (phaseOf(session.view(), session.serverNow()) === 'lobby') {
     lobby = createLobbyScreen(document, {
       session,
@@ -291,14 +429,18 @@ function enterRoom(session: MatchSession, online: OnlineConfig, progress: LoadPr
         if (!window.isSecureContext || navigator.clipboard === undefined) throw new Error('no clipboard');
         await navigator.clipboard.writeText(text);
       },
-      onLeave: () => {
-        session.close();
-        leaveRoom();
-      },
+      onLeave: () => leave(),
     });
-    progress.follow(lobby);
+    stopFollowing = progress.follow(lobby);
+  } else {
+    onNoLobby?.();
   }
-  return createMatchMode({ session, net: online.config.net, ui: online.config.ui, weapons: online.weapons, lobby, onLeave: leaveRoom });
+  const chosen = withLeave(createMatchMode({ session, net: online.config.net, ui: online.config.ui, weapons: online.weapons, lobby, onLeave: () => leave() }), () => {
+    stopFollowing?.();
+    forgetRoomInAddress();
+  });
+  leave = chosen.leave;
+  return chosen;
 }
 
 async function main(): Promise<void> {
@@ -337,6 +479,9 @@ async function main(): Promise<void> {
   // The test route is a debug tool: a bad file shows a problem on the page but does not stop the game.
   const testRoute = parseTestRoute(testRouteFile);
   if (!testRoute.ok) showProblem('config/test-route.json is not valid:', testRoute.error);
+  // The menu camera is a look only: a bad file shows a problem and the default orbit is used.
+  const menuOrbit = parseMenuCameraConfig(menuCameraFile);
+  if (!menuOrbit.ok) showProblem('config/menu-camera.json is not valid:', menuOrbit.error);
 
   const qualityConfig = parseQualityConfig(qualityFile);
   if (!qualityConfig.ok) {
@@ -361,15 +506,20 @@ async function main(): Promise<void> {
       ...(at === undefined ? {} : { dropCoordinates: `${at.x.toFixed(1)}m E, ${at.z.toFixed(1)}m N` }),
     });
   });
-  const modeChoice = chooseMode(progress);
-  // The player has chosen and now waits for the game: without a lobby on screen, the full-screen loader shows the rest,
-  // the pack downloads included.
-  void modeChoice.then(
-    (mode) => {
-      if (mode !== undefined) progress.showLoader();
-    },
-    () => undefined,
-  );
+  const entrance: EntranceLink = {
+    screen: undefined,
+    panels: undefined,
+    backdropReady: false,
+    reducedMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
+    hudRoot,
+  };
+  // The entrance shell follows the progress from the start, so `showLoader` is never needed and the full-screen loader stays down.
+  const chooser = createModeChooser(progress, entrance);
+  const modeChoice = chooser.first();
+  // The loudness chosen in Settings, kept between visits.
+  const volumeStore = createStorageStore(() => localStorage, VOLUME_STORAGE_KEY);
+  const volume = createVolumeControl(loadVolume(volumeStore, DEFAULT_CLIENT_OPTIONS.masterVolume));
+  persistVolume(volume, volumeStore);
 
   // Two downloads instead of dozens: the pack the game needs to start, then, in the background, the rest. `?packs=0`
   // loads every file on its own, as do builds whose assets were prepared without packs.
@@ -414,6 +564,19 @@ async function main(): Promise<void> {
       movementConfig: config.value,
       spawnPoint: spawn,
       mode: modeChoice,
+      nextMode: () => chooser.next(),
+      volume,
+      settingsDefaults: { preset: FIRST_RUN_PRESET, volume: DEFAULT_CLIENT_OPTIONS.masterVolume },
+      reducedMotion: entrance.reducedMotion,
+      ...(menuOrbit.ok ? { menuOrbit: menuOrbit.value } : {}),
+      onPanels: (panels) => {
+        entrance.panels = panels;
+      },
+      onBackdropReady: () => {
+        entrance.backdropReady = true;
+        entrance.screen?.backdropReady();
+      },
+      onFirstFrame: () => entrance.screen?.lowerDip(),
       loader: gameLoader,
       ...(extrasReady === undefined ? {} : { extrasReady }),
       createSoundPlayer: ({ masterVolume, warn }) =>

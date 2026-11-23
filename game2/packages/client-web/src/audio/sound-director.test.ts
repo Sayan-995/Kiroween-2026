@@ -26,6 +26,7 @@ function fakePlayer(): {
       rates.set(id, rate);
     },
     setMuted: () => undefined,
+    setVolume: () => undefined,
     resume: () => undefined,
     suspend: () => undefined,
     dispose: () => undefined,

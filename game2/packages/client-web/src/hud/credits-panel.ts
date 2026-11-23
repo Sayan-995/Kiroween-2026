@@ -1,18 +1,45 @@
+import { createCloseButton, createIcon, installEntranceStyles } from '../start/entrance-theme.js';
+import { createPanelState } from './panel-handle.js';
+import type { PanelHandle } from './panel-handle.js';
+
 export interface LicenseSource {
   readonly label: string;
   readonly url: string;
 }
 
-/** A Credits button and a panel that shows each license text exactly as it is in its `license.txt`. */
-export function createCreditsPanel(doc: Document, root: HTMLElement, sources: readonly LicenseSource[]): void {
+/**
+ * A Credits button and a panel that shows each license text exactly as it is in its `license.txt`.
+ * The panel is added to the page body so it stays above the entrance screens. The close button and Esc go back.
+ */
+export function createCreditsPanel(doc: Document, root: HTMLElement, sources: readonly LicenseSource[]): PanelHandle {
+  installEntranceStyles(doc);
   const button = doc.createElement('button');
+  button.className = 'corner-button';
   button.textContent = 'Credits';
   button.style.cssText = 'position:absolute;bottom:8px;right:8px;font:12px system-ui,sans-serif;padding:4px 10px;';
-  const panel = doc.createElement('pre');
+
+  const panel = doc.createElement('div');
   panel.id = 'credits-panel';
-  panel.style.cssText =
-    'position:absolute;bottom:40px;right:8px;max-width:min(560px,90vw);max-height:70vh;overflow:auto;margin:0;display:none;white-space:pre-wrap;font:12px/1.4 monospace;background:rgba(0,0,0,0.8);padding:10px 12px;border-radius:4px;';
-  panel.textContent = 'Loading credits...';
+  panel.className = 'ent-panel ent-plate ent-panel-side ent-panel-scroll';
+  panel.hidden = true;
+  panel.setAttribute('role', 'dialog');
+  panel.setAttribute('aria-label', 'Credits');
+
+  const head = doc.createElement('div');
+  head.className = 'ent-panel-head';
+  const tab = doc.createElement('h2');
+  tab.className = 'ent-panel-tab';
+  tab.style.margin = '0';
+  const tabText = doc.createElement('span');
+  tabText.textContent = 'Credits';
+  tab.append(createIcon(doc, 'users'), tabText);
+  const close = createCloseButton(doc, 'credits-close', 'Back');
+  head.append(tab, close);
+
+  const text = doc.createElement('pre');
+  text.className = 'ent-credits-text';
+  text.textContent = 'Loading credits...';
+  panel.append(head, text);
   let loaded = false;
 
   const load = async (): Promise<string> => {
@@ -26,20 +53,41 @@ export function createCreditsPanel(doc: Document, root: HTMLElement, sources: re
     return parts.join('\n\n');
   };
 
+  const onKey = (event: KeyboardEvent): void => {
+    if (event.key !== 'Escape' || event.defaultPrevented) return;
+    event.preventDefault?.();
+    handle.close();
+  };
+
+  const handle = createPanelState(
+    () => {
+      panel.hidden = false;
+      doc.addEventListener('keydown', onKey);
+      if (!loaded) {
+        loaded = true;
+        load()
+          .then((content) => {
+            text.textContent = content;
+          })
+          .catch((cause: unknown) => {
+            loaded = false;
+            text.textContent = `Could not load the credits: ${String(cause)}`;
+          });
+      }
+      close.focus?.();
+    },
+    () => {
+      panel.hidden = true;
+      doc.removeEventListener('keydown', onKey);
+    },
+  );
+
   button.addEventListener('click', () => {
-    const open = panel.style.display === 'none';
-    panel.style.display = open ? 'block' : 'none';
-    if (open && !loaded) {
-      loaded = true;
-      load()
-        .then((text) => {
-          panel.textContent = text;
-        })
-        .catch((cause: unknown) => {
-          loaded = false;
-          panel.textContent = `Could not load the credits: ${String(cause)}`;
-        });
-    }
+    handle.toggle();
+    button.blur();
   });
-  root.append(button, panel);
+  close.addEventListener('click', () => handle.close());
+  root.append(button);
+  doc.body.append(panel);
+  return handle;
 }

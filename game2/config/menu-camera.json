@@ -1,0 +1,10 @@
+{
+  "formatVersion": 1,
+  "orbit": {
+    "center": { "x": 0, "z": 0 },
+    "radiusShare": 0.6,
+    "heightMeters": 80,
+    "lookAtHeightMeters": 0,
+    "lapSeconds": 120
+  }
+}
