@@ -39,7 +39,6 @@ import { loadFormBodies } from './forms/form-bodies.js';
 import { loadForms } from './forms/forms-config.js';
 import { WHEEL_RADIUS_PX, createAnimalWheelView } from './hud/animal-wheel.js';
 import { createCreditsPanel } from './hud/credits-panel.js';
-import { createDiveIndicator } from './hud/dive-indicator.js';
 import { createGearButton } from './hud/gear-button.js';
 import { createHud } from './hud/hud.js';
 import { createPlayerPanel } from './hud/player-panel.js';
@@ -750,10 +749,8 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     /** Kong's heading on the last frame of a charge, so the view turns with him when A or D aims the jump. */
     let chargeYaw: number | undefined;
     const CHARGE_LIFT_SECONDS = 0.25;
-    const diveIndicator = createDiveIndicator(doc, deps.hudRoot);
     // The snake's bite on Space: its hit test, its cooldown and the ring on the ground where it would land.
     const biteAttack = createBiteAttack({ sim, registry: forms, actors: () => actors, selfId: mode.selfId, onBite: () => hud.showNotice('Venom bite!', 1.2) });
-    const biteIndicator = createDiveIndicator(doc, deps.hudRoot, { label: 'Bite', id: 'hud-bite', bottomPx: 96 });
     const biteMarker = createBiteMarker();
     scene.add(biteMarker.root);
     const markerFrom = { x: 0, y: 0, z: 0 };
@@ -1051,8 +1048,9 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
         renderStats,
       });
 
-      diveIndicator.update(sim.diveCooldown.ticksLeft, sim.diveCooldown.ticksTotal, movementConfig.fixedStepHz, view.dive !== undefined && mode.formAttacks);
-      biteIndicator.update(sim.biteCooldown.ticksLeft, sim.biteCooldown.ticksTotal, movementConfig.fixedStepHz, view.bite !== undefined);
+      // The ring in the badge: full when the form's attack is ready, empty right after it, filling again with the cooldown.
+      const attackCooldown = view.dive !== undefined && mode.formAttacks ? sim.diveCooldown : view.bite !== undefined ? sim.biteCooldown : undefined;
+      playerPanel.setAttackMeter(attackCooldown === undefined ? undefined : attackCooldown.ticksTotal > 0 ? 1 - attackCooldown.ticksLeft / attackCooldown.ticksTotal : 1);
       // The ring shows where Space bites: red when a character is in reach, amber while the bite is not ready.
       const biting = view.bite !== undefined && !controlsLocked && !sim.transforming;
       const ringAt = biting ? bitePoint(feet) : undefined;
@@ -1094,8 +1092,6 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       stopVolume();
       mode.dispose();
       playerPanel.dispose();
-      diveIndicator.dispose();
-      biteIndicator.dispose();
       biteMarker.dispose();
       landingMarker.hide();
       wheel.dispose();

@@ -87,6 +87,13 @@ export const HUD_CSS = `
 #hud-player .hud-badge img { width: 124px; max-height: none; object-fit: contain; transform: scale(1.25); filter: drop-shadow(0 2px 2px rgba(0,0,0,0.85)); }
 #hud-player .hud-badge img.hud-badge-animal { width: 64px; max-height: 64px; transform: none; }
 #hud-player .hud-badge-name { max-width: 78px; text-align: center; font: 700 13px/1.1 Georgia, "Times New Roman", serif; color: #efe3c2; text-shadow: 0 1px 2px #000; }
+/* The attack meter over the badge's thin inner ring: a gold arc that fills clockwise from the top. */
+#hud-player .hud-attack-ring { position: absolute; left: 15px; top: 15px; width: 82px; height: 82px; border-radius: 50%; display: none;
+  background: conic-gradient(#e6c37a var(--hud-attack, 0deg), rgba(10,22,16,0.6) 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px)); }
+#hud-player .hud-attack-ring.hud-attack-ready { background: #f0d593; filter: drop-shadow(0 0 3px rgba(240,213,147,0.9)); animation: hud-attack-glow 1.4s ease-in-out infinite alternate; }
+@keyframes hud-attack-glow { from { opacity: 0.75; } to { opacity: 1; } }
 /* The bar tracks sit in the dark slots of the frames, so the badge and both bars read as one piece. */
 .hud-track { position: absolute; left: 108px; overflow: hidden; background: linear-gradient(180deg, #050d09, #0d1b14); }
 .hud-track-health { top: 29px; width: 246px; height: 16px; clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 50%, calc(100% - 8px) 100%, 0 100%); }

@@ -18,6 +18,11 @@ export interface PlayerPanel {
   showAnimal(animal: BadgeAnimal | undefined): void;
   /** The blue bar: empties during an animal form and fills again during the cooldown. Cheap to call every frame. */
   setFormMeter(state: FormTimerState): void;
+  /**
+   * The ring inside the badge as the attack meter: ill from 0 (just used) to 1 (ready). Undefined: the form has no
+   * attack, and the ring is a plain thin line. Cheap to call every frame.
+   */
+  setAttackMeter(fill: number | undefined): void;
   /** Distance from the top of the screen to the bottom of the panel, so other HUD pieces can sit below it. */
   readonly bottomPx: number;
   dispose(): void;
@@ -62,12 +67,15 @@ export function createPlayerPanel(doc: Document, root: HTMLElement): PlayerPanel
   form.root.id = 'hud-form-bar';
   form.fill.id = 'hud-form-fill';
 
-  panel.append(health.root, form.root, badge);
+  const ring = part(doc, 'div', 'hud-attack-ring');
+  ring.id = 'hud-attack';
+  panel.append(health.root, form.root, ring, badge);
   root.append(panel);
 
   let weapon: BadgeAnimal = { name: '', iconUrl: undefined };
   let animal: BadgeAnimal | undefined;
   let meterKey = '';
+  let attackKey = '';
 
   const drawBadge = (): void => {
     const shown = animal ?? weapon;
@@ -110,6 +118,17 @@ export function createPlayerPanel(doc: Document, root: HTMLElement): PlayerPanel
       form.fill.style.width = `${percent}%`;
       form.fill.className = `hud-fill${meter.look === 'refilling' ? ' hud-refilling' : ''}`;
       form.root.className = `hud-track hud-track-form${meter.look === 'ready' ? ' hud-form-ready' : meter.look === 'off' ? ' hud-form-off' : ''}`;
+    },
+    setAttackMeter(fill) {
+      const share = fill === undefined || !Number.isFinite(fill) ? undefined : Math.max(0, Math.min(1, fill));
+      const key = share === undefined ? 'none' : share.toFixed(3);
+      // Called every frame: only touch the page when the ring changed.
+      if (key === attackKey) return;
+      attackKey = key;
+      ring.style.display = share === undefined ? 'none' : '';
+      if (share === undefined) return;
+      ring.style.setProperty('--hud-attack', `${(share * 360).toFixed(1)}deg`);
+      ring.className = `hud-attack-ring${share >= 1 ? ' hud-attack-ready' : ''}`;
     },
     bottomPx: TOP_PX + HEIGHT_PX,
     dispose() {
