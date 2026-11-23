@@ -1,4 +1,5 @@
 import type { Vec3 } from '@game2/contracts';
+import { HUD_PALE } from './hud-theme.js';
 
 /** The ground area the map shows, in world metres. North (up on the map) is -Z, east (right) is +X, as on the compass. */
 export interface MapArea {
@@ -28,10 +29,12 @@ export interface MiniMap {
 
 /** The painted gold frame with a mountain crest, served from `public/brand`. */
 export const MAP_FRAME_URL = '/brand/hud-map-frame.png';
-/** Size of the frame picture, and the square under its opening that the map fills (the gold edge covers its rim). */
-const ART = { width: 506, height: 562, mapX: 52, mapY: 90, mapSize: 400 } as const;
-const SIZE_PX = 176;
-const SCALE = SIZE_PX / ART.mapSize;
+/** Size of the frame picture, and the area under its opening that the map is stretched over (the gold edge covers its rim). */
+const ART = { width: 506, height: 562, mapX: 44, mapY: 82, mapWidth: 420, mapHeight: 434 } as const;
+/** Pixels of the map canvases; they are stretched over the opening. */
+const SIZE_PX = 136;
+/** Width of the frame on screen, divided by the picture's width. */
+const SCALE = 0.34;
 const OFF_MAP: readonly [number, number, number] = [18, 32, 52];
 
 /**
@@ -42,9 +45,9 @@ const OFF_MAP: readonly [number, number, number] = [18, 32, 52];
 export function createMiniMap(doc: Document, root: HTMLElement, area: MapArea, paint: MapPainter): MiniMap {
   const holder = doc.createElement('div');
   holder.id = 'hud-minimap';
-  holder.style.cssText = `position:absolute;top:4px;right:6px;width:${(ART.width * SCALE).toFixed(1)}px;height:${(ART.height * SCALE).toFixed(1)}px;pointer-events:none;filter:drop-shadow(0 3px 6px rgba(0,0,0,0.45));`;
+  holder.style.cssText = `position:absolute;top:4px;right:6px;width:${(ART.width * SCALE).toFixed(1)}px;height:${(ART.height * SCALE).toFixed(1)}px;pointer-events:none;filter:${HUD_PALE} drop-shadow(0 3px 6px rgba(0,0,0,0.45));`;
   const frame = doc.createElement('div');
-  frame.style.cssText = `position:absolute;left:${(ART.mapX * SCALE).toFixed(1)}px;top:${(ART.mapY * SCALE).toFixed(1)}px;width:${SIZE_PX}px;height:${SIZE_PX}px;overflow:hidden;background:#12203a;`;
+  frame.style.cssText = `position:absolute;left:${(ART.mapX * SCALE).toFixed(1)}px;top:${(ART.mapY * SCALE).toFixed(1)}px;width:${(ART.mapWidth * SCALE).toFixed(1)}px;height:${(ART.mapHeight * SCALE).toFixed(1)}px;overflow:hidden;background:#12203a;`;
   const art = doc.createElement('img');
   art.src = MAP_FRAME_URL;
   art.alt = '';
@@ -55,11 +58,11 @@ export function createMiniMap(doc: Document, root: HTMLElement, area: MapArea, p
   for (const canvas of [ground, overlay]) {
     canvas.width = SIZE_PX;
     canvas.height = SIZE_PX;
-    canvas.style.cssText = `position:absolute;inset:0;width:${SIZE_PX}px;height:${SIZE_PX}px;`;
+    canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;';
   }
   const north = doc.createElement('div');
   north.textContent = 'N';
-  north.style.cssText = 'position:absolute;top:14px;left:50%;transform:translateX(-50%);font:700 12px Georgia,"Times New Roman",serif;color:#f6d68a;text-shadow:0 1px 2px #000,0 0 3px #000;';
+  north.style.cssText = 'position:absolute;top:10px;left:50%;transform:translateX(-50%);font:700 11px Georgia,"Times New Roman",serif;color:#e0c98f;text-shadow:0 1px 2px #000,0 0 3px #000;';
   frame.append(ground, overlay, north);
   holder.append(frame, art);
   root.append(holder);

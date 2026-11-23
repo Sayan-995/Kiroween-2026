@@ -9,7 +9,7 @@ export function createRoomChip(doc: Document, root: HTMLElement): RoomChip {
   const chip = doc.createElement('div');
   chip.id = 'hud-room';
   chip.style.cssText =
-    'position:absolute;top:80px;left:50%;transform:translateX(-50%);padding:4px 14px;background:rgba(16,36,31,0.82);border:1px solid rgba(227,184,102,0.6);border-radius:3px;' +
+    'position:absolute;top:60px;left:50%;transform:translateX(-50%);padding:4px 14px;background:rgba(16,36,31,0.82);border:1px solid rgba(227,184,102,0.6);border-radius:3px;' +
     'font:600 13px Georgia,"Times New Roman",serif;letter-spacing:0.4px;white-space:nowrap;text-shadow:0 1px 2px #000;pointer-events:none;';
   root.append(chip);
   return {

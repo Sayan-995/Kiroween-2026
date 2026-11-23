@@ -23,8 +23,8 @@ export interface PlayerPanel {
   dispose(): void;
 }
 
-const TOP_PX = 14;
-const HEIGHT_PX = 96;
+const TOP_PX = 12;
+const HEIGHT_PX = 104;
 
 function part<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, className: string): HTMLElementTagNameMap[K] {
   const element = doc.createElement(tag);
@@ -41,7 +41,7 @@ function bar(doc: Document, kind: string): { readonly root: HTMLDivElement; read
   return { root, fill };
 }
 
-/** Top left: a round badge with the weapon (or the animal), the health bar and the blue animal-form bar. */
+/** Top left: a round badge with the weapon (or the animal), and the health bar and the blue animal-form bar coming out of it. */
 export function createPlayerPanel(doc: Document, root: HTMLElement): PlayerPanel {
   // The stylesheet is shared with the rest of the HUD, so it stays when the panel goes.
   installHudStyles(doc);
@@ -65,7 +65,7 @@ export function createPlayerPanel(doc: Document, root: HTMLElement): PlayerPanel
   form.fill.id = 'hud-form-fill';
   bars.append(health.root, form.root);
 
-  panel.append(part(doc, 'div', 'hud-player-pines'), part(doc, 'div', 'hud-player-backing'), badge, bars);
+  panel.append(bars, badge);
   root.append(panel);
 
   let weapon: BadgeAnimal = { name: '', iconUrl: undefined };

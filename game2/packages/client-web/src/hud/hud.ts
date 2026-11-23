@@ -64,7 +64,7 @@ export function createHud(doc: Document, root: HTMLElement): Hud {
   const bar = (css: string): HTMLDivElement => styled(doc, 'div', `position:absolute;background:#fff;box-shadow:0 0 2px #000;${css}`);
   crosshair.append(bar('left:-1px;top:-14px;width:2px;height:8px;'), bar('left:-1px;top:6px;width:2px;height:8px;'), bar('left:-14px;top:-1px;width:8px;height:2px;'), bar('left:6px;top:-1px;width:8px;height:2px;'));
 
-  // Ammo plate, bottom right beside the Settings gear. The status line sits above it, the reload bar inside it.
+  // Ammo count, bottom right beside the Settings gear, with the status line above it and the reload bar below.
   const ammo = doc.createElement('div');
   ammo.id = 'hud-ammo';
   const ammoCount = doc.createElement('div');
@@ -88,7 +88,7 @@ export function createHud(doc: Document, root: HTMLElement): Hud {
   hint.id = 'hud-hint';
   hint.className = DEBUG_ONLY_CLASS;
   // Under the mini map, which takes the top right corner.
-  const warnings = styled(doc, 'div', 'position:absolute;top:270px;right:8px;max-width:40vw;font:12px monospace;color:#ffd27a;text-align:right;');
+  const warnings = styled(doc, 'div', 'position:absolute;top:205px;right:8px;max-width:40vw;font:12px monospace;color:#ffd27a;text-align:right;');
   warnings.id = 'hud-warnings';
   const fatalBox = styled(doc, 'div', 'position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(20,0,0,0.85);font:18px system-ui,sans-serif;padding:24px;text-align:center;');
   fatalBox.id = 'hud-fatal';

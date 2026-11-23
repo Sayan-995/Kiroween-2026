@@ -4,11 +4,9 @@ export interface GearButton {
   dispose(): void;
 }
 
-/** Bottom right: a round gold-ringed gear with two pines beside it. A click opens Settings. */
+/** Bottom right: a small round gold-ringed gear. A click opens Settings. */
 export function createGearButton(doc: Document, root: HTMLElement, onClick: () => void): GearButton {
   installHudStyles(doc);
-  const pines = doc.createElement('div');
-  pines.id = 'hud-gear-pines';
   const button = doc.createElement('button');
   button.id = 'hud-gear';
   button.type = 'button';
@@ -20,12 +18,11 @@ export function createGearButton(doc: Document, root: HTMLElement, onClick: () =
     onClick();
   };
   button.addEventListener('click', click);
-  root.append(pines, button);
+  root.append(button);
   return {
     dispose() {
       button.removeEventListener('click', click);
       button.remove();
-      pines.remove();
     },
   };
 }
