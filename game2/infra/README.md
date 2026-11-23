@@ -40,7 +40,7 @@ Create a Docker Hub access token (Account settings, Personal access token, read-
 
 ```powershell
 $env:TF_VAR_dockerhub_token = Read-Host "Docker Hub token"
-terraform -chdir=infra/envs/azure-prod init -backend-config=backend.hcl
+terraform -chdir=infra/envs/azure-prod init "-backend-config=backend.hcl"
 terraform -chdir=infra/envs/azure-prod plan -var image_tag=1.0.0
 terraform -chdir=infra/envs/azure-prod apply -var image_tag=1.0.0
 ```

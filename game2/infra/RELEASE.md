@@ -35,11 +35,11 @@ pnpm lint
 pnpm test
 ```
 
-After that, push the branch (`git push`) so GitHub has what you deploy. Deploying does not need the push, and the push does not deploy anything: nothing here deploys on its own.
+Then push the branch (`git push`) so GitHub has what you deploy. Deploying does not need the push, and the push does not deploy anything: nothing here deploys on its own.
 
 ## Which steps a change needs
 
-| What changed | Client (steps C) | Assets (step A, then C) | Server (steps S) | Terraform only (step T) |
+| What changed | Client (C) | Assets (A, then C) | Server (S) | Terraform only (T) |
 | --- | --- | --- | --- | --- |
 | Client code: `packages/client-web/src`, `index.html`, `public/` files (for example `public/brand`, `_headers`) | yes | | | |
 | Browser-only libraries: `sim`, `physics-rapier`, `creatures`, `net-client` | yes | | | |
@@ -52,10 +52,9 @@ After that, push the branch (`git push`) so GitHub has what you deploy. Deployin
 | `Dockerfile`, or the Node or pnpm version in it | | | yes | |
 | Terraform files (`infra/**/*.tf`): size, region, log retention and so on | | | | yes |
 
-If unsure, do the client and the server together. When the client and server do not match, the room refuses players. This always happens when `MATCH_APP_VERSION` in `packages/match-app/src/app.ts` changes (it is 8 now): that version must be raised whenever the actions, the state or the rules change, and then both sides must be released.
+If unsure, release the client and the server together. When they do not match, the room refuses players. This always happens when `MATCH_APP_VERSION` in `packages/match-app/src/app.ts` changes (it is 8 now): raise it whenever the actions, the state or the rules change, and then release both sides.
 
 Release order when both change: server first (S), then client (C). For the few minutes in between, players on the old page are refused until they reload.
-
 ## Step A: rebuild the assets
 
 ```powershell
@@ -80,14 +79,13 @@ Remove-Item Env:VITE_MATCH_SERVER
 npx --yes wrangler@4.166.0 pages deploy packages/client-web/dist --project-name kiroween-game2 --branch main "--commit-dirty=true"
 ```
 
-- `terraform output` needs `$env:ARM_SUBSCRIPTION_ID` and an `init`ed folder (see Step T). The address it prints is `wss://game2-server.ashymeadow-e79c4f08.centralindia.azurecontainerapps.io`. You can also set the variable to that address directly.
+- `terraform output` needs `$env:ARM_SUBSCRIPTION_ID` and an initialised folder (see Step T). It prints `wss://game2-server.ashymeadow-e79c4f08.centralindia.azurecontainerapps.io`; you can also set the variable to that address directly.
 - Keep `"--commit-dirty=true"` in quotes in PowerShell.
 - On a new PC, run `npx --yes wrangler@4.166.0 login` once.
 - The build checks types first (`tsc --noEmit`), so a type error stops it before anything is uploaded.
-- Cloudflare keeps every deployment. A bad one can be rolled back in the dashboard (Workers & Pages, `kiroween-game2`, Deployments, the older one, Rollback).
+- Cloudflare keeps every deployment. A bad one can be rolled back in the dashboard: Workers & Pages, `kiroween-game2`, Deployments, pick the older one, Rollback.
 
-The game is at https://kiroween-game2.pages.dev. Reload with Ctrl+F5 if the old page stays: `_headers` lets the browser cache the assets for a long time, but not `index.html`.
-
+The game is at https://kiroween-game2.pages.dev. Reload with Ctrl+F5 if the old page stays.
 ## Steps S: build, push and roll out the server
 
 Pick a new tag, one higher than the last one. The last release was `1.3.0`. Never reuse a tag: Azure does not pull a tag it already runs.
@@ -111,10 +109,10 @@ terraform -chdir=infra/envs/azure-prod apply -var image_tag=1.4.0
 Remove-Item Env:TF_VAR_dockerhub_token
 ```
 
-- Keep `"-backend-config=backend.hcl"` in quotes in PowerShell. Without the quotes, Terraform says "No positional arguments are expected".
+- Keep `"-backend-config=backend.hcl"` in quotes in PowerShell. Without them Terraform says "No positional arguments are expected".
 - The plan should change only the image of `module.server.azurerm_container_app.server`. If it wants to replace or delete anything else, stop and find out why first.
 - The new image ends every running room, because rooms live in the server's memory. Release when nobody is playing.
-- Docker must be running (Docker Desktop on Windows). Without Docker, build the image on another machine, or with `az acr build` after adding a registry, which is not set up.
+- Docker must be running (Docker Desktop on Windows). Without it, build the image on another machine.
 
 Check that it is up:
 
@@ -125,19 +123,11 @@ az containerapp logs show -n game2-server -g game2-rg --follow
 
 Then open the game, create a room and join it from a second browser window.
 
-To go back, apply again with the previous tag (`-var image_tag=1.3.0`). If the rules version changed, deploy the matching older client too (Cloudflare rollback).
+To go back, apply again with the previous tag (`-var image_tag=1.3.0`). If the rules version changed, roll the client back too (Cloudflare rollback).
 
 ## Step T: infrastructure only
 
-```powershell
-$env:ARM_SUBSCRIPTION_ID = az account show --query id -o tsv
-$env:TF_VAR_dockerhub_token = Read-Host "Docker Hub token"
-terraform -chdir=infra/envs/azure-prod init "-backend-config=backend.hcl"
-terraform -chdir=infra/envs/azure-prod plan -var image_tag=1.3.0
-terraform -chdir=infra/envs/azure-prod apply -var image_tag=1.3.0
-```
-
-Always pass the tag that is running now, or the apply also changes the image. Read the plan before typing `yes`. Keep `max_replicas = 1`: a second copy would split the rooms between two processes.
+Use the same commands as the second block of Step S, with the tag that is running now (for example `-var image_tag=1.3.0`), or the apply also changes the image. Read the plan before typing `yes`. Keep `max_replicas = 1`: a second copy would split the rooms between two processes.
 
 ## Secrets and files that stay local
 
@@ -147,10 +137,10 @@ Always pass the tag that is running now, or the apply also changes the image. Re
 
 ## Quick reference
 
-| Change | Commands |
+| Change | Steps |
 | --- | --- |
-| Client code or game config | before-release checks, then C |
-| Assets | before-release checks, A, then C |
-| Rules, shared contracts or SyncEngine | before-release checks, S (new tag), then C |
-| Server code only | before-release checks, then S (new tag) |
+| Client code or game config | checks, then C |
+| Assets | checks, A, then C |
+| Rules, shared contracts or SyncEngine | checks, S (new tag), then C |
+| Server code only | checks, then S (new tag) |
 | Terraform | T with the current tag |
