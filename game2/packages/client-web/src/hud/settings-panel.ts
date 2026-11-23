@@ -61,7 +61,8 @@ export function createSettingsPanel(doc: Document, root: HTMLElement, deps: Sett
   let actions: SettingsGameActions | undefined;
 
   const cornerButton = doc.createElement('button');
-  cornerButton.className = 'corner-button';
+  // In a game the gear opens Settings; this plain button is for the debug view (F3).
+  cornerButton.className = 'corner-button hud-debug-only';
   cornerButton.textContent = 'Settings';
   cornerButton.style.cssText = 'position:absolute;bottom:8px;right:84px;font:12px system-ui,sans-serif;padding:4px 10px;';
 

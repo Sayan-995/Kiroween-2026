@@ -12,8 +12,10 @@ export interface NpcPanelHooks {
 export function createNpcPanel(doc: Document, root: HTMLElement, hooks: NpcPanelHooks): NpcPanel {
   const panel = doc.createElement('div');
   panel.id = 'hud-npc';
+  // A testing aid: shown in the debug view (F3) only, under the compass.
+  panel.className = 'hud-debug-only';
   panel.style.cssText =
-    'position:absolute;top:8px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;font:600 13px system-ui,sans-serif;background:rgba(0,0,0,0.45);padding:6px 10px;border-radius:4px;';
+    'position:absolute;top:80px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;font:600 13px system-ui,sans-serif;background:rgba(0,0,0,0.45);padding:6px 10px;border-radius:4px;';
   const label = doc.createElement('div');
   const bar = doc.createElement('div');
   bar.style.cssText = 'width:140px;height:8px;background:rgba(255,255,255,0.25);';

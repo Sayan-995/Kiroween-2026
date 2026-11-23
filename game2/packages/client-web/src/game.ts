@@ -40,7 +40,9 @@ import { loadForms } from './forms/forms-config.js';
 import { WHEEL_RADIUS_PX, createAnimalWheelView } from './hud/animal-wheel.js';
 import { createCreditsPanel } from './hud/credits-panel.js';
 import { createDiveIndicator } from './hud/dive-indicator.js';
+import { createGearButton } from './hud/gear-button.js';
 import { createHud } from './hud/hud.js';
+import { createPlayerPanel } from './hud/player-panel.js';
 import { createSettingsPanel } from './hud/settings-panel.js';
 import { FIRST_RUN_PRESET } from './quality/quality-preferences.js';
 import type { QualityController } from './quality/quality-controller.js';
@@ -204,7 +206,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     ...formCredits,
   ]);
 
-  const compass = createCompass(doc, deps.hudRoot, 52);
+  const compass = createCompass(doc, deps.hudRoot, 8);
 
   const problems = validateClientOptions(options);
   if (problems.length > 0) {
@@ -252,6 +254,8 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   // One panel at a time: opening one closes the other.
   settingsPanel.onOpen(() => creditsPanel.close());
   creditsPanel.onOpen(() => settingsPanel.close());
+  // Bottom right in a game; the entrance hides it with the other HUD pieces.
+  const gear = createGearButton(doc, deps.hudRoot, () => settingsPanel.open());
   deps.onPanels?.({ settings: settingsPanel, credits: creditsPanel });
   const resize = (): void => {
     renderer.setSize(win.innerWidth, win.innerHeight, false);
@@ -493,6 +497,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     stopQuality();
     settingsPanel.dispose();
     compass.dispose();
+    gear.dispose();
     transformSky?.dispose();
     scenery?.dispose();
     post.dispose();
@@ -767,8 +772,13 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     };
     const chaseCamera = createChaseCamera(world);
     const viewBlend = createViewBlend(forms.transform.cameraBlendSeconds);
+    // Top left: the weapon or the animal, health and the animal bar. The mode fills in health, weapon and the bar.
+    const playerPanel = createPlayerPanel(doc, deps.hudRoot);
+    hud.setStatsOffset(playerPanel.bottomPx + 8);
+    const badgeAnimals = new Map(animalOptions(forms, options.assetBase).map((option) => [option.id, { name: option.label, iconUrl: option.icon }]));
     const applyFormUi = (id: string): void => {
       const spec = forms.spec(id);
+      playerPanel.showAnimal(id === SOLDIER_FORM ? undefined : (badgeAnimals.get(id) ?? { name: id, iconUrl: undefined }));
       hud.setAmmoVisible(spec.canFire);
       // The crosshair and the hit marker belong to the rifle: a form that cannot fire has neither.
       hud.setCrosshairVisible(spec.canFire);
@@ -844,6 +854,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       doc,
       hudRoot: deps.hudRoot,
       hud,
+      playerPanel,
       options,
       clock,
       world,
@@ -1084,6 +1095,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       win.removeEventListener('keydown', unlockSound);
       stopVolume();
       mode.dispose();
+      playerPanel.dispose();
       diveIndicator.dispose();
       biteIndicator.dispose();
       biteMarker.dispose();
@@ -1157,6 +1169,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       scenery?.dispose();
       post.dispose();
       compass.dispose();
+      gear.dispose();
       miniMap.dispose();
       world.dispose();
       textures.dispose();

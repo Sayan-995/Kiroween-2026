@@ -6,6 +6,7 @@ import type { RifleAsset } from '../view/character/rifle-asset.js';
 import type { ClientOptions } from '../client-options.js';
 import type { Hud } from '../hud/hud.js';
 import type { MapMarker } from '../hud/mini-map.js';
+import type { PlayerPanel } from '../hud/player-panel.js';
 import type { Object3D } from 'three';
 
 /** What a mode may use. Everything is injected; a mode keeps its own state in its closure. */
@@ -14,6 +15,8 @@ export interface ModeContext {
   readonly doc: Document;
   readonly hudRoot: HTMLElement;
   readonly hud: Hud;
+  /** Top left: the badge with the weapon or the animal, the health bar and the animal bar. The game shows the animal; the mode fills in the rest. */
+  readonly playerPanel: PlayerPanel;
   readonly options: ClientOptions;
   readonly clock: Clock;
   readonly world: PhysicsWorld;

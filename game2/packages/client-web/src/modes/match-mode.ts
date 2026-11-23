@@ -6,13 +6,11 @@ import { createRemoteActor } from '../actors/remote-actor.js';
 import type { RemoteActor } from '../actors/remote-actor.js';
 import { applyAnimalChoice } from '../forms/animal-choice.js';
 import { createLocalPlayerFeed } from '../forms/local-player-feed.js';
-import { createFormTimer } from '../hud/form-timer.js';
-import type { FormTimer, FormTimerState } from '../hud/form-timer.js';
+import type { FormTimerState } from '../hud/form-timer.js';
 import { createDamageFlash } from '../hud/damage-flash.js';
 import type { DamageFlash } from '../hud/damage-flash.js';
 import { createDeathOverlay } from '../hud/death-overlay.js';
 import type { DeathOverlay } from '../hud/death-overlay.js';
-import { createPlayerPanel } from '../hud/player-panel.js';
 import type { PlayerPanel } from '../hud/player-panel.js';
 import { createLeaderboard, leaders, rankRows } from '../hud/leaderboard.js';
 import type { Leaderboard } from '../hud/leaderboard.js';
@@ -23,7 +21,7 @@ import { createHealthKitsView } from '../view/health-kits.js';
 import type { HealthKitsView, KitPlacement } from '../view/health-kits.js';
 import { createRoomChip } from '../hud/room-chip.js';
 import type { RoomChip } from '../hud/room-chip.js';
-import { renderWeaponIcon } from '../weapons/weapon-icon.js';
+import { showHeldWeapon } from '../weapons/weapon-badge.js';
 import type { WeaponRegistry } from '../weapons/weapon-registry.js';
 import type { GameMode, LocalShot, ModeContext, ModeStep } from './game-mode.js';
 import { formatClock, matchSecondsLeft, phaseOf } from './match-phase.js';
@@ -66,7 +64,6 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
   let chip: RoomChip | undefined;
   let overlay: DeathOverlay | undefined;
   let damage: DamageFlash | undefined;
-  let formTimer: FormTimer | undefined;
   let board: Leaderboard | undefined;
   let overScreen: MatchOverScreen | undefined;
   let kitsView: HealthKitsView | undefined;
@@ -210,7 +207,7 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
     if (form !== SOLDIER_FORM && self.formEndsAt !== null) {
       return { kind: 'active', form, secondsLeft: (self.formEndsAt - now) / 1000, totalSeconds: session.rules.maxFormMs / 1000 };
     }
-    if (now < self.formReadyAt) return { kind: 'cooldown', secondsLeft: (self.formReadyAt - now) / 1000 };
+    if (now < self.formReadyAt) return { kind: 'cooldown', secondsLeft: (self.formReadyAt - now) / 1000, totalSeconds: session.rules.formCooldownMs / 1000 };
     return { kind: 'ready', form: animal };
   };
 
@@ -261,9 +258,8 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
       context.registry?.add(createLocalPlayerFeed({ id: session.selfId, sim: context.sim, registry: context.forms }));
       animal = applyAnimalChoice(context.sim, undefined, session.rules.animalForms);
 
-      panel = createPlayerPanel(doc, hudRoot);
+      panel = context.playerPanel;
       chip = createRoomChip(doc, hudRoot);
-      formTimer = createFormTimer(doc, hudRoot);
       overlay = createDeathOverlay(doc, hudRoot);
       damage = createDamageFlash(doc, hudRoot);
       board = createLeaderboard(doc, hudRoot);
@@ -293,23 +289,10 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
         win.removeEventListener('keyup', onKeyUp);
         win.removeEventListener('blur', onBlur);
       });
-      hud.setStatsOffset(panel.bottomPx + 8);
       hud.setKeyHint('LMB fire  RMB aim  R reload  Shift sprint');
       showHealth(undefined);
 
-      // The weapon picture: drawn once from the model, or taken from a file.
-      const weapon = deps.weapons.current();
-      if (weapon.icon.kind === 'file') panel.setWeapon(weapon.name, weapon.icon.url);
-      else {
-        panel.setWeapon(weapon.name, undefined);
-        const iconSpec = weapon.icon;
-        // The rifle model comes with the background download; its picture is drawn once it is in.
-        if (weapon.model === 'm16') {
-          void context.rifle.then((rifle) => {
-            if (rifle !== undefined && panel !== undefined) panel.setWeapon(weapon.name, renderWeaponIcon(doc, rifle.instantiate().root, iconSpec));
-          });
-        }
-      }
+      showHeldWeapon(doc, panel, deps.weapons.current(), context.rifle, () => panel !== undefined);
 
       cleanups.push(
         session.onStatus((status) => {
@@ -480,7 +463,7 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
         kitsView.update(ctx.clock.nowMs() / 1000);
         ctx.setMapMarkers(kits.filter((k) => k.shown).map((k) => ({ x: k.x, z: k.z, color: '#ff4d4d' })));
       }
-      if (ctx !== undefined) formTimer?.set(formTimerState());
+      if (ctx !== undefined) panel?.setFormMeter(formTimerState());
       // Shown in the debug panel (F3): where the other players are drawn.
       const lines = (ctx?.registry?.snapshots() ?? []).filter((s) => s.id !== session.selfId).map(
         (s) => `other ${s.id}: ${s.position.x.toFixed(2)}, ${s.position.y.toFixed(2)}, ${s.position.z.toFixed(2)}  yaw ${s.yaw.toFixed(2)}  ${s.alive ? 'alive' : 'dead'}  ${s.form}`,
@@ -496,11 +479,11 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
       }
       session.close();
       deps.lobby?.dispose();
-      panel?.dispose();
+      // The panel belongs to the game, which removes it.
+      panel = undefined;
       chip?.dispose();
       overlay?.dispose();
       damage?.dispose();
-      formTimer?.dispose();
       board?.dispose();
       overScreen?.dispose();
       kitsView?.dispose();

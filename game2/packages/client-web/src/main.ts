@@ -46,7 +46,7 @@ import type { PageParams } from './url-params.js';
 import { parseMenuCameraConfig } from './view/menu-camera.js';
 import { parseTestRoute } from './view/test-route.js';
 import { parseWeaponRegistry } from './weapons/weapon-registry.js';
-import type { WeaponRegistry } from './weapons/weapon-registry.js';
+import type { WeaponDef, WeaponRegistry } from './weapons/weapon-registry.js';
 
 const QUALITY_STORAGE_KEY = 'game2.quality';
 const VOLUME_STORAGE_KEY = 'game2.volume';
@@ -187,6 +187,12 @@ function readOnlineConfig(config: MatchConfig): OnlineConfig | undefined {
   return { config, rules: rules.value, weapons: weapons.value };
 }
 
+/** The weapon for practice play. Practice does not stop for a bad weapons file: the badge then shows a name alone. */
+function practiceWeapon(): WeaponDef | undefined {
+  const parsed = parseWeaponRegistry(weaponsFile);
+  return parsed.ok ? parsed.value.current() : undefined;
+}
+
 /** Puts the room code in the address, so a refresh comes back to the same room. Other parameters are kept. */
 function rememberRoomInAddress(code: string): void {
   const query = new URLSearchParams(location.search);
@@ -299,7 +305,7 @@ function createModeChooser(progress: LoadProgress, entrance: EntranceLink): Mode
       if (choice.kind === 'offline') {
         screen.raiseDip();
         release();
-        return withLeave(createOfflineMode());
+        return withLeave(createOfflineMode({ weapon: practiceWeapon() }));
       }
       const config = onlineConfig();
       if (config === undefined) {
@@ -372,7 +378,7 @@ function createModeChooser(progress: LoadProgress, entrance: EntranceLink): Mode
       };
       if (page.offline) {
         release();
-        return withLeave(createOfflineMode());
+        return withLeave(createOfflineMode({ weapon: practiceWeapon() }));
       }
 
       const configs = onlineConfig();
