@@ -799,7 +799,6 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       },
       onBite: () => hud.showNotice('Venom bite!', 1.2),
     });
-    const biteIndicator = createDiveIndicator(doc, deps.hudRoot, { label: 'Bite', id: 'hud-bite', bottomPx: 96 });
     const biteMarker = createBiteMarker();
     scene.add(biteMarker.root);
     const markerFrom = { x: 0, y: 0, z: 0 };
@@ -989,7 +988,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
         const sampled: InputFrame = {
           ...raw,
           transform: (raw.transform && !openedWheel) || pickedTransform,
-          fire: raw.fire && !wheel.holdsFire,
+          fire: raw.fire && !wheel.isOpen,
           ...(biteAimTravel === undefined ? {} : { biteAim: biteAimTravel }),
         };
         pickedTransform = false;
@@ -1149,8 +1148,9 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
         renderStats,
       });
 
-      diveIndicator.update(sim.diveCooldown.ticksLeft, sim.diveCooldown.ticksTotal, movementConfig.fixedStepHz, view.dive !== undefined && mode.formAttacks);
-      biteIndicator.update(sim.biteCooldown.ticksLeft, sim.biteCooldown.ticksTotal, movementConfig.fixedStepHz, view.bite !== undefined);
+      // The ring in the badge: full when the form's attack is ready, empty right after it, filling again with the cooldown.
+      const attackCooldown = view.dive !== undefined && mode.formAttacks ? sim.diveCooldown : view.bite !== undefined ? sim.biteCooldown : undefined;
+      playerPanel.setAttackMeter(attackCooldown === undefined ? undefined : attackCooldown.ticksTotal > 0 ? 1 - attackCooldown.ticksLeft / attackCooldown.ticksTotal : 1);
       // The ring shows where the aimed bite lands, only while left click is held to aim it: red when a character is in reach.
       const aimingBite = view.bite !== undefined && !controlsLocked && !sim.transforming && sim.biteAim !== undefined;
       const ringAt = aimingBite ? bitePoint(feet, rig.yaw) : undefined;

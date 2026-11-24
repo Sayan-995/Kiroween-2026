@@ -28,7 +28,7 @@ export interface Loop {
 }
 
 export type OneShotId = 'shot' | 'reload' | 'reloadBolt' | 'jump' | 'land' | 'eagleCry' | 'snakeTransform' | 'kongTransform' | 'kongStep' | 'kongLand' | 'kongWaterLand';
-export type LoopId = 'ambience' | 'walk' | 'sprint' | 'wings' | 'glide' | 'snakeSlither';
+export type LoopId = 'ambience' | 'walk' | 'sprint' | 'wings' | 'glide' | 'eagleWater' | 'eagleTrees' | 'snakeSlither';
 
 export const ONE_SHOTS: Readonly<Record<OneShotId, readonly Clip[]>> = Object.freeze({
   // gunshot1 holds several shots 1 to 1.5 s apart. Only the two slices with a single crack are used: the slices at 2.91 s and
