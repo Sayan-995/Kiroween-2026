@@ -27,6 +27,14 @@ export interface ActorRegistry {
   dispose(): void;
 }
 
+/** A feed that can say where its body is at the drawn frame (a remote player); the NPC cannot. */
+type FramePoseSource = () => { readonly position: ActorSnapshot['position']; readonly yaw: number; readonly pitch: number } | undefined;
+
+function framePoseOf(feed: ActorFeed): FramePoseSource | undefined {
+  const source = (feed as { framePose?: FramePoseSource }).framePose;
+  return source === undefined ? undefined : source.bind(feed);
+}
+
 /** Feeds that hold subscriptions or buffers (a remote player) have a `dispose`; the NPC has none. */
 function releaseFeed(feed: ActorFeed): void {
   (feed as { dispose?: () => void }).dispose?.();
@@ -118,7 +126,18 @@ export function createActorRegistry(bodies: ReadonlyMap<FormId, BodyFactory>, op
       return entries.get(id)?.view.root.visible === true;
     },
     update(alpha, deltaSeconds): void {
-      for (const entry of entries.values()) entry.view.update(entry.previous, entry.current, alpha, deltaSeconds);
+      for (const entry of entries.values()) {
+        // A remote player is sampled at the frame's own time, so its body moves every frame instead of every step.
+        const pose = entry.view.root.visible ? framePoseOf(entry.feed)?.() : undefined;
+        if (pose === undefined) {
+          entry.view.update(entry.previous, entry.current, alpha, deltaSeconds);
+          continue;
+        }
+        // The previous snapshot stays as it is, so the body still sees changes between steps (death, firing, form).
+        // With alpha 1 the view draws the current one, here placed at the frame's pose.
+        const drawn: ActorSnapshot = { ...entry.current, position: pose.position, yaw: pose.yaw, pitch: pose.pitch };
+        entry.view.update(entry.previous, drawn, 1, deltaSeconds);
+      }
     },
     muzzleWorld(id, out): Vector3 | undefined {
       return entries.get(id)?.view.muzzleWorld(out);

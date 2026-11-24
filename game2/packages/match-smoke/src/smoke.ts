@@ -210,7 +210,7 @@ try {
   const burstSeconds = (performance.now() - burstStart) / 1000;
   await sleep(150);
   const rate = received.length / burstSeconds;
-  check('poses are limited to about 20 per second', rate >= 14 && rate <= 21, `${received.length} of 60 calls in ${burstSeconds.toFixed(2)} s = ${rate.toFixed(1)} per second`);
+  check('poses are limited to about 30 per second', rate >= 20 && rate <= 32, `${received.length} of 60 calls in ${burstSeconds.toFixed(2)} s = ${rate.toFixed(1)} per second`);
   // Delay of a pose through the real server (both clients run in this process, so their clocks are the same clock).
   const delays: number[] = [];
   const offDelay = bob.onPose((from, p) => {

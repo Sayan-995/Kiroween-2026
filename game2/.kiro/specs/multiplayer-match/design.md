@@ -446,7 +446,7 @@ full screen     : red edge flash on damage; death overlay; refusal message
 {
   "rules": { "maxHealth": 100, "bodyDamage": 20, "headMultiplier": 2, "respawnDelayMs": 3000,
              "spawnProtectionMs": 1500, "maxPlayers": 8, "playerHeightMm": 1800 },
-  "net":   { "poseHz": 20, "interpolationDelayMs": 100, "poseTimeoutMs": 5000 },
+  "net":   { "poseHz": 30, "interpolationDelayMs": 100, "poseTimeoutMs": 5000 },
   "server":{ "port": 8787, "maxRooms": 64 },
   "ui":    { "enemyHealthBars": false }
 }

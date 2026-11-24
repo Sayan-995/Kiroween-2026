@@ -30,8 +30,8 @@ export interface MatchServer {
 
 /** Actions per second one player may send (burst 30). A player fires 10 times per second at most. */
 const ACTION_RATE = { capacity: 30, refillTokens: 15, refillInterval: 1000 } as const;
-/** Ephemeral messages: 40 per second (burst 60) cover 20 poses and 10 shot notices per second with room to spare. */
-const EPHEMERAL_RATE = { capacity: 60, refillEvery: 25 } as const;
+/** Ephemeral messages: 66 per second (burst 90) cover 30 poses and 10 shot notices per second with room to spare. */
+const EPHEMERAL_RATE = { capacity: 90, refillEvery: 15 } as const;
 
 /**
  * How long a room's ownership lasts without being renewed (milliseconds, the clock's unit). SyncEngine renews it only

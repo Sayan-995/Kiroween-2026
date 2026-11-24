@@ -1,4 +1,4 @@
-import type { ActorEvent, ActorFeed, ActorId, ActorSnapshot, ActorUpdate, FormId, HitReport, HitResult, MatchPlayerView, MatchSession, RayHit, ShotNotice } from '@game2/contracts';
+import type { ActorEvent, ActorFeed, ActorId, ActorSnapshot, ActorUpdate, FormId, HitReport, HitResult, MatchPlayerView, MatchSession, RayHit, ShotNotice, Vec3 } from '@game2/contracts';
 import { SOLDIER_FORM } from '@game2/contracts';
 import { createPoseBuffer } from './pose-buffer.js';
 
@@ -14,12 +14,28 @@ export interface RemoteActorDeps {
   readonly formHeight: (form: FormId) => number;
 }
 
+/** Where the body is drawn in this frame, between two fixed steps. */
+export interface FramePose {
+  readonly position: Vec3;
+  readonly yaw: number;
+  readonly pitch: number;
+}
+
 export interface RemoteActor extends ActorFeed {
+  /**
+   * The body sampled at the time of the drawn frame, so its movement follows the frame rate instead of the fixed step.
+   * Undefined when the snapshot of the last step should be drawn as it is (hidden, dead, or waiting for a respawn pose).
+   */
+  framePose(): FramePose | undefined;
   dispose(): void;
 }
 
 /** More queued shot notices than this are dropped (a player cannot fire faster than that between two steps). */
 const MAX_QUEUED_SHOTS = 16;
+/** The drawn delay never grows past this, however bad the connection is. */
+const MAX_DELAY_MS = 250;
+/** The delay may change by this many ms per ms of real time (5%). */
+const DELAY_SLEW = 0.05;
 
 function shotEvent(actor: ActorId, shot: ShotNotice): ActorEvent {
   const dx = shot.end.x - shot.origin.x;
@@ -43,6 +59,10 @@ export function createRemoteActor(deps: RemoteActorDeps): RemoteActor {
   let tick = 0;
   let previous: MatchPlayerView | undefined;
   let last: ActorSnapshot | undefined;
+  let delayMs: number | undefined;
+  let lastStepAt: number | undefined;
+  /** Whether the last step's body may be sampled again per frame. */
+  let liveBody = false;
 
   const offPose = session.onPose((from, pose) => {
     if (from === id) buffer.push(pose, now());
@@ -73,7 +93,14 @@ export function createRemoteActor(deps: RemoteActorDeps): RemoteActor {
     }
     previous = player;
 
-    const body = buffer.sample(at - net.interpolationDelayMs);
+    // The delay grows with the measured gap and spread of arrivals, and changes slowly so the body never speeds up or slows down visibly.
+    const target = Math.min(MAX_DELAY_MS, Math.max(net.interpolationDelayMs, buffer.intervalMs * 2 + buffer.jitterMs * 2));
+    const elapsed = lastStepAt === undefined ? 0 : Math.max(0, at - lastStepAt);
+    lastStepAt = at;
+    const slew = elapsed * DELAY_SLEW;
+    delayMs = delayMs === undefined ? target : delayMs + Math.max(-slew, Math.min(slew, target - delayMs));
+
+    const body = buffer.sample(at - delayMs);
     // The pose stream restarts at the new place after a respawn. Until its first pose arrives, the body keeps lying
     // where it died, so it does not stand up at the old place.
     const poseCaughtUp = body !== undefined && body.respawns >= player.respawns;
@@ -104,12 +131,21 @@ export function createRemoteActor(deps: RemoteActorDeps): RemoteActor {
       motion: form === SOLDIER_FORM ? '' : (body?.motion ?? ''),
     };
     last = snapshot;
+    liveBody = alive && !hidden;
     return { snapshot, events, hidden };
+  }
+
+  function framePose(): FramePose | undefined {
+    if (!liveBody || delayMs === undefined) return undefined;
+    const body = buffer.sample(now() - delayMs);
+    if (body === undefined || body.respawns !== last?.respawns) return undefined;
+    return { position: body.position, yaw: body.yaw, pitch: body.pitch };
   }
 
   return {
     id,
     step,
+    framePose,
     label: () => previous?.name ?? '',
     reportHit(hit: HitReport): Promise<HitResult> {
       // A bite is its own action: the room's bite rule decides its damage and venom.
