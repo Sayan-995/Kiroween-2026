@@ -72,7 +72,7 @@
       "canFire": false,
       "aimHeightRatio": 0.35,
       "locomotion": "walker",
-      "keyHint": "WASD slither  Shift fast  Space bite  Hold Space + W/S aim strike, release to bite",
+      "keyHint": "WASD slither  Shift fast  Space jump  Hold Space + W/S aim bite, release to bite",
       "asset": {
         "folder": "animals/Snake",
         "model": "exported-model.glb",
@@ -84,7 +84,7 @@
         "moveSpeed": 3,
         "sprintSpeed": 5,
         "aimSpeed": 2,
-        "jumpHeight": 0.35,
+        "jumpHeight": 0.8,
         "capsuleRadius": 0.2,
         "capsuleHeight": 0.5,
         "maxStepHeight": 0.2,

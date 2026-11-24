@@ -86,14 +86,16 @@ export interface BiteConfig {
   readonly reach: number;
   /** Height of the bite above the ground, as a share of the form's height. */
   readonly heightRatio: number;
-  /** Holding the key aims a longer strike, as Kong aims his leap. Without it every press is the plain bite. */
+  /** A tap of the key jumps and a hold aims the bite, as Kong's leap. Without it every press is the plain bite. */
   readonly charge?: BiteChargeConfig;
 }
 
 /**
- * Holding the bite key past a tap aims the strike: the body stands still facing where the player looks, the strike
- * starts at the plain bite's length, and W and S move it farther and closer at `aimSpeed` m/s, up to `maxLungeMeters`
- * of lunge. Letting go strikes: the lunge runs at sprint speed for as long as that distance takes. A tap is the plain bite.
+ * The bite key works as Kong's jump key. A tap is the plain jump (`ground.jumpHeight`). Holding it past a tap aims the
+ * bite: the body stands still facing where the player looks, the strike starts at the plain lunge's length
+ * (`lungeSeconds` at sprint speed), and W and S move it farther and closer at `aimSpeed` m/s, up to `maxLungeMeters` of
+ * lunge. Letting go strikes: the lunge runs at sprint speed for as long as that distance takes. While the bite cools
+ * down a hold aims nothing.
  */
 export interface BiteChargeConfig {
   readonly maxLungeMeters: number;
