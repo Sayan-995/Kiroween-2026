@@ -125,9 +125,10 @@ export function createPlayerPanel(doc: Document, root: HTMLElement): PlayerPanel
       // Called every frame: only touch the page when the ring changed.
       if (key === attackKey) return;
       attackKey = key;
-      ring.style.display = share === undefined ? 'none' : '';
+      // The stylesheet hides the ring, so showing it needs an explicit value, not an empty one.
+      ring.style.display = share === undefined ? 'none' : 'block';
       if (share === undefined) return;
-      ring.style.setProperty('--hud-attack', `${(share * 360).toFixed(1)}deg`);
+      ring.style.setProperty('--hud-attack', `${(share * 100).toFixed(1)}%`);
       ring.className = `hud-attack-ring${share >= 1 ? ' hud-attack-ready' : ''}`;
     },
     bottomPx: TOP_PX + HEIGHT_PX,

@@ -739,7 +739,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
 
     // Forms: the dive hit test, the chase camera, the blend between views and the HUD pieces that depend on the form.
     const diveAttack = createDiveAttack({ sim, registry: forms, actors: () => actors, selfId: mode.selfId });
-    // The same switch that keeps the dive from starting where form attacks are not allowed.
+    // The same switch that keeps the dive from starting where a mode forbids form attacks.
     const slamAttack = createSlamAttack({ sim, registry: forms, actors: () => actors, selfId: mode.selfId, hurts: mode.formAttacks });
     const SHAKE_SECONDS = 0.45;
     const SHAKE_METRES = 0.2;
@@ -822,7 +822,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       win,
       doc,
       options: () => animalOptions(forms, options.assetBase).filter((option) => sim.enabledForms.includes(option.id) && (mode.allowedAnimals?.includes(option.id) ?? true)),
-      canOpen: () => mode.formsEnabled && !controlsLocked && sim.form === SOLDIER_FORM && !sim.transforming,
+      canOpen: () => mode.formsEnabled && !controlsLocked && sim.form === SOLDIER_FORM && !sim.transforming && (mode.transformReady?.() ?? true),
       onPick: (id) => {
         if (!mode.selectAnimal(id)) {
           hud.showNotice(`The ${id} is not available`, 2);

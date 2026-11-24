@@ -78,6 +78,11 @@ export interface GameMode {
   readonly transformsBy: 'local' | 'mode';
   /** Whether a form without a rifle may use its attack (the eagle's dive). */
   readonly formAttacks: boolean;
+  /**
+   * False while a transformation would be refused now (cooldown, lobby, dead), so T does not open the animal wheel; the
+   * press then goes to `onTransformKey`, which says why. Undefined: always ready.
+   */
+  transformReady?(): boolean;
   /** The animals the rules allow, for the choice wheel of the T key. Undefined: every animal that loaded. */
   readonly allowedAnimals?: readonly FormId[];
   /** Adds the other characters and the mode's HUD pieces. Called once, before the loop starts. */

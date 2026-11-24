@@ -14,6 +14,8 @@ import type { DeathOverlay } from '../hud/death-overlay.js';
 import type { PlayerPanel } from '../hud/player-panel.js';
 import { createLeaderboard, leaders, rankRows } from '../hud/leaderboard.js';
 import type { Leaderboard } from '../hud/leaderboard.js';
+import { createLiveBoard } from '../hud/live-board.js';
+import type { LiveBoard } from '../hud/live-board.js';
 import type { LobbyScreen } from '../hud/lobby-screen.js';
 import { createMatchOverScreen } from '../hud/match-over.js';
 import type { MatchOverScreen } from '../hud/match-over.js';
@@ -65,6 +67,7 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
   let overlay: DeathOverlay | undefined;
   let damage: DamageFlash | undefined;
   let board: Leaderboard | undefined;
+  let liveBoard: LiveBoard | undefined;
   let overScreen: MatchOverScreen | undefined;
   let kitsView: HealthKitsView | undefined;
   /** Ground height under each kit point ("x,z" in metres), found once with the physics. */
@@ -90,7 +93,7 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
     const view = session.view();
     const now = session.serverNow();
     const left = phaseOf(view, now) === 'lobby' ? undefined : matchSecondsLeft(view, now);
-    chip?.update({ room: session.roomId, players: view.players.length, status: statusText(session.status()), clock: left === undefined ? undefined : formatClock(left) });
+    chip?.update({ players: view.players.length, status: statusText(session.status()), clock: left === undefined ? undefined : formatClock(left) });
   };
 
   /** The kits of the room with the ground height under each, and whether each is there now. */
@@ -144,6 +147,10 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
     const view = session.view();
     const phase = phaseOf(view, session.serverNow());
     const rows = rankRows(view.players);
+    // The small always-on board is for play: the full board takes over when dead, held open, or at the end.
+    const playing = phase === 'match' && view.self?.alive === true && !tabHeld;
+    liveBoard?.setVisible(playing);
+    if (playing) liveBoard?.update(rows, session.selfId);
     if (phase === 'ended') {
       const top = leaders(rows);
       overScreen?.show(top.length === 0 ? '' : top.length === 1 ? `${top[0]?.name ?? ''} wins with ${top[0]?.kills ?? 0} ${top[0]?.kills === 1 ? 'kill' : 'kills'}` : `Draw: ${top.map((r) => r.name).join(', ')}`);
@@ -247,7 +254,7 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
     showHealthBars: deps.ui.enemyHealthBars,
     formsEnabled: true,
     transformsBy: 'mode',
-    formAttacks: false,
+    formAttacks: true,
     allowedAnimals: session.rules.animalForms,
 
     attach(context) {
@@ -263,6 +270,8 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
       overlay = createDeathOverlay(doc, hudRoot);
       damage = createDamageFlash(doc, hudRoot);
       board = createLeaderboard(doc, hudRoot);
+      liveBoard = createLiveBoard(doc, hudRoot);
+      liveBoard.setVisible(false);
       kitsView = createHealthKitsView();
       context.scene.add(kitsView.root);
       overScreen = createMatchOverScreen(doc, hudRoot, board, () => {
@@ -271,6 +280,10 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
       });
       // Tab holds the leaderboard open. The browser would move the focus with it, so it is kept for the game.
       const onKeyDown = (event: KeyboardEvent): void => {
+        if (event.code === 'KeyL' && !event.repeat) {
+          liveBoard?.toggle();
+          return;
+        }
         if (event.code !== 'Tab') return;
         event.preventDefault();
         tabHeld = true;
@@ -397,6 +410,15 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
       return { controls: 'enabled', transform };
     },
 
+    transformReady() {
+      const view = session.view();
+      const self = view.self;
+      const now = session.serverNow();
+      if (self === undefined || now === undefined || animal === undefined || !self.alive) return false;
+      const phase = phaseOf(view, now);
+      return phase !== 'lobby' && phase !== 'ended' && now >= self.formReadyAt;
+    },
+
     selectAnimal(id) {
       if (ctx === undefined || !session.rules.animalForms.includes(id) || !ctx.sim.chooseAnimal(id)) return false;
       animal = id;
@@ -440,8 +462,8 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
     },
 
     keyHint(spec) {
-      if (spec.id !== SOLDIER_FORM) return `${spec.keyHint.replace(/\s*LMB dive/, '')}  T soldier  Tab scores`;
-      return `${spec.keyHint}  Hold T animals  Tab scores`;
+      if (spec.id !== SOLDIER_FORM) return `${spec.keyHint}  T soldier  Tab scores  L board`;
+      return `${spec.keyHint}  Hold T animals  Tab scores  L board`;
     },
 
     onActorEvents() {
@@ -485,6 +507,7 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
       overlay?.dispose();
       damage?.dispose();
       board?.dispose();
+      liveBoard?.dispose();
       overScreen?.dispose();
       kitsView?.dispose();
     },

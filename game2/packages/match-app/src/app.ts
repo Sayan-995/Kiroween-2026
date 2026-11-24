@@ -11,15 +11,17 @@ import type { MatchAction, MatchKit, MatchPlayer, MatchRoom, MatchState } from '
  * Bump when `validate` or `apply` change their meaning, so an old log is never read with new rules unnoticed.
  * 2: rooms are created once, have a lobby that ends at `startsAt`, and players start on distinct spawn points.
  *    A player who leaves during the match goes absent and may rejoin.
- * 3: the `transform` action; animal forms last `maxFormMs`, need `formCooldownMs` between them, and cannot attack.
+ * 3: the `transform` action; animal forms last `maxFormMs` and need `formCooldownMs` between them.
  * 4: a hit carries `distanceCm`; its damage falls off with distance and is capped at `maxHitDamage`.
  * 5: the match ends `matchDurationMs` after the start; then hits, respawns and transformations are refused.
  * 6: health kits: placed on random spawn points at room creation; `pickup` heals and moves the kit.
  * 7: the `start` action: the host ends the lobby early, and the match (and the kits) start `START_DELAY_MS` later.
  * 8: the snake's `bite` and its venom (health lost every second until a kit, a respawn or death), and `succumb`,
  *    which records a death by venom.
+ * 9: animal forms may attack: the eagle's dive and Kong's landing slam send a `hit` like a shot (versions 3 to 8
+ *    refused every hit from a transformed player).
  */
-export const MATCH_APP_VERSION = 8;
+export const MATCH_APP_VERSION = 9;
 export const MATCH_APP_ID = 'game2-match';
 
 const OK: Result = { ok: true };
@@ -88,8 +90,6 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
         const target = getPresentPlayer(state, action.payload.target);
         if (target === undefined) return refuse('The target is not in the room.');
         if (!livingAt(state, target, ctx.time)) return refuse('The target is already dead.');
-        // Checked after the target, so a shot at nobody keeps its old answer; an eagle never fires, so this is rare.
-        if (formAt(shooter, ctx.time, rules.maxFormMs) !== SOLDIER) return refuse(REFUSALS.transformedAttack);
         if (ctx.time < target.spawnedAt + rules.spawnProtectionMs) return refuse('The target is protected after its spawn.');
         return OK;
       }

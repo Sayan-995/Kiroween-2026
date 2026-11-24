@@ -4,7 +4,7 @@
 
 Brings the soldier-eagle transformation (spec `transformation`) into the multiplayer match (specs `multiplayer-match`, `lobby-countdown`). Press T in a match and you become the eagle; other players see the eagle fly and can shoot it. Two rules from the project owner make it a tactic rather than a free escape:
 
-1. **A transformed player cannot attack.** The eagle has no rifle and no dive in a match.
+1. **A transformed player has no rifle.** It attacks only with its form's own attack (the eagle's dive, Kong's landing slam, the snake's bite). Changed by the project owner: until Match_App version 9 a transformed player could not attack at all.
 2. **A form lasts at most 30 seconds.** Then the player turns back into the soldier.
 
 Decisions made without the project owner (all are config values, easy to change):
@@ -42,7 +42,7 @@ Out of scope: the eagle's dive attack in a match, eagle-only abilities, more ani
 5. WHEN a `transform` back to the soldier is accepted (early), THE state SHALL record the soldier and `formReadyAt = ctx.time + formCooldownMs`.
 6. AFTER `formSince + maxFormMs` the Effective_Form SHALL be the soldier, with no action needed.
 7. WHEN a player dies, THE state SHALL set the soldier. A respawn SHALL keep the soldier.
-8. THE Match_App SHALL refuse a `hit` from a shooter whose Effective_Form is not the soldier ("A transformed player cannot attack.").
+8. THE Match_App SHALL accept a `hit` from a shooter in an animal form, as the form's attack (dive or slam), with the same checks as a shot. (Until version 9 it refused it.)
 9. `maxFormMs`, `formCooldownMs` and `animalForms` SHALL be part of the rules and the Rules_Fingerprint, and the Match_App `version` SHALL increase.
 10. All of it SHALL be deterministic: integers, `ctx.time`, no wall clock.
 

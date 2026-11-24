@@ -42,7 +42,7 @@ Player state adds `form: string` (`'soldier'` or an animal), `formSince: number`
 - to an animal: `form = to`, `formSince = t`, `formReadyAt = t + maxFormMs + formCooldownMs`.
 - to the soldier: `form = soldier`, `formReadyAt = t + formCooldownMs`.
 
-`hit` validate adds, after the shooter checks: `effectiveForm(shooter) !== soldier` → `REFUSALS.transformedAttack`. A kill sets the target's `form = soldier` (and `formReadyAt` unchanged, so dying does not reset the cooldown). `respawn` sets `form = soldier`.
+`hit` validate has no form check since version 9 (before, `effectiveForm(shooter) !== soldier` was refused as `transformedAttack`), so the dive and the slam count like a shot. A kill sets the target's `form = soldier` (and `formReadyAt` unchanged, so dying does not reset the cooldown). `respawn` sets `form = soldier`.
 
 `REFUSALS` adds `transformedAttack: 'A transformed player cannot attack.'`. `MATCH_APP_VERSION = 3`. `describe` for `transform`: "turned into X".
 

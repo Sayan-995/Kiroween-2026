@@ -276,7 +276,8 @@ try {
     `ends in ${eagleView?.formEndsAt === null || eagleView === undefined ? '?' : eagleView.formEndsAt - serverClock()} ms`,
   );
   const eagleShot = await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'body', damage: 0, distanceMeters: 0 });
-  check('a transformed player cannot attack', !eagleShot.ok && eagleShot.reason === REFUSALS.transformedAttack, eagleShot.reason ?? '');
+  await waitFor(() => bob.view().self?.health === 40, 'bob at 40 after the dive of the eagle');
+  check('the attack of a transformed player (the dive of the eagle) counts like a shot', eagleShot.ok, eagleShot.reason ?? '');
   const shotAtEagle = await bob.reportHit({ shooter: 'bob', target: 'alice', part: 'body', damage: 0, distanceMeters: 0 });
   await waitFor(() => alice.view().self?.health === 80, 'alice at 80');
   check('the eagle can be hit and loses the same health', shotAtEagle.ok, shotAtEagle.reason ?? '');
@@ -290,7 +291,7 @@ try {
   const again2 = await alice.requestTransform('eagle');
   skew.ms += rules.maxFormMs + 100;
   const afterLimit = await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'body', damage: 0, distanceMeters: 0 });
-  await waitFor(() => bob.view().self?.health === 40, 'bob at 40');
+  await waitFor(() => bob.view().self?.health === 20, 'bob at 20');
   const stillSoldier = await alice.requestTransform('soldier');
   check(
     'after the cooldown a player can transform again, and after the limit counts as the soldier with no action',
