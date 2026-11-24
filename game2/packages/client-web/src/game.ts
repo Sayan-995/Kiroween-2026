@@ -22,7 +22,8 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createActorRegistry } from './actors/actor-registry.js';
 import type { ActorRegistry } from './actors/actor-registry.js';
 import { createFormSounds } from './audio/form-sounds.js';
-import { createOthersSounds } from './audio/others-sounds.js';
+import { REACH, createOthersSounds } from './audio/others-sounds.js';
+import { hear } from './audio/stance.js';
 import { createSoundDirector } from './audio/sound-director.js';
 import type { SoundPlayer } from './audio/sound-player.js';
 import { createChaseCamera } from './camera/chase-camera.js';
@@ -290,8 +291,11 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   const rifleLoad = afterExtras(() => loadRifleAsset({ baseUrl: `${options.assetBase}/m16`, textures }));
   // The animals' bodies. The soldier's body is made from the character and the rifle when both are in.
   // The scenery and the physics world are made later; a body asks them only once the game runs.
+  /** Plays one of Kong's steps where a drawn foot of his lands; set once the sound is made. */
+  let kongFootstep: ((feet: Vec3) => void) | undefined;
   const animalBodiesLoad = afterExtras(() =>
     loadFormBodies(forms, undefined, options.assetBase, textures, {
+      onFootstep: (feet) => kongFootstep?.(feet),
       slamWater: (x, y, z, radius) => scenery?.slamAt(x, y, z, radius),
       secondsToLanding: (feet, velocity, gravity, airAcceleration) => predictLanding(world, feet, velocity, gravity, airAcceleration)?.seconds,
     }),
@@ -544,7 +548,8 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     });
     sound.setLoop('ambience', true);
     // The animals' own sounds (the snake's slither, bite and hiss) for the local player.
-    const formSounds = createFormSounds(sound);
+    const waterAt = (x: number, z: number): number | undefined => scenery?.waterSurfaceAt(x, z);
+    const formSounds = createFormSounds(sound, waterAt);
     // Every other character's sounds (other players, the NPC), from its stance, as loud as its distance allows.
     const othersSounds = createOthersSounds({
       player: sound,
@@ -552,8 +557,14 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       reloadSeconds: weaponConfig.reloadTicks / movementConfig.fixedStepHz,
       walkSpeed: movementConfig.moveSpeed,
       sprintSpeed: movementConfig.sprintSpeed,
+      waterAt,
     });
     const listenerForward = new Vector3();
+    kongFootstep = (feet): void => {
+      // Heard from the player's own place and facing, as the other characters' sounds are; the own Kong is at full loudness.
+      const level = hear({ position: sim.state.position, forward: { x: listenerForward.x, z: listenerForward.z } }, feet, REACH.kongStep);
+      if (level !== undefined) sound.playOneShot('kongStep', { volume: level.volume, pan: level.pan });
+    };
     let muted = false;
     const unlockSound = (): void => {
       sound.resume();

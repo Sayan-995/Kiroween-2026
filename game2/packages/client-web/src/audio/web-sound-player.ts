@@ -156,7 +156,7 @@ export function createWebSoundPlayer(deps: WebSoundPlayerDeps): SoundPlayer {
       source.start(when, clip.start ?? 0, clip.duration);
       if (clip.duration !== undefined) {
         const end = when + clip.duration / rate;
-        gain.gain.setValueAtTime(level, Math.max(when, end - CUT_FADE_SECONDS));
+        gain.gain.setValueAtTime(level, Math.max(when, end - (clip.fadeOut ?? CUT_FADE_SECONDS)));
         gain.gain.linearRampToValueAtTime(0, end);
       }
     },

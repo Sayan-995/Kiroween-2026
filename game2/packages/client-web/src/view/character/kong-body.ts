@@ -18,6 +18,8 @@ export interface KongSurroundings {
    * following its arc; undefined when it meets no ground.
    */
   readonly secondsToLanding?: (feet: Vec3, velocity: Vec3, gravity: number, airAcceleration: number) => number | undefined;
+  /** A foot of a drawn Kong touches the ground while he walks or runs, at `feet` (the world point under him). */
+  readonly onFootstep?: (feet: Vec3) => void;
 }
 
 
@@ -33,6 +35,8 @@ export type KongClipId = 'idle' | 'walk' | 'run' | 'turnLeft' | 'turnRight' | 'j
 const CLIP_IDS: readonly KongClipId[] = ['idle', 'walk', 'run', 'turnLeft', 'turnRight', 'jump'];
 /** Times in the leap clip: it leaves the ground, lands, and stands up again. */
 export const JUMP_CLIP = Object.freeze({ takeoff: 0.45, touchdown: 1.63, standing: 2.8 });
+/** When a foot touches the ground in the walk and run clips, as shares of the clip (measured from the ankles' lowest points). */
+const FOOTFALLS: Readonly<Record<'walk' | 'run', readonly number[]>> = { walk: [0.23, 0.705], run: [0.3, 0.8] };
 /** The clip time held while Kong falls without having jumped (off a ledge): the leap's way down. */
 const FALL_POSE = 1.35;
 /**
@@ -240,7 +244,7 @@ export function chooseKongClip(input: KongClipInput): KongClipId {
  * leap's stand-up plays while he stays still.
  */
 export function createKongBodyFactory(model: KongModel, spec: FormSpec, surroundings: KongSurroundings = {}): BodyFactory {
-  const { slamWater, secondsToLanding } = surroundings;
+  const { slamWater, secondsToLanding, onFootstep } = surroundings;
   const ground = spec.ground;
   const runFrom = (ground.moveSpeed + ground.sprintSpeed) / 2;
   // Clip time of the leap's air part per second of the jump's time in the air (up and down at `gravity`, from the take-off speed).
@@ -333,7 +337,17 @@ export function createKongBodyFactory(model: KongModel, spec: FormSpec, surround
         actions.walk.timeScale = rate(speed / (model.walkSpeed * bodyScale));
         actions.run.timeScale = rate(speed / (model.runSpeed * bodyScale));
         actions.turnLeft.timeScale = actions.turnRight.timeScale = rate(turnClipScale);
+        // The clip carrying most of the pose decides the footsteps, so they land with the drawn feet.
+        const gait = weights.run > weights.walk ? 'run' : 'walk';
+        const stepping = onFootstep !== undefined && current.grounded && leapTime === undefined && weights[gait] > 0.5 && speed >= STAND_BELOW;
+        const before = actions[gait].time;
         mixer.update(deltaSeconds);
+        if (stepping && isDrawn(root)) {
+          const length = model.clips[gait].duration;
+          const from = before / length;
+          const to = actions[gait].time / length;
+          if (crossesFootfall(from, to, FOOTFALLS[gait])) onFootstep(root.getWorldPosition(feet));
+        }
       },
       onShot(): void {},
       muzzleWorld(): Vector3 | undefined {
@@ -347,4 +361,16 @@ export function createKongBodyFactory(model: KongModel, spec: FormSpec, surround
       },
     };
   };
+}
+
+/** Whether a clip that moved from share `from` to share `to` of its length (wrapping past the end) passed a footfall. */
+export function crossesFootfall(from: number, to: number, footfalls: readonly number[]): boolean {
+  if (from === to) return false;
+  return footfalls.some((share) => (from < to ? share > from && share <= to : share > from || share <= to));
+}
+
+/** Whether `node` and every parent of it is visible: a hidden Kong (no poses, out of view) makes no footsteps. */
+function isDrawn(node: Object3D): boolean {
+  for (let at: Object3D | null = node; at !== null; at = at.parent) if (!at.visible) return false;
+  return true;
 }

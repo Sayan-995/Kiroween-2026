@@ -13,6 +13,8 @@ export interface Clip {
   readonly rate?: number;
   /** Random speed change of up to this fraction either way, so repeated sounds are not identical. */
   readonly jitter?: number;
+  /** Seconds over which a clip cut short (`duration`) fades out at its end. Default: a short fade that only stops clicks. */
+  readonly fadeOut?: number;
 }
 
 export interface Loop {
@@ -25,7 +27,7 @@ export interface Loop {
   readonly fade?: number;
 }
 
-export type OneShotId = 'shot' | 'reload' | 'reloadBolt' | 'jump' | 'land' | 'eagleCry' | 'snakeTransform';
+export type OneShotId = 'shot' | 'reload' | 'reloadBolt' | 'jump' | 'land' | 'eagleCry' | 'snakeTransform' | 'kongTransform' | 'kongStep' | 'kongLand' | 'kongWaterLand';
 export type LoopId = 'ambience' | 'walk' | 'sprint' | 'wings' | 'glide' | 'snakeSlither';
 
 export const ONE_SHOTS: Readonly<Record<OneShotId, readonly Clip[]>> = Object.freeze({
@@ -46,6 +48,16 @@ export const ONE_SHOTS: Readonly<Record<OneShotId, readonly Clip[]>> = Object.fr
   eagleCry: [{ file: 'eagle-shriek.mp3', gain: 0.3, jitter: 0.03 }],
   // A hiss as a player turns into the snake: only 2 s to 6 s of the 22.8 s file, so it does not run on after a change back.
   snakeTransform: [{ file: 'snake_transform.ogg', gain: 0.7, start: 2, duration: 4 }],
+  // Kong's roar as a player turns into him: the first 2 s of the 57.6 s file. It is loud (-9.7 dB mean) and shrill, so it is kept low.
+  kongTransform: [{ file: 'Kong_transformation.mp3', gain: 0.35, duration: 2, fadeOut: 0.8 }],
+  // One of Kong's steps, played as a drawn foot touches the ground: the first of the walking file's five steps, every time.
+  // It starts from silence; the steps at 2.12 s and 3.12 s start in the tail of the one before, which clicks when cut there.
+  // Almost all of it is below 200 Hz, which small speakers barely play, so the gain is as high as the -3.7 dB peaks allow.
+  kongStep: [{ file: 'kong-walking.mp3', gain: 1.4, start: 0.08, duration: 0.5 }],
+  // Kong lands from a jump: only the first thud (0 to 1 s); the file's second heavy hit comes after it.
+  kongLand: [{ file: 'kong-landing.mp3', gain: 0.9, duration: 1 }],
+  // Kong lands in water: the whole 2.4 s splash.
+  kongWaterLand: [{ file: 'kong-water-landing.mp3', gain: 0.9 }],
 });
 
 export const LOOPS: Readonly<Record<LoopId, Loop>> = Object.freeze({
