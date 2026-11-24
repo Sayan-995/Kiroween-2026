@@ -46,6 +46,8 @@ export interface ActorViewOptions {
   readonly label?: () => string;
   /** The ground under a point, for bodies that follow it (see `BodyFrame.groundHeight`). */
   readonly groundHeight?: GroundHeight;
+  /** Heading the camera looks along, read every frame (see `BodyFrame.lookYaw`). Only the local player has one. */
+  readonly lookYaw?: () => number;
 }
 
 interface Holder {
@@ -142,7 +144,7 @@ export function createActorView(id: ActorId, bodies: ReadonlyMap<FormId, BodyFac
       }
 
       root.updateMatrixWorld(true);
-      shown?.body.update({ previous, current, yaw, pitch, deltaSeconds, ...(options.groundHeight === undefined ? {} : { groundHeight: options.groundHeight }) });
+      shown?.body.update({ previous, current, yaw, pitch, deltaSeconds, ...(options.lookYaw === undefined ? {} : { lookYaw: options.lookYaw() }), ...(options.groundHeight === undefined ? {} : { groundHeight: options.groundHeight }) });
 
       const label = options.label?.() ?? '';
       nameplate.set({ label, health: current.health, maxHealth: current.maxHealth, showBar: options.showHealthBar });

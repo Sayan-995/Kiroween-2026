@@ -524,7 +524,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       probeFrom.z = z;
       return world.raycast(probeFrom, down, GROUND_PROBE_DEPTH)?.point.y;
     };
-    const actors: ActorRegistry | undefined = createActorRegistry(bodies, { showHealthBar: mode.showHealthBars, effectSeconds: forms.transform.effectSeconds, localId: mode.selfId, groundHeight });
+    const actors: ActorRegistry | undefined = createActorRegistry(bodies, { showHealthBar: mode.showHealthBars, effectSeconds: forms.transform.effectSeconds, localId: mode.selfId, groundHeight, lookYaw: () => rig.yaw });
     scene.add(actors.root);
     // The player may change into every form that can be drawn, when the mode allows it at all. Asked at each change of
     // form, so an animal becomes available as soon as its body has loaded.

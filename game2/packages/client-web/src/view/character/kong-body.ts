@@ -7,6 +7,7 @@ import type { FormSpec } from '@game2/sim';
 import { DeferredTextureLoader } from '../texture-source.js';
 import type { TextureSource } from '../texture-source.js';
 import type { ActorBody, BodyFactory, BodyFrame } from './actor-body.js';
+import { createHeadLook } from './head-look.js';
 import { inPlace, mirrorClip, skeletonOf, travelSpeed, withoutLift, withoutTurn } from './kong-clips.js';
 import { createSlamShockwave } from './slam-shockwave.js';
 import type { SlamWater } from './slam-shockwave.js';
@@ -265,6 +266,7 @@ export function createKongBodyFactory(model: KongModel, spec: FormSpec, surround
     if (shockwave !== undefined) root.add(shockwave.root);
     let lastMotion = '';
     const feet = new Vector3();
+    const headLook = createHeadLook(clone, ['head neck lower', 'head neck upper']);
     const mixer = new AnimationMixer(clone);
     const actions = {} as Record<KongClipId, AnimationAction>;
     const weights: Record<KongClipId, number> = { idle: 1, walk: 0, run: 0, turnLeft: 0, turnRight: 0, jump: 0 };
@@ -289,7 +291,7 @@ export function createKongBodyFactory(model: KongModel, spec: FormSpec, surround
     let airRate = plainAirRate;
     return {
       root,
-      update({ current, deltaSeconds }: BodyFrame): void {
+      update({ current, yaw, lookYaw, deltaSeconds }: BodyFrame): void {
         const bodyScale = current.height / model.height;
         if (bodyScale !== scale) {
           scale = bodyScale;
@@ -342,6 +344,7 @@ export function createKongBodyFactory(model: KongModel, spec: FormSpec, surround
         const stepping = onFootstep !== undefined && current.grounded && leapTime === undefined && weights[gait] > 0.5 && speed >= STAND_BELOW;
         const before = actions[gait].time;
         mixer.update(deltaSeconds);
+        headLook.update(lookYaw === undefined ? undefined : lookYaw - yaw, deltaSeconds);
         if (stepping && isDrawn(root)) {
           const length = model.clips[gait].duration;
           const from = before / length;

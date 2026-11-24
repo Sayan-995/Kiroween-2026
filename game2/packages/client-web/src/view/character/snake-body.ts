@@ -3,6 +3,7 @@ import type { AnimationClip, Material, Mesh, Object3D, SkinnedMesh } from 'three
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import type { ActorBody, BodyFactory, BodyFrame, GroundHeight } from './actor-body.js';
+import { createHeadLook } from './head-look.js';
 import { applySnakeSkin } from './snake-skin.js';
 
 /**
@@ -162,10 +163,12 @@ export function createSnakeBodyFactory(model: SnakeModel): BodyFactory {
     tilt.add(clone);
     let scale = Number.NaN;
     const conform = createGroundConform(clone, root, tilt, model);
+    // The head carries the whole chain: the neck keeps its place, so only the head turns.
+    const headLook = createHeadLook(clone, [SNAKE_RIG.chainRoot], 'neck');
 
     return {
       root,
-      update({ current, deltaSeconds, groundHeight }: BodyFrame): void {
+      update({ current, yaw, lookYaw, deltaSeconds, groundHeight }: BodyFrame): void {
         const bodyScale = current.height / model.standHeight;
         if (bodyScale !== scale) {
           scale = bodyScale;
@@ -193,6 +196,7 @@ export function createSnakeBodyFactory(model: SnakeModel): BodyFactory {
         conform.restore();
         mixer.update(deltaSeconds);
         conform.apply(groundHeight, current.grounded, deltaSeconds);
+        headLook.update(lookYaw === undefined ? undefined : lookYaw - yaw, deltaSeconds);
       },
       onShot(): void {},
       onBiteHit(): void {

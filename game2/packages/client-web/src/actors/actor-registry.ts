@@ -56,6 +56,8 @@ export interface ActorRegistryOptions {
   readonly localId?: ActorId;
   /** The ground under a point, for bodies that lie along it (the snake). */
   readonly groundHeight?: GroundHeight;
+  /** Heading the local player's camera looks along. Its animal turns its head toward it. */
+  readonly lookYaw?: () => number;
 }
 
 export function createActorRegistry(bodies: ReadonlyMap<FormId, BodyFactory>, options: ActorRegistryOptions = {}): ActorRegistry {
@@ -79,6 +81,7 @@ export function createActorRegistry(bodies: ReadonlyMap<FormId, BodyFactory>, op
         ...(options.effectSeconds === undefined ? {} : { effectSeconds: options.effectSeconds }),
         ...(feed.label === undefined ? {} : { label: () => feed.label?.() ?? '' }),
         ...(options.groundHeight === undefined ? {} : { groundHeight: options.groundHeight }),
+        ...(options.lookYaw === undefined || feed.id !== options.localId ? {} : { lookYaw: options.lookYaw }),
       });
       view.root.visible = first.hidden !== true;
       root.add(view.root);
