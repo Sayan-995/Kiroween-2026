@@ -15,7 +15,7 @@ const SNAKE_RIG = {
   standClip: 'Idle',
   /** Slithering in place: played while it moves. */
   moveClip: 'Side_winding',
-  /** The strike: played once when the motion becomes `bite`. */
+  /** The strike: played once at its own speed when the motion becomes `bite` (its timing is the bite's `strike` in forms.json). */
   biteClip: 'Bite',
   chainRoot: 'head',
   headTip: 'head_tip',
@@ -25,11 +25,8 @@ const SNAKE_RIG = {
 
 /** The chain from the head to the tip of the tail, in order. Every one of them is kept above the ground. */
 const CHAIN_BONES: readonly string[] = ['head', 'neck', ...Array.from({ length: 20 }, (_, i) => `tail${String(i + 1).padStart(2, '0')}`), 'tail_tip'];
-/**
- * How long the strike is shown, in seconds (the clip is played at the speed that fits). Slow enough to read: the rear-up,
- * the strike and the pull-back each get time, and it outlasts the longest aimed lunge (6 m at 5 m/s, 1.2 s).
- */
-const BITE_PLAY_SECONDS = 1.3;
+/** How long the strike clip holds still when the teeth reach someone: the short stop that makes a hit feel solid. */
+const HIT_STOP_SECONDS = 0.08;
 /** Steepest slope the body tilts to, in radians. */
 const MAX_TILT = 0.7;
 /** Seconds the tilt takes to follow the ground. */
@@ -152,8 +149,8 @@ export function createSnakeBodyFactory(model: SnakeModel): BodyFactory {
     move.play();
     let moveWeight = 0;
     let biteWeight = 0;
-    /** Seconds left of the strike being shown. */
-    let biteLeft = 0;
+    /** Seconds left of the hit-stop. */
+    let stopLeft = 0;
     let lastMotion = '';
     stand.setEffectiveWeight(1);
     move.setEffectiveWeight(0);
@@ -176,18 +173,18 @@ export function createSnakeBodyFactory(model: SnakeModel): BodyFactory {
         }
         // The strike starts on the step the motion turns into a bite.
         if (bite !== undefined && current.motion === 'bite' && lastMotion !== 'bite') {
-          biteLeft = BITE_PLAY_SECONDS;
+          stopLeft = 0;
           bite.reset();
-          bite.setEffectiveTimeScale(bite.getClip().duration / BITE_PLAY_SECONDS);
           bite.play();
         }
         lastMotion = current.motion;
-        biteLeft = Math.max(0, biteLeft - deltaSeconds);
+        bite?.setEffectiveTimeScale(stopLeft > 0 ? 0 : 1);
+        stopLeft = Math.max(0, stopLeft - deltaSeconds);
         const moving = current.motion === 'walk' || current.motion === 'run';
         const follow = deltaSeconds <= 0 ? 0 : 1 - Math.exp(-deltaSeconds / BLEND_SECONDS);
         moveWeight += ((moving ? 1 : 0) - moveWeight) * follow;
         const strikeFollow = deltaSeconds <= 0 ? 0 : 1 - Math.exp(-deltaSeconds / (BLEND_SECONDS / 3));
-        biteWeight += ((biteLeft > 0 ? 1 : 0) - biteWeight) * strikeFollow;
+        biteWeight += ((current.motion === 'bite' ? 1 : 0) - biteWeight) * strikeFollow;
         stand.setEffectiveWeight((1 - moveWeight) * (1 - biteWeight));
         move.setEffectiveWeight(moveWeight * (1 - biteWeight));
         bite?.setEffectiveWeight(biteWeight);
@@ -198,6 +195,9 @@ export function createSnakeBodyFactory(model: SnakeModel): BodyFactory {
         conform.apply(groundHeight, current.grounded, deltaSeconds);
       },
       onShot(): void {},
+      onBiteHit(): void {
+        stopLeft = HIT_STOP_SECONDS;
+      },
       muzzleWorld(): Vector3 | undefined {
         return undefined;
       },

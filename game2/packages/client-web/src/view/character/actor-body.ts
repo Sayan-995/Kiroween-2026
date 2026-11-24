@@ -28,6 +28,8 @@ export interface ActorBody {
   update(frame: BodyFrame): void;
   /** Plays the muzzle flash, for bodies that carry a weapon. */
   onShot(): void;
+  /** The body's bite has just reached someone: the hit-stop, for bodies that bite. */
+  onBiteHit?(): void;
   /** Writes the world position of the barrel tip into `out`. Undefined for bodies without a weapon. */
   muzzleWorld(out: Vector3): Vector3 | undefined;
   dispose(): void;

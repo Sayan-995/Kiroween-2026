@@ -16,6 +16,8 @@ export interface ActorView {
   update(previous: ActorSnapshot, current: ActorSnapshot, alpha: number, deltaSeconds: number): void;
   /** Plays the muzzle flash. */
   onShot(): void;
+  /** The character's bite has just reached someone. */
+  onBiteHit(): void;
   /** Writes the world position of the barrel tip into `out`. Undefined when the body in view has no weapon. */
   muzzleWorld(out: Vector3): Vector3 | undefined;
   /** Builds the bodies that were added to the body map since, so the first change into them does not build one mid-game. */
@@ -148,6 +150,9 @@ export function createActorView(id: ActorId, bodies: ReadonlyMap<FormId, BodyFac
     },
     onShot(): void {
       shown?.body.onShot();
+    },
+    onBiteHit(): void {
+      shown?.body.onBiteHit?.();
     },
     muzzleWorld(out: Vector3): Vector3 | undefined {
       return shown?.body.muzzleWorld(out);

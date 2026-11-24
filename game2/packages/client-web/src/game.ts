@@ -749,7 +749,17 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     const slamAttack = createSlamAttack({ sim, registry: forms, actors: () => actors, selfId: mode.selfId, hurts: mode.formAttacks });
     const SHAKE_SECONDS = 0.45;
     const SHAKE_METRES = 0.2;
+    /** The bite's jolt: shorter and smaller than Kong's landing. */
+    const BITE_SHAKE_SECONDS = 0.15;
+    const BITE_SHAKE_METRES = 0.06;
     let shakeLeft = 0;
+    let shakeSeconds = SHAKE_SECONDS;
+    let shakeMetres = SHAKE_METRES;
+    const shake = (seconds: number, metres: number): void => {
+      shakeLeft = seconds;
+      shakeSeconds = seconds;
+      shakeMetres = metres;
+    };
     /** 0 to 1: how far the chase camera has risen to look over Kong at the ground ahead while a jump charges. */
     let chargeLift = 0;
     /** Kong's heading on the last frame of a charge, so the view turns with him when A or D aims the jump. */
@@ -757,24 +767,65 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     const CHARGE_LIFT_SECONDS = 0.25;
     const diveIndicator = createDiveIndicator(doc, deps.hudRoot);
     // The snake's bite on Space: its hit test, its cooldown and the ring on the ground where it would land.
-    const biteAttack = createBiteAttack({ sim, registry: forms, actors: () => actors, selfId: mode.selfId, onBite: () => hud.showNotice('Venom bite!', 1.2) });
+    const biteAttack = createBiteAttack({
+      sim,
+      registry: forms,
+      actors: () => actors,
+      selfId: mode.selfId,
+      world,
+      // The feel of the hit plays at once; the notice waits for the room to accept the bite.
+      onContact: () => {
+        actors?.onBiteHit(mode.selfId);
+        shake(BITE_SHAKE_SECONDS, BITE_SHAKE_METRES);
+      },
+      onBite: () => hud.showNotice('Venom bite!', 1.2),
+    });
     const biteIndicator = createDiveIndicator(doc, deps.hudRoot, { label: 'Bite', id: 'hud-bite', bottomPx: 96 });
     const biteMarker = createBiteMarker();
     scene.add(biteMarker.root);
     const markerFrom = { x: 0, y: 0, z: 0 };
     const markerDown = { x: 0, y: -1, z: 0 };
-    /** The ground point in front of the snake's head that a bite reaches, toward where the camera looks. */
-    const bitePoint = (feet: Vec3): Vec3 | undefined => {
+    /** The ground point that the aimed bite reaches: `heading` from the snake's head. */
+    const bitePoint = (feet: Vec3, heading: number): Vec3 | undefined => {
       const spec = forms.spec(sim.form);
       const bite = spec.bite;
       if (bite === undefined) return undefined;
-      // While Space is held the ring shows the aimed strike, which W and S move; otherwise the plain bite.
       const reach = (sim.biteAim ?? spec.ground.sprintSpeed * bite.lungeSeconds) + bite.reach;
-      markerFrom.x = feet.x - Math.sin(rig.yaw) * reach;
+      markerFrom.x = feet.x - Math.sin(heading) * reach;
       markerFrom.y = feet.y + 1.5;
-      markerFrom.z = feet.z - Math.cos(rig.yaw) * reach;
+      markerFrom.z = feet.z - Math.cos(heading) * reach;
       const ground = world.raycast(markerFrom, markerDown, GROUND_PROBE_DEPTH);
-      return { x: markerFrom.x, y: ground?.point.y ?? feet.y, z: markerFrom.z };
+      const y = ground?.point.y ?? feet.y;
+      // Under see-through water the ground is the bed: the ring floats on the surface instead.
+      const surface = scenery?.waterSurfaceAt(markerFrom.x, markerFrom.z);
+      return { x: markerFrom.x, y: surface !== undefined && surface > y ? surface : y, z: markerFrom.z };
+    };
+    /**
+     * Aiming a bite (the fire button held as the snake): left and right still turn the view, and the ring with it; up and
+     * down no longer tilt the camera but move the ring farther and closer. Space and W A S D still move the body.
+     */
+    let biteAimTravel: number | undefined;
+    /** Metres of travel the mouse moves the ring per pixel of up and down. */
+    const BITE_AIM_METRES_PER_PIXEL = 0.02;
+    let wheelOpen = false;
+    const aimBite = (): void => {
+      const bite = forms.spec(sim.form).bite;
+      const aiming = bite !== undefined && sim.biteAim !== undefined;
+      rig.setPitchFrozen(aiming && !wheelOpen);
+      if (!aiming) {
+        biteAimTravel = undefined;
+        return;
+      }
+      const moved = rig.takeFrozenMovement();
+      if (biteAimTravel === undefined) {
+        // A new aim starts at the plain distance; what the mouse did before belongs to the view.
+        biteAimTravel = sim.biteAim;
+        return;
+      }
+      // Up pushes the ring farther, down brings it closer.
+      const nearest = forms.spec(sim.form).ground.sprintSpeed * bite.lungeSeconds;
+      const farthest = Math.max(nearest, bite.charge?.maxLungeMeters ?? nearest);
+      biteAimTravel = Math.max(nearest, Math.min(farthest, (biteAimTravel ?? nearest) - moved.y * BITE_AIM_METRES_PER_PIXEL));
     };
     const chaseCamera = createChaseCamera(world);
     const viewBlend = createViewBlend(forms.transform.cameraBlendSeconds);
@@ -836,7 +887,10 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
         if (mode.transformsBy === 'mode') mode.onTransformKey();
         else pickedTransform = true;
       },
-      onOpenChange: (open) => rig.setLookFrozen(open),
+      onOpenChange: (open) => {
+        wheelOpen = open;
+        rig.setLookFrozen(open);
+      },
       view: wheelView,
       radius: WHEEL_RADIUS_PX,
     });
@@ -895,6 +949,8 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       last = now;
       if (doc.hidden) return;
       frameTimer.beginFrame();
+      // A bite being aimed takes the mouse from the view (and gives it back once the bite is let go).
+      aimBite();
       // The arrow keys turn the view as the mouse does, before this frame's steps read the heading.
       rig.steer(deltaSeconds);
 
@@ -905,7 +961,12 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
         const raw = input.sample(rig.yaw, stepSpec.view === 'chase' ? chaseAimPitch(current.position) : rig.pitch);
         // The T press that opened the wheel belongs to the wheel; the animal it picked asks for the change of form instead.
         const openedWheel = raw.transform && wheel.takeOpeningPress();
-        const sampled: InputFrame = { ...raw, transform: (raw.transform && !openedWheel) || pickedTransform, fire: raw.fire && !wheel.holdsFire };
+        const sampled: InputFrame = {
+          ...raw,
+          transform: (raw.transform && !openedWheel) || pickedTransform,
+          fire: raw.fire && !wheel.holdsFire,
+          ...(biteAimTravel === undefined ? {} : { biteAim: biteAimTravel }),
+        };
         pickedTransform = false;
         // In a match the T key is a request to the room; the form changes when the mode says so.
         const modeDecides = mode.transformsBy === 'mode';
@@ -935,7 +996,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
         handleActorEvents(actorEvents);
         diveAttack.step(previous, current);
         biteAttack.step(previous, current);
-        if (slamAttack.step(current)) shakeLeft = SHAKE_SECONDS;
+        if (slamAttack.step(current)) shake(SHAKE_SECONDS, SHAKE_METRES);
         const modeStep = mode.onFixedStep(current);
         controlsLocked = modeStep.controls === 'locked';
         pendingTransform = modeStep.transform === true;
@@ -990,7 +1051,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       if (shakeLeft > 0) {
         // A slight shake that dies out; the chase camera sets its position fresh each frame, so the offset does not build up.
         shakeLeft = Math.max(0, shakeLeft - deltaSeconds);
-        const amount = (SHAKE_METRES * shakeLeft) / SHAKE_SECONDS;
+        const amount = (shakeMetres * shakeLeft) / shakeSeconds;
         camera.position.y += amount * Math.sin(shakeLeft * 90);
         camera.position.x += 0.5 * amount * Math.sin(shakeLeft * 70);
       }
@@ -1067,10 +1128,10 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
 
       diveIndicator.update(sim.diveCooldown.ticksLeft, sim.diveCooldown.ticksTotal, movementConfig.fixedStepHz, view.dive !== undefined && mode.formAttacks);
       biteIndicator.update(sim.biteCooldown.ticksLeft, sim.biteCooldown.ticksTotal, movementConfig.fixedStepHz, view.bite !== undefined);
-      // The ring shows where Space bites: red when a character is in reach, amber while the bite is not ready.
-      const biting = view.bite !== undefined && !controlsLocked && !sim.transforming;
-      const ringAt = biting ? bitePoint(feet) : undefined;
-      const ringState = sim.biteCooldown.ticksLeft > 0 ? 'cooldown' : biteAttack.preview(feet, rig.yaw) !== undefined ? 'target' : 'ready';
+      // The ring shows where the aimed bite lands, only while left click is held to aim it: red when a character is in reach.
+      const aimingBite = view.bite !== undefined && !controlsLocked && !sim.transforming && sim.biteAim !== undefined;
+      const ringAt = aimingBite ? bitePoint(feet, rig.yaw) : undefined;
+      const ringState = !aimingBite || sim.biteCooldown.ticksLeft > 0 ? 'cooldown' : biteAttack.preview(feet, rig.yaw) !== undefined ? 'target' : 'ready';
       biteMarker.update(ringAt, ringState, now / 1000);
 
       renderer.info.reset();

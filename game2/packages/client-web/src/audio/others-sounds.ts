@@ -154,7 +154,7 @@ export function createOthersSounds(deps: OthersSoundsDeps): OthersSounds {
     if (stance.form === EAGLE_FORM && (changedForm || (stance.motion === 'dive' && before.motion !== 'dive'))) playAt('eagleCry', listener, stance);
     const set = FORM_SOUNDS[stance.form];
     if (set?.transform !== undefined && changedForm) playAt(set.transform, listener, stance);
-    if (set?.attack !== undefined && stance.motion === set.attackMotion && before.motion !== stance.motion) playAt(set.attack, listener, stance);
+    if (set?.attack !== undefined && stance.motion === set.attackMotion && before.motion !== stance.motion) playAt(set.attack, listener, stance, 1, set.attackDelaySeconds);
   };
 
   const silence = (id: ActorId): void => player.stopEmitter(id);

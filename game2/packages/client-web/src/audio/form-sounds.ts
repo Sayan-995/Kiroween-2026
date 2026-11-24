@@ -11,13 +11,15 @@ export interface FormSoundSet {
   /** Plays when the form's attack starts (its motion becomes `attackMotion`). */
   readonly attack?: OneShotId;
   readonly attackMotion?: string;
+  /** Seconds from the start of the attack motion to the moment the sound belongs to (the snake's dart, not its draw-back). */
+  readonly attackDelaySeconds?: number;
   /** Plays when a character turns into this form. */
   readonly transform?: OneShotId;
 }
 
 /** The sounds per form id. A new animal with sounds adds one entry here (and its files in `sound-cues.ts`). */
 export const FORM_SOUNDS: Readonly<Record<FormId, FormSoundSet>> = {
-  snake: { move: 'snakeSlither', moveSpeed: 3, attack: 'snakeBite', attackMotion: 'bite', transform: 'snakeTransform' },
+  snake: { move: 'snakeSlither', moveSpeed: 3, attack: 'snakeBite', attackMotion: 'bite', attackDelaySeconds: 0.33, transform: 'snakeTransform' },
 };
 
 /** Slower than this on the ground is lying still (m/s). */
@@ -57,7 +59,7 @@ export function createFormSounds(player: SoundPlayer): FormSounds {
         const rate = Math.min(MAX_MOVE_RATE, Math.max(MIN_MOVE_RATE, speed / (set?.moveSpeed ?? 1)));
         player.setLoop(loop, on, rate);
       }
-      if (set?.attack !== undefined && motion === set.attackMotion && localMotion !== motion) player.playOneShot(set.attack);
+      if (set?.attack !== undefined && motion === set.attackMotion && localMotion !== motion) player.playOneShot(set.attack, set.attackDelaySeconds === undefined ? undefined : { delaySeconds: set.attackDelaySeconds });
       localMotion = motion;
     },
     transformed(to): void {
