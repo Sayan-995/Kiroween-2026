@@ -4,7 +4,7 @@ export type FormTimerState =
   /** In an animal form: seconds left of `totalSeconds`. */
   | { readonly kind: 'active'; readonly form: string; readonly secondsLeft: number; readonly totalSeconds: number }
   /** Back as the soldier, waiting `secondsLeft` of `totalSeconds` for the next transformation. */
-  | { readonly kind: 'cooldown'; readonly secondsLeft: number; readonly totalSeconds: number }
+  | { readonly kind: 'cooldown'; readonly secondsLeft: number; readonly totalSeconds: number; readonly startFill?: number }
   /** T would work now. */
   | { readonly kind: 'ready'; readonly form: string };
 
@@ -22,8 +22,11 @@ export function formMeter(state: FormTimerState): FormMeter {
   switch (state.kind) {
     case 'active':
       return { fill: state.totalSeconds > 0 ? unit(state.secondsLeft / state.totalSeconds) : 0, look: 'draining' };
-    case 'cooldown':
-      return { fill: state.totalSeconds > 0 ? unit(1 - state.secondsLeft / state.totalSeconds) : 1, look: 'refilling' };
+    case 'cooldown': {
+      // The bar fills from where the form left it (startFill, 0 when it ran out) up to full when the cooldown ends.
+      const start = unit(state.startFill ?? 0);
+      return { fill: state.totalSeconds > 0 ? unit(start + (1 - start) * unit(1 - state.secondsLeft / state.totalSeconds)) : 1, look: 'refilling' };
+    }
     case 'ready':
       return { fill: 1, look: 'ready' };
     case 'hidden':

@@ -27,8 +27,10 @@ import type { MatchAction, MatchPlayer, MatchRoom, MatchState } from './state.js
  * 12: animal forms may attack: the eagle's dive and Kong's landing slam send a hit like a shot (versions 3 to 11
  *     refused every hit from a transformed player). A hit's damage depends on the zone it struck (part: head, body,
  *     arm or leg).
+ * 13: changing back to the soldier early shortens the cooldown to the share of the form that was used (half the form,
+ *     half the cooldown); a form that ran to its limit still waits the whole cooldown.
  */
-export const MATCH_APP_VERSION = 12;
+export const MATCH_APP_VERSION = 13;
 export const MATCH_APP_ID = 'game2-match';
 
 const OK: Result = { ok: true };
@@ -290,7 +292,11 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
       }
       case 'transform': {
         if (me === undefined) return state;
-        if (action.payload.to === SOLDIER) return withPlayer(state, ctx.actor, { ...me, form: SOLDIER, formReadyAt: ctx.time + rules.formCooldownMs });
+        if (action.payload.to === SOLDIER) {
+          // The cooldown is the share of the form that was used: leaving early with magic left waits less.
+          const used = Math.max(0, Math.min(rules.maxFormMs, ctx.time - me.formSince));
+          return withPlayer(state, ctx.actor, { ...me, form: SOLDIER, formReadyAt: ctx.time + Math.floor((rules.formCooldownMs * used) / rules.maxFormMs) });
+        }
         return withPlayer(state, ctx.actor, {
           ...me,
           form: action.payload.to,

@@ -199,7 +199,7 @@ Press **T** and the soldier becomes the animal you picked; press **T** again to 
 
 - An animal **cannot shoot**: no rifle, no dive. A hit claimed by a transformed player is refused. The snake's **bite** is the one animal attack, and it is its own action (`bite`): the room checks that the biter is the snake and its bite is ready, takes `biteDamage` and starts the venom. The venom needs no timer on the server: the health at any moment is worked out from when it started, every page shows it dropping, and the bitten player's page (or the biter's) sends `succumb` when it reaches 0 so the death and the kill are recorded.
 - It lasts at most **30 seconds**, then you are the soldier again by yourself (also in the air). T changes back early.
-- After the animal form ends there is a **15 second** wait before the next change. The timer under the room chip shows the seconds left in the form, or until T works again.
+- After the animal form ends there is a wait before the next change: **15 seconds** when it ran out, less when you changed back early (the share of the form you used, so after half of it 7.5 s). The animal bar refills from where it was. The timer under the room chip shows the seconds left in the form, or until T works again.
 - Not in the lobby and not while dead. Dying makes you the soldier again.
 - Other players see your animal (each player picks their own) and can shoot it with that animal's hit volumes and the same damage.
 
