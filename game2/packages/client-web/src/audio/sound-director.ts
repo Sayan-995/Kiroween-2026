@@ -13,6 +13,15 @@ export interface SoundDirectorDeps {
   /** Walking and sprinting speeds in m/s. The step sounds play at their normal speed when the player moves this fast. */
   readonly walkSpeed: number;
   readonly sprintSpeed: number;
+  /** What the flying eagle is over or in. Without it (the scenery did not load) the eagle has no water or tree sounds. */
+  readonly surroundings?: Surroundings | undefined;
+}
+
+export interface Surroundings {
+  /** Height of the water surface over a point, or undefined where there is no water. */
+  waterSurfaceAt(x: number, z: number): number | undefined;
+  /** True when the point is among the leaves of a tree. */
+  insideCanopy(x: number, y: number, z: number): boolean;
 }
 
 export interface SoundStep {
@@ -47,10 +56,13 @@ const LANDING_MIN_VOLUME = 0.4;
 const EAGLE_FORM: FormId = 'eagle';
 /** Plays the wing beats of the recording (0.687 s apart) as fast as the flap animation (0.8 s per beat). */
 const WINGS_RATE = 0.687 / 0.8;
+/** The water sound plays while the eagle's feet are no higher than this above the water surface (m), and not deeper than WATER_SKIM_BELOW under it. */
+const WATER_SKIM_HEIGHT = 3;
+const WATER_SKIM_BELOW = 1;
 
 /** Turns what happens in the simulation into sounds. It reads the simulation and never changes it. */
 export function createSoundDirector(deps: SoundDirectorDeps): SoundDirector {
-  const { player, stepSeconds, reloadSeconds, walkSpeed, sprintSpeed } = deps;
+  const { player, stepSeconds, reloadSeconds, walkSpeed, sprintSpeed, surroundings } = deps;
   /** Slow movement, such as climbing a steep slope, gives slower steps. */
   const stepRate = (speed: number, normalSpeed: number): number => Math.min(MAX_STEP_RATE, Math.max(MIN_STEP_RATE, speed / normalSpeed));
   let airSeconds = 0;
@@ -67,7 +79,14 @@ export function createSoundDirector(deps: SoundDirectorDeps): SoundDirector {
       lastForm = form;
       lastMotion = motion;
       player.setLoop('wings', motion === 'takeoff' || motion === 'flap', WINGS_RATE);
-      player.setLoop('glide', motion === 'glide' || motion === 'dive');
+      // Only the flying eagle hears the water and the leaves. Skimming the water replaces the glide wind.
+      const flying = form === EAGLE_FORM && !current.grounded;
+      const { x, y, z } = current.position;
+      const surface = flying ? surroundings?.waterSurfaceAt(x, z) : undefined;
+      const skimming = surface !== undefined && y - surface <= WATER_SKIM_HEIGHT && y - surface >= -WATER_SKIM_BELOW;
+      player.setLoop('eagleWater', skimming);
+      player.setLoop('eagleTrees', flying && surroundings?.insideCanopy(x, y, z) === true);
+      player.setLoop('glide', !skimming && (motion === 'glide' || motion === 'dive'));
       // The jump, landing and step sounds are the soldier's.
       const soldier = form === SOLDIER_FORM;
 

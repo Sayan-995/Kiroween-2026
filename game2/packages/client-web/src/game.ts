@@ -544,6 +544,10 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       reloadSeconds: weaponConfig.reloadTicks / movementConfig.fixedStepHz,
       walkSpeed: movementConfig.moveSpeed,
       sprintSpeed: movementConfig.sprintSpeed,
+      surroundings:
+        scenery === undefined
+          ? undefined
+          : { waterSurfaceAt: (x, z) => scenery?.waterSurfaceAt(x, z), insideCanopy: (x, y, z) => scenery?.insideCanopy(x, y, z) === true },
     });
     sound.setLoop('ambience', true);
     // The animals' own sounds (the snake's slither, bite and hiss), for the local player and the others nearby.
