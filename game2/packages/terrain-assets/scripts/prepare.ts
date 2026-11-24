@@ -180,8 +180,16 @@ if (existsSync(formsManifest)) {
     .safeParse(JSON.parse(readFileSync(formsManifest, 'utf8')));
   if (!formsParsed.success) fail(`invalid ${formsManifest}: ${formsParsed.error.message}`);
   for (const [formId, form] of Object.entries(formsParsed.data.forms)) {
+    if (form.asset === undefined) continue;
+    const gltfForm = /\.(gltf|glb)$/i.test(form.asset.model);
+    // The one FBX form (Kong) keeps its icon next to its own source files, which its block below copies.
+    if (!gltfForm && form.asset.icon !== undefined) {
+      const iconSource = join(kongSource, form.asset.icon);
+      if (!existsSync(iconSource)) fail(`missing icon file ${iconSource} (form ${formId})`);
+      uiIcons.push({ id: formId, source: iconSource });
+    }
     // Only glTF models list their files; an FBX form (Kong) is copied by its own block below.
-    if (form.asset === undefined || !/\.(gltf|glb)$/i.test(form.asset.model)) continue;
+    if (!gltfForm) continue;
     const from = join(assetsRoot, form.asset.folder);
     const modelPath = join(from, form.asset.model);
     if (!existsSync(modelPath)) fail(`missing model file ${modelPath} (form ${formId})`);

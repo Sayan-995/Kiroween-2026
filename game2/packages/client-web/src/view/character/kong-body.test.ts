@@ -4,7 +4,7 @@ import type { AnimationClip, Object3D } from 'three';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { describe, expect, it } from 'vitest';
-import { JUMP_CLIP, chooseKongClip, leapTimeInAir, measureIdle } from './kong-body.js';
+import { JUMP_CLIP, chooseKongClip, crossesFootfall, leapTimeInAir, measureIdle } from './kong-body.js';
 import { inPlace, mirrorClip, mirrorName, skeletonOf, withoutLift, withoutTurn } from './kong-clips.js';
 
 // FBXLoader asks for a canvas only to decode embedded pictures; the model has none it needs here.
@@ -137,5 +137,15 @@ describe('leap timing in the air', () => {
     let leap: number = JUMP_CLIP.takeoff;
     for (let i = 0; i < 600; i += 1) leap = leapTimeInAir(leap, DT, AIR_RATE, undefined);
     expect(leap).toBeCloseTo(1.35, 5);
+  });
+});
+
+describe('crossesFootfall', () => {
+  it('finds a footfall passed in a frame, also across the clip wrapping round, once', () => {
+    expect(crossesFootfall(0.2, 0.25, [0.23, 0.705])).toBe(true);
+    expect(crossesFootfall(0.23, 0.3, [0.23, 0.705])).toBe(false);
+    expect(crossesFootfall(0.3, 0.7, [0.23, 0.705])).toBe(false);
+    expect(crossesFootfall(0.95, 0.05, [0.0, 0.5])).toBe(true);
+    expect(crossesFootfall(0.4, 0.4, [0.4])).toBe(false);
   });
 });

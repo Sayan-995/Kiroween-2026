@@ -35,8 +35,8 @@ function wishYaw(input: InputFrame): number | undefined {
 /**
  * Ground movement with the standard player simulation and the capsule of the form.
  * The soldier faces where it aims. An animal (`turnsToMove`) faces where it walks and keeps its heading when it stands.
- * A form with a bite uses Space for it, never for a jump: the body turns to where the player looks and lunges that way
- * at its sprint speed, whatever keys are held, while the bite tests for a target in front of the head (see `biteDirection`).
+ * A form with a bite uses the fire button for it: on release the body turns to where the player looks, slithers that way
+ * at its sprint speed whatever keys are held, and strikes; only the strike's dart tests for a target (see `biteDirection`).
  * With `turnInPlaceAboveDeg` a standing animal turns on the spot before it walks off in a new direction, and with
  * `jumpForwardSpeed` its jump carries it forward. With `jumpWindupSeconds` it crouches before
  * a jump, and with `jumpLandSeconds` it stays put after landing from one. With `jumpCharge` it stands still while the key
@@ -47,7 +47,6 @@ export function createWalker(deps: LocomotionDeps): Locomotion {
   const { spec } = deps;
   const sim = createPlayerSim({ world: deps.world, config: spec.ground, spawn: deps.spawn, bounds: deps.bounds, ...(deps.owner === undefined ? {} : { owner: deps.owner }) });
   const bite = spec.bite;
-  const lungeTicks = bite === undefined ? 0 : Math.max(1, Math.round(bite.lungeSeconds * spec.ground.fixedStepHz));
   const maxTurn = (((spec.turnRateDegPerSec ?? WALK_TURN_RATE_DEG) * Math.PI) / 180) / spec.ground.fixedStepHz;
   const turnFirst = spec.turnInPlaceAboveDeg === undefined ? undefined : (spec.turnInPlaceAboveDeg * Math.PI) / 180;
   const jumpForward = spec.jumpForwardSpeed ?? 0;
@@ -78,25 +77,41 @@ export function createWalker(deps: LocomotionDeps): Locomotion {
   let turning = 0;
   let walking = false;
   let running = false;
-  /** Fixed steps left of the lunge; 0 when no bite runs. */
-  let lungeLeft = 0;
+  /** True from the release of a bite until its strike ends. */
+  let biting = false;
   let lungeYaw = 0;
-  /** False once the running bite has reached a target. */
-  let biteLive = false;
+  /** Metres the bite's travel has still to slither. */
+  let travelLeft = 0;
+  /** Steps the travel has run, and the most it may run (it ends early when something blocks the body). */
+  let travelTicks = 0;
+  let travelMaxTicks = 0;
+  /** Steps since the strike clip began; -1 while the body is still only travelling. */
+  let strikeTick = -1;
+  /** False once the strike has reached a target. */
+  let biteHit = false;
 
   const biteCharge = bite?.charge;
   /** Metres the plain bite's lunge carries the head: sprint speed for the lunge time. */
   const plainLunge = bite === undefined ? 0 : spec.ground.sprintSpeed * bite.lungeSeconds;
   const maxLunge = Math.max(plainLunge, biteCharge?.maxLungeMeters ?? plainLunge);
-  /** True from a bite press while the key stays held: the body stands and the strike is aimed. */
+  const hitFromTicks = bite === undefined ? 0 : Math.round(bite.strike.hitFromSeconds * hz);
+  const hitToTicks = bite === undefined ? 0 : Math.round(bite.strike.hitToSeconds * hz);
+  const strikeTicks = bite === undefined ? 0 : Math.round(bite.strike.seconds * hz);
+  /** The strike clip starts this far before the travel ends, so its draw-back plays on the move and the dart lands at the stop. */
+  const windupMetres = spec.ground.sprintSpeed * (bite?.strike.hitFromSeconds ?? 0);
+  /** Steps the body needs to reach sprint speed: a slower step after them means something blocks it. */
+  const rampTicks = Math.ceil((spec.ground.sprintSpeed / spec.ground.groundAcceleration) * hz) + 1;
+  /** True from a press of the bite button while it stays held: the strike is aimed. */
   let biteCharging = false;
+  /** The fire button was held on the last step, so a press is told from a hold. */
+  let fireHeld = false;
   let biteHeldTicks = 0;
-  /** Metres of lunge the aimed strike will carry the head. */
+  /** Metres the aimed strike will travel before it strikes. */
   let biteAimMeters = 0;
 
   const stopBite = (): void => {
-    lungeLeft = 0;
-    biteLive = false;
+    biting = false;
+    strikeTick = -1;
     biteCharging = false;
   };
 
@@ -105,7 +120,7 @@ export function createWalker(deps: LocomotionDeps): Locomotion {
       return sim.state;
     },
     get motion(): string {
-      if (lungeLeft > 0) return 'bite';
+      if (biting) return strikeTick >= 0 ? 'bite' : 'run';
       if (!spec.turnsToMove) return '';
       if (windupLeft > 0) return 'windup';
       if (landLeft > 0) return 'land';
@@ -121,87 +136,71 @@ export function createWalker(deps: LocomotionDeps): Locomotion {
     diveActive: false,
     diveDirection: undefined,
     get biteActive(): boolean {
-      return lungeLeft > 0;
+      return biting;
     },
     get biteDirection(): Vec3 | undefined {
-      return lungeLeft > 0 && biteLive ? { x: -Math.sin(lungeYaw), y: 0, z: -Math.cos(lungeYaw) } : undefined;
+      const darting = biting && !biteHit && strikeTick >= hitFromTicks && strikeTick < hitToTicks;
+      return darting ? { x: -Math.sin(lungeYaw), y: 0, z: -Math.cos(lungeYaw) } : undefined;
     },
     endBite(): void {
-      biteLive = false;
+      biteHit = true;
     },
     get biteAim(): number | undefined {
-      return biteCharging && biteHeldTicks > tapTicks ? biteAimMeters : undefined;
+      return biteCharging ? biteAimMeters : undefined;
     },
     step(input: InputFrame): PlayerState {
       if (bite !== undefined) {
-        // Space is the bite here. With a charged bite a tap of it is the jump.
+        // The fire button is the bite and Space stays the jump. With a charge, holding the button aims and letting go bites.
         const ready = deps.biteCooldown === undefined || deps.biteCooldown.ticksLeft === 0;
-        const startLunge = (heading: number, ticks: number): void => {
-          lungeLeft = ticks;
+        const startLunge = (heading: number, metres: number): void => {
+          biting = true;
           lungeYaw = heading;
-          biteLive = true;
+          travelLeft = metres;
+          travelTicks = 0;
+          travelMaxTicks = Math.ceil((metres / spec.ground.sprintSpeed) * hz) + rampTicks;
+          strikeTick = -1;
+          biteHit = false;
           turning = 0;
           deps.biteCooldown?.start();
         };
-        /** A tap of the key with a charged bite: the plain jump, on this step. */
-        let tapJump = false;
-        if (input.jump && lungeLeft === 0 && !biteCharging && sim.state.grounded) {
-          if (biteCharge !== undefined) {
-            // With a charge the press first waits, as Kong's leap: a tap jumps, a hold aims the bite.
-            if (input.jumpHeld === true) {
-              biteCharging = true;
-              biteHeldTicks = 0;
-              biteAimMeters = plainLunge;
-            } else {
-              // Pressed and let go between two steps.
-              tapJump = true;
-            }
-          } else if (ready) {
-            startLunge(input.yaw, lungeTicks);
+        const pressed = input.fire && !fireHeld;
+        fireHeld = input.fire;
+        if (pressed && !biting && !biteCharging && ready && sim.state.grounded) {
+          if (biteCharge === undefined) startLunge(input.yaw, plainLunge);
+          else {
+            biteCharging = true;
+            biteHeldTicks = 0;
           }
         }
-        if (biteCharging && biteCharge !== undefined) {
-          if (!sim.state.grounded) {
-            // Knocked off the ground while holding: no strike, and the bite is still ready.
-            biteCharging = false;
-          } else if (input.jumpHeld === true) {
+        if (biteCharging) {
+          if (input.fire) {
+            // The client aims the strike; the body keeps moving with the keys meanwhile.
+            biteAimMeters = Math.max(plainLunge, Math.min(maxLunge, input.biteAim ?? plainLunge));
             biteHeldTicks = Math.min(biteHeldTicks + 1, tapTicks + 1);
-            if (biteHeldTicks > tapTicks) {
-              if (!ready) {
-                // A hold while the bite cools down aims nothing: the press is spent, and letting go does nothing.
-                biteCharging = false;
-              } else {
-                // W and S move the strike farther and closer at aim speed. The body stands, coiled, facing where the player looks.
-                biteAimMeters = Math.max(plainLunge, Math.min(maxLunge, biteAimMeters + (input.moveZ * biteCharge.aimSpeed) / hz));
-                yaw = input.yaw;
-                pitch = 0;
-                turning = 0;
-                walking = false;
-                running = false;
-                return sim.step({ ...input, moveX: 0, moveZ: 0, sprint: false, aim: false, jump: false, jumpHeld: false });
-              }
-            }
           } else {
             biteCharging = false;
-            if (biteHeldTicks > tapTicks) {
-              // Let go after aiming: strike. The lunge runs at sprint speed for as long as the aimed distance takes.
-              startLunge(input.yaw, Math.max(lungeTicks, Math.round((biteAimMeters / spec.ground.sprintSpeed) * hz)));
-            } else {
-              // Let go within a tap: jump.
-              tapJump = true;
-            }
+            // Let go in the air: no bite, and it stays ready. A quick click bites at the plain distance.
+            if (sim.state.grounded) startLunge(input.yaw, biteHeldTicks > tapTicks ? biteAimMeters : plainLunge);
           }
         }
-        if (lungeLeft > 0) {
-          const lunged = sim.step({ ...input, moveX: 0, moveZ: 1, yaw: lungeYaw, sprint: true, aim: false, jump: false, jumpHeld: false });
+        if (biting) {
+          if (strikeTick < 0 && (travelLeft <= windupMetres || travelTicks >= travelMaxTicks)) strikeTick = 0;
+          // The body slithers until the dart starts or it has gone the whole way, less the distance it needs to brake.
+          const from = sim.state.position;
+          const braking = (sim.state.velocity.x ** 2 + sim.state.velocity.z ** 2) / (2 * spec.ground.groundAcceleration);
+          const moving = travelLeft > braking && strikeTick < hitFromTicks;
+          const lunged = sim.step({ ...input, moveX: 0, moveZ: moving ? 1 : 0, yaw: lungeYaw, sprint: moving, aim: false, jump: false, jumpHeld: false });
+          const moved = Math.hypot(lunged.position.x - from.x, lunged.position.z - from.z);
+          travelLeft -= moved;
+          travelTicks += 1;
+          // Blocked (a rock, a tree, the target's own body): strike from here at once.
+          if (moving && strikeTick < 0 && travelTicks > rampTicks && moved < (0.25 * spec.ground.sprintSpeed) / hz) strikeTick = 0;
+          if (strikeTick >= 0) strikeTick += 1;
+          if (strikeTick >= strikeTicks) stopBite();
           yaw = lungeYaw;
           pitch = 0;
-          lungeLeft -= 1;
-          if (lungeLeft === 0) biteLive = false;
           return lunged;
         }
-        // Without a charge Space is only the bite; with one, a tap is the jump and nothing else of the key goes on.
-        input = { ...input, jump: tapJump, jumpHeld: false };
       }
       const before = sim.state;
       let frame = input;

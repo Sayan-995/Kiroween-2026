@@ -25,6 +25,10 @@ export interface FppCamera {
   setPitch(pitch: number): void;
   /** While frozen the mouse does not turn the view (a menu uses the mouse). */
   setLookFrozen(frozen: boolean): void;
+  /** While the pitch is frozen the mouse still turns the view left and right, and its up and down is only counted. */
+  setPitchFrozen(frozen: boolean): void;
+  /** Mouse movement in pixels since the last call that did not turn the view (frozen look or frozen pitch, pointer locked). */
+  takeFrozenMovement(): { readonly x: number; readonly y: number };
   /** Multiplies the mouse sensitivity, so a zoomed view turns at the same on-screen speed. */
   setLookScale(scale: number): void;
   /** Puts the camera at the eyes of a character standing at `feet`. */
@@ -57,15 +61,27 @@ export function createFppCamera(canvas: HTMLCanvasElement, doc: Document, option
   let punch = 0;
   let lookScale = 1;
   let lookFrozen = false;
+  let pitchFrozen = false;
+  let frozenX = 0;
+  let frozenY = 0;
   let attached = false;
 
   const isLocked = (): boolean => doc.pointerLockElement === canvas;
 
   const onMouseMove = (event: MouseEvent): void => {
-    if (!isLocked() || lookFrozen) return;
+    if (!isLocked()) return;
+    if (lookFrozen) {
+      frozenX += event.movementX;
+      frozenY += event.movementY;
+      return;
+    }
     const sensitivity = options.lookSensitivity * lookScale;
     // Moving the mouse right turns the view right, which is a negative yaw (forward is -Z at yaw 0).
     yaw -= event.movementX * sensitivity;
+    if (pitchFrozen) {
+      frozenY += event.movementY;
+      return;
+    }
     // Moving the mouse down looks down.
     pitch = Math.min(pitchLimit, Math.max(-pitchLimit, pitch - event.movementY * sensitivity));
   };
@@ -140,6 +156,9 @@ export function createFppCamera(canvas: HTMLCanvasElement, doc: Document, option
       const tilt = (arrows.has('ArrowUp') ? 1 : 0) - (arrows.has('ArrowDown') ? 1 : 0);
       // Left turns left (yaw grows, as with the mouse moving left); up looks up. A zoomed view turns slower, like the mouse.
       yaw += turn * ARROW_YAW_RATE * lookScale * seconds;
+      // With the pitch frozen, Up and Down count as the mouse's up and down would (pixels of the same turn).
+      if (pitchFrozen) frozenY -= (tilt * ARROW_PITCH_RATE * seconds) / options.lookSensitivity;
+      if (pitchFrozen) return;
       pitch = Math.min(pitchLimit, Math.max(-pitchLimit, pitch + tilt * ARROW_PITCH_RATE * lookScale * seconds));
     },
     kick(pitchRad: number): void {
@@ -147,6 +166,15 @@ export function createFppCamera(canvas: HTMLCanvasElement, doc: Document, option
     },
     setLookFrozen(frozen: boolean): void {
       lookFrozen = frozen;
+    },
+    setPitchFrozen(frozen: boolean): void {
+      pitchFrozen = frozen;
+    },
+    takeFrozenMovement() {
+      const taken = { x: frozenX, y: frozenY };
+      frozenX = 0;
+      frozenY = 0;
+      return taken;
     },
     setLookScale(scale: number): void {
       lookScale = scale;

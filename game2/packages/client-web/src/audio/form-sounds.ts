@@ -13,11 +13,23 @@ export interface FormSoundSet {
   readonly attackMotion?: string;
   /** Plays when a character turns into this form. */
   readonly transform?: OneShotId;
+  /** Plays when the motion becomes `land` (the end of a jump): `waterLand` when the feet are under a water surface. */
+  readonly land?: OneShotId;
+  readonly waterLand?: OneShotId;
+}
+/** Height of the water surface at (`x`, `z`), or undefined where there is none. */
+export type WaterSurfaceAt = (x: number, z: number) => number | undefined;
+/** The landing sound of `set` for feet at `position`, if the form has one. */
+export function landingSound(set: FormSoundSet | undefined, position: { readonly x: number; readonly y: number; readonly z: number }, waterAt: WaterSurfaceAt | undefined): OneShotId | undefined {
+  const surface = waterAt?.(position.x, position.z);
+  return surface !== undefined && surface > position.y && set?.waterLand !== undefined ? set.waterLand : set?.land;
 }
 
 /** The sounds per form id. A new animal with sounds adds one entry here (and its files in `sound-cues.ts`). */
 export const FORM_SOUNDS: Readonly<Record<FormId, FormSoundSet>> = {
-  snake: { move: 'snakeSlither', moveSpeed: 3, attack: 'snakeBite', attackMotion: 'bite', transform: 'snakeTransform' },
+  snake: { move: 'snakeSlither', moveSpeed: 3, attackMotion: 'bite', transform: 'snakeTransform' },
+  // Kong's steps follow his drawn feet (`onFootstep` of the Kong body), not a loop.
+  kong: { transform: 'kongTransform', land: 'kongLand', waterLand: 'kongWaterLand' },
 };
 
 /** Slower than this on the ground is lying still (m/s). */
@@ -42,7 +54,7 @@ export interface FormSounds {
  * Plays the animal forms' own sounds for the local player: moving, attacking and changing into them. The other
  * characters' animal sounds are played by `others-sounds.ts` from their stance.
  */
-export function createFormSounds(player: SoundPlayer): FormSounds {
+export function createFormSounds(player: SoundPlayer, waterAt?: WaterSurfaceAt): FormSounds {
   const loopsInUse = new Set<LoopId>();
   for (const set of Object.values(FORM_SOUNDS)) if (set.move !== undefined) loopsInUse.add(set.move);
   let localMotion = '';
@@ -58,6 +70,10 @@ export function createFormSounds(player: SoundPlayer): FormSounds {
         player.setLoop(loop, on, rate);
       }
       if (set?.attack !== undefined && motion === set.attackMotion && localMotion !== motion) player.playOneShot(set.attack);
+      if (motion === 'land' && localMotion !== 'land') {
+        const land = landingSound(set, current.position, waterAt);
+        if (land !== undefined) player.playOneShot(land);
+      }
       localMotion = motion;
     },
     transformed(to): void {

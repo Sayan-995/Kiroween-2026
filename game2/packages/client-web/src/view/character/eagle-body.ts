@@ -6,6 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import type { TextureSource } from '../texture-source.js';
 import type { ActorBody, BodyFactory, BodyFrame } from './actor-body.js';
+import { createHeadLook } from './head-look.js';
 
 /** The loaded eagle, kept at rest. Every body clones it, so the geometry and the texture are shared. */
 export interface EagleModel {
@@ -60,6 +61,7 @@ export function createEagleBodyFactory(model: EagleModel, posture?: Partial<Eagl
     // The rig must be read while the clone is at rest and not placed anywhere.
     const animator = EagleAnimator.create(clone, posture);
     const rig = animator.rig;
+    const headLook = createHeadLook(clone, [EAGLE_RIG.single.neck, EAGLE_RIG.single.head].filter((name): name is string => name !== undefined));
     const unit = 1 / EAGLE_RIG.unitsPerMetre;
 
     const root = new Group();
@@ -85,7 +87,7 @@ export function createEagleBodyFactory(model: EagleModel, posture?: Partial<Eagl
 
     return {
       root,
-      update({ current, yaw, deltaSeconds }: BodyFrame): void {
+      update({ current, yaw, lookYaw, deltaSeconds }: BodyFrame): void {
         const bodyScale = current.height / animator.perchedHeightMeters;
         if (bodyScale !== scale) applyScale(bodyScale);
 
@@ -107,6 +109,7 @@ export function createEagleBodyFactory(model: EagleModel, posture?: Partial<Eagl
         bank += (bankTarget - bank) * follow;
         // The model faces +Z: a positive turn about X puts the nose down, and a positive turn about Z lifts the model's left side.
         pivot.rotation.set(-pitch, 0, -bank);
+        headLook.update(lookYaw === undefined ? undefined : lookYaw - yaw, deltaSeconds);
       },
       onShot(): void {},
       muzzleWorld(): Vector3 | undefined {

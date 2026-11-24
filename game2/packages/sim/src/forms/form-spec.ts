@@ -80,26 +80,36 @@ export interface BiteConfig {
   readonly damage: number;
   /** Health the venom takes every second afterwards (outside a match). */
   readonly venomPerSecond: number;
-  /** How long the lunge lasts. The body moves at its sprint speed meanwhile. */
+  /** The plain bite's travel is the sprint speed for this long; it is also the nearest an aimed bite goes. */
   readonly lungeSeconds: number;
-  /** How far in front of the head the bite reaches. */
+  /** How far in front of the body the strike's dart carries the head: the aim ring sits this far past where the body stops. */
   readonly reach: number;
   /** Height of the bite above the ground, as a share of the form's height. */
   readonly heightRatio: number;
-  /** A tap of the key jumps and a hold aims the bite, as Kong's leap. Without it every press is the plain bite. */
+  readonly strike: BiteStrikeConfig;
+  /** A hold of the fire button aims the bite and a quick click is the plain bite. Without it every press is the plain bite. */
   readonly charge?: BiteChargeConfig;
 }
 
 /**
- * The bite key works as Kong's jump key. A tap is the plain jump (`ground.jumpHeight`). Holding it past a tap aims the
- * bite: the body stands still facing where the player looks, the strike starts at the plain lunge's length
- * (`lungeSeconds` at sprint speed), and W and S move it farther and closer at `aimSpeed` m/s, up to `maxLungeMeters` of
- * lunge. Letting go strikes: the lunge runs at sprint speed for as long as that distance takes. While the bite cools
- * down a hold aims nothing.
+ * The strike at the end of the bite's travel, timed from the start of the form's bite clip: the head draws back, darts
+ * forward from `hitFromSeconds` to `hitToSeconds` (the only time the bite can reach anyone), and the body gets its
+ * keys back at `seconds`. The travel ends as the dart starts, so the head strikes where the body stops.
+ */
+export interface BiteStrikeConfig {
+  readonly hitFromSeconds: number;
+  readonly hitToSeconds: number;
+  readonly seconds: number;
+}
+
+/**
+ * The fire button aims the bite while held: the strike lands where the view looks on the ground, from the plain lunge's
+ * length (`lungeSeconds` at sprint speed) out to `maxLungeMeters` of travel, and the body keeps moving meanwhile. Letting
+ * go strikes: the body slithers that far at sprint speed, then strikes. A quick click is the plain bite, and letting go
+ * in the air bites nothing. While the bite cools down a press does nothing.
  */
 export interface BiteChargeConfig {
   readonly maxLungeMeters: number;
-  readonly aimSpeed: number;
 }
 
 /**
@@ -300,13 +310,16 @@ const biteSchema = z.strictObject({
   lungeSeconds: positive(5),
   reach: positive(10),
   heightRatio: z.number().min(0).max(1),
-  charge: z.strictObject({ maxLungeMeters: positive(50), aimSpeed: positive(100) }).optional(),
+  strike: z
+    .strictObject({ hitFromSeconds: nonNegative(5), hitToSeconds: positive(5), seconds: positive(5) })
+    .refine((s) => s.hitFromSeconds < s.hitToSeconds && s.hitToSeconds <= s.seconds, { message: 'the strike needs hitFromSeconds < hitToSeconds <= seconds' }),
+  charge: z.strictObject({ maxLungeMeters: positive(50) }).optional(),
 });
 
 /** The bite as read from the file, without an absent charge written as `undefined`. */
 function freezeBite(data: z.infer<typeof biteSchema>): BiteConfig {
-  const { charge, ...rest } = data;
-  return Object.freeze({ ...rest, ...(charge === undefined ? {} : { charge: Object.freeze({ ...charge }) }) });
+  const { charge, strike, ...rest } = data;
+  return Object.freeze({ ...rest, strike: Object.freeze({ ...strike }), ...(charge === undefined ? {} : { charge: Object.freeze({ ...charge }) }) });
 }
 
 const slamSchema = z.strictObject({ damage: positive(100000), radius: positive(20) });
