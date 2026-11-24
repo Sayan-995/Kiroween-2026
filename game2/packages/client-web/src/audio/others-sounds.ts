@@ -41,6 +41,9 @@ export const REACH: Readonly<Record<OneShotId | LoopId, Reach>> = Object.freeze(
   snakeSlither: { full: 3, range: 25 },
   // The local player's own background, never played from another character.
   ambience: { full: 0, range: 0 },
+  // Only the local eagle hears the water and the leaves it flies through.
+  eagleWater: { full: 0, range: 0 },
+  eagleTrees: { full: 0, range: 0 },
 });
 
 /** The loops another character can make, each one per character. */

@@ -41,8 +41,9 @@ import { loadFormBodies } from './forms/form-bodies.js';
 import { loadForms } from './forms/forms-config.js';
 import { WHEEL_RADIUS_PX, createAnimalWheelView } from './hud/animal-wheel.js';
 import { createCreditsPanel } from './hud/credits-panel.js';
-import { createDiveIndicator } from './hud/dive-indicator.js';
+import { createGearButton } from './hud/gear-button.js';
 import { createHud } from './hud/hud.js';
+import { createPlayerPanel } from './hud/player-panel.js';
 import { createSettingsPanel } from './hud/settings-panel.js';
 import { FIRST_RUN_PRESET } from './quality/quality-preferences.js';
 import type { QualityController } from './quality/quality-controller.js';
@@ -186,7 +187,6 @@ function groundAtCenter(world: PhysicsWorld, bounds: Bounds3): number {
 export async function startGame(deps: GameDeps): Promise<GameHandle | undefined> {
   const { win, doc, canvas, clock, movementConfig } = deps;
   const options = deps.options ?? DEFAULT_CLIENT_OPTIONS;
-  const weaponConfig = DEFAULT_WEAPON_CONFIG;
   const hud = createHud(doc, deps.hudRoot);
   // The forms (soldier, eagle, ...) and their numbers. A bad config leaves only the soldier and says why.
   const loadedForms = loadForms(movementConfig);
@@ -206,7 +206,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     ...formCredits,
   ]);
 
-  const compass = createCompass(doc, deps.hudRoot, 52);
+  const compass = createCompass(doc, deps.hudRoot, 8);
 
   const problems = validateClientOptions(options);
   if (problems.length > 0) {
@@ -254,6 +254,8 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
   // One panel at a time: opening one closes the other.
   settingsPanel.onOpen(() => creditsPanel.close());
   creditsPanel.onOpen(() => settingsPanel.close());
+  // Bottom right in a game; the entrance hides it with the other HUD pieces.
+  const gear = createGearButton(doc, deps.hudRoot, () => settingsPanel.open());
   deps.onPanels?.({ settings: settingsPanel, credits: creditsPanel });
   const resize = (): void => {
     renderer.setSize(win.innerWidth, win.innerHeight, false);
@@ -351,7 +353,6 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     renderer.dispose();
     return undefined;
   }
-  const weapon = createWeaponSim(weaponConfig);
 
   // Look of the world: sky, haze, sun and shadows, ground and foliage materials, scattered plants. The game plays without it.
   deps.loader?.setProgress(0.66, stageNameAt(0.66), 'Generating dynamic atmospheric haze, sun shadows & flora...');
@@ -498,6 +499,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     stopQuality();
     settingsPanel.dispose();
     compass.dispose();
+    gear.dispose();
     transformSky?.dispose();
     scenery?.dispose();
     post.dispose();
@@ -515,6 +517,9 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
    */
   const runSession = async (chosen: ChosenMode): Promise<() => void> => {
     const mode = chosen.mode;
+    // Practice has no ammo packs to find, so its reserve never runs out; a match starts with 50 rounds and packs.
+    const weaponConfig = mode.name === 'offline' ? { ...DEFAULT_WEAPON_CONFIG, infiniteReserve: true } : DEFAULT_WEAPON_CONFIG;
+    const weapon = createWeaponSim(weaponConfig);
     // Bodies that lie along the ground (the snake) find it with a short ray straight down on the collision mesh.
     const probeFrom = { x: 0, y: 0, z: 0 };
     const down = { x: 0, y: -1, z: 0 };
@@ -545,6 +550,10 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       reloadSeconds: weaponConfig.reloadTicks / movementConfig.fixedStepHz,
       walkSpeed: movementConfig.moveSpeed,
       sprintSpeed: movementConfig.sprintSpeed,
+      surroundings:
+        scenery === undefined
+          ? undefined
+          : { waterSurfaceAt: (x, z) => scenery?.waterSurfaceAt(x, z), insideCanopy: (x, y, z) => scenery?.insideCanopy(x, y, z) === true },
     });
     sound.setLoop('ambience', true);
     // The animals' own sounds (the snake's slither, bite and hiss) for the local player.
@@ -756,7 +765,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
 
     // Forms: the dive hit test, the chase camera, the blend between views and the HUD pieces that depend on the form.
     const diveAttack = createDiveAttack({ sim, registry: forms, actors: () => actors, selfId: mode.selfId });
-    // The same switch that keeps the dive from starting where form attacks are not allowed.
+    // The same switch that keeps the dive from starting where a mode forbids form attacks.
     const slamAttack = createSlamAttack({ sim, registry: forms, actors: () => actors, selfId: mode.selfId, hurts: mode.formAttacks });
     const SHAKE_SECONDS = 0.45;
     const SHAKE_METRES = 0.2;
@@ -776,7 +785,6 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     /** Kong's heading on the last frame of a charge, so the view turns with him when A or D aims the jump. */
     let chargeYaw: number | undefined;
     const CHARGE_LIFT_SECONDS = 0.25;
-    const diveIndicator = createDiveIndicator(doc, deps.hudRoot);
     // The snake's bite on Space: its hit test, its cooldown and the ring on the ground where it would land.
     const biteAttack = createBiteAttack({
       sim,
@@ -840,8 +848,13 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     };
     const chaseCamera = createChaseCamera(world);
     const viewBlend = createViewBlend(forms.transform.cameraBlendSeconds);
+    // Top left: the weapon or the animal, health and the animal bar. The mode fills in health, weapon and the bar.
+    const playerPanel = createPlayerPanel(doc, deps.hudRoot);
+    hud.setStatsOffset(playerPanel.bottomPx + 8);
+    const badgeAnimals = new Map(animalOptions(forms, options.assetBase).map((option) => [option.id, { name: option.label, iconUrl: option.icon }]));
     const applyFormUi = (id: string): void => {
       const spec = forms.spec(id);
+      playerPanel.showAnimal(id === SOLDIER_FORM ? undefined : (badgeAnimals.get(id) ?? { name: id, iconUrl: undefined }));
       hud.setAmmoVisible(spec.canFire);
       // The crosshair and the hit marker belong to the rifle: a form that cannot fire has neither.
       hud.setCrosshairVisible(spec.canFire);
@@ -882,14 +895,14 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     let pendingTransform = false;
     /** The animal the wheel picked, turned into on the next step. Only used when the T key changes the form here (offline). */
     let pickedTransform = false;
-    // T as the soldier opens a ring of animals that stays open until one is picked: a click on the lit one, or 1, 2, 3
-    // for the eagle, the snake and Kong. The view stays still while it is open.
+    // T as the soldier opens a ring of animals while it is held; letting go of T changes into the lit one (or 1, 2, 3 pick the
+    // eagle, the snake and Kong at once). The view stays still while it is open.
     const wheelView = createAnimalWheelView(doc, deps.hudRoot);
     const wheel = createAnimalWheel({
       win,
       doc,
       options: () => animalOptions(forms, options.assetBase).filter((option) => sim.enabledForms.includes(option.id) && (mode.allowedAnimals?.includes(option.id) ?? true)),
-      canOpen: () => mode.formsEnabled && !controlsLocked && sim.form === SOLDIER_FORM && !sim.transforming,
+      canOpen: () => mode.formsEnabled && !controlsLocked && sim.form === SOLDIER_FORM && !sim.transforming && (mode.transformReady?.() ?? true),
       onPick: (id) => {
         if (!mode.selectAnimal(id)) {
           hud.showNotice(`The ${id} is not available`, 2);
@@ -921,6 +934,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       doc,
       hudRoot: deps.hudRoot,
       hud,
+      playerPanel,
       options,
       clock,
       world,
@@ -1127,8 +1141,6 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       hud.update({
         state: current,
         weapon: weaponState,
-        reloadProgress: weaponState.phase === 'reloading' ? 1 - weaponState.reloadTicksLeft / weaponConfig.reloadTicks : 0,
-        sprinting,
         aimAmount,
         reserveCapacity: weaponConfig.reserveAmmo,
         infiniteReserve: weaponConfig.infiniteReserve,
@@ -1179,8 +1191,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       win.removeEventListener('keydown', unlockSound);
       stopVolume();
       mode.dispose();
-      diveIndicator.dispose();
-      biteIndicator.dispose();
+      playerPanel.dispose();
       biteMarker.dispose();
       landingMarker.hide();
       wheel.dispose();
@@ -1252,6 +1263,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       scenery?.dispose();
       post.dispose();
       compass.dispose();
+      gear.dispose();
       miniMap.dispose();
       world.dispose();
       textures.dispose();

@@ -11,7 +11,7 @@ import type { MatchAction, MatchPlayer, MatchRoom, MatchState } from './state.js
  * Bump when `validate` or `apply` change their meaning, so an old log is never read with new rules unnoticed.
  * 2: rooms are created once, have a lobby that ends at `startsAt`, and players start on distinct spawn points.
  *    A player who leaves during the match goes absent and may rejoin.
- * 3: the `transform` action; animal forms last `maxFormMs`, need `formCooldownMs` between them, and cannot attack.
+ * 3: the `transform` action; animal forms last `maxFormMs` and need `formCooldownMs` between them.
  * 4: a hit carries `distanceCm`; its damage falls off with distance and is capped at `maxHitDamage`.
  * 5: the match ends `matchDurationMs` after the start; then hits, respawns and transformations are refused.
  * 6: health kits: placed on random spawn points at room creation; `pickup` heals and moves the kit.
@@ -24,8 +24,13 @@ import type { MatchAction, MatchPlayer, MatchRoom, MatchState } from './state.js
  *     adds its rounds) and moves it, back after `ammoPackRespawnMs`.
  * 11: kits and packs belong to each player (`kitsReadyAt`, `ammoReadyAt`); the room keeps only when each is back, and
  *     the player's own page places them. The room-wide `kits` and `ammoPacks` are gone.
+ * 12: animal forms may attack: the eagle's dive and Kong's landing slam send a hit like a shot (versions 3 to 11
+ *     refused every hit from a transformed player). A hit's damage depends on the zone it struck (part: head, body,
+ *     arm or leg).
+ * 13: changing back to the soldier early shortens the cooldown to the share of the form that was used (half the form,
+ *     half the cooldown); a form that ran to its limit still waits the whole cooldown.
  */
-export const MATCH_APP_VERSION = 11;
+export const MATCH_APP_VERSION = 13;
 export const MATCH_APP_ID = 'game2-match';
 
 const OK: Result = { ok: true };
@@ -101,8 +106,6 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
         const target = getPresentPlayer(state, action.payload.target);
         if (target === undefined) return refuse('The target is not in the room.');
         if (!livingAt(state, target, ctx.time)) return refuse('The target is already dead.');
-        // Checked after the target, so a shot at nobody keeps its old answer; an eagle never fires, so this is rare.
-        if (formAt(shooter, ctx.time, rules.maxFormMs) !== SOLDIER) return refuse(REFUSALS.transformedAttack);
         if (ctx.time < target.spawnedAt + rules.spawnProtectionMs) return refuse('The target is protected after its spawn.');
         return OK;
       }
@@ -289,7 +292,11 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
       }
       case 'transform': {
         if (me === undefined) return state;
-        if (action.payload.to === SOLDIER) return withPlayer(state, ctx.actor, { ...me, form: SOLDIER, formReadyAt: ctx.time + rules.formCooldownMs });
+        if (action.payload.to === SOLDIER) {
+          // The cooldown is the share of the form that was used: leaving early with magic left waits less.
+          const used = Math.max(0, Math.min(rules.maxFormMs, ctx.time - me.formSince));
+          return withPlayer(state, ctx.actor, { ...me, form: SOLDIER, formReadyAt: ctx.time + Math.floor((rules.formCooldownMs * used) / rules.maxFormMs) });
+        }
         return withPlayer(state, ctx.actor, {
           ...me,
           form: action.payload.to,

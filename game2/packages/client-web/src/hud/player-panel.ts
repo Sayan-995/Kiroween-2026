@@ -1,70 +1,135 @@
+import { formMeter } from './form-timer.js';
+import type { FormTimerState } from './form-timer.js';
+import { installHudStyles } from './hud-theme.js';
+
+/** An animal form as the badge shows it. */
+export interface BadgeAnimal {
+  readonly name: string;
+  /** The animal's icon, or undefined to show its name instead. */
+  readonly iconUrl: string | undefined;
+}
+
 export interface PlayerPanel {
-  /** Shows the weapon. `iconUrl` is an image; without it the name is shown as text. */
+  /** The weapon in the badge. `iconUrl` is an image; without it the name is shown as text. */
   setWeapon(name: string, iconUrl: string | undefined): void;
-  /** `poisoned`: a venomous bite is taking health every second; the bar turns venom green and says so. */
+  /** `poisoned`: a venomous bite is taking health every second, and the bar turns venom green. */
   setHealth(health: number, maxHealth: number, poisoned?: boolean): void;
+  /** The animal the player is now, shown in the badge instead of the weapon. Undefined: the soldier, with the weapon. */
+  showAnimal(animal: BadgeAnimal | undefined): void;
+  /** The blue bar: empties during an animal form and fills again during the cooldown. Cheap to call every frame. */
+  setFormMeter(state: FormTimerState): void;
+  /**
+   * The ring inside the badge as the attack meter: ill from 0 (just used) to 1 (ready). Undefined: the form has no
+   * attack, and the ring is a plain thin line. Cheap to call every frame.
+   */
+  setAttackMeter(fill: number | undefined): void;
   /** Distance from the top of the screen to the bottom of the panel, so other HUD pieces can sit below it. */
   readonly bottomPx: number;
   dispose(): void;
 }
 
-const TOP_PX = 8;
-const HEIGHT_PX = 84;
+const TOP_PX = 10;
+const HEIGHT_PX = 112;
 
-/** Top left of the screen: the weapon the player holds and the player's own health. */
+function part<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, className: string): HTMLElementTagNameMap[K] {
+  const element = doc.createElement(tag);
+  element.className = className;
+  return element;
+}
+
+/** A bar track that sits in one of the frame slots of the panel art. */
+function bar(doc: Document, kind: string): { readonly root: HTMLDivElement; readonly fill: HTMLDivElement } {
+  const root = part(doc, 'div', `hud-track ${kind}`);
+  const fill = part(doc, 'div', 'hud-fill');
+  root.append(fill);
+  return { root, fill };
+}
+
+/** Top left: a round badge with the weapon (or the animal), and the health bar and the blue animal-form bar coming out of it. */
 export function createPlayerPanel(doc: Document, root: HTMLElement): PlayerPanel {
-  const panel = doc.createElement('div');
+  // The stylesheet is shared with the rest of the HUD, so it stays when the panel goes.
+  installHudStyles(doc);
+  const panel = part(doc, 'div', '');
   panel.id = 'hud-player';
-  panel.style.cssText = `position:absolute;top:${TOP_PX}px;left:8px;height:${HEIGHT_PX}px;box-sizing:border-box;display:flex;align-items:center;gap:12px;padding:6px 10px;background:rgba(0,0,0,0.45);border-radius:4px;font:600 12px system-ui,sans-serif;`;
 
-  const weapon = doc.createElement('div');
-  weapon.style.cssText = 'display:flex;flex-direction:column;align-items:center;justify-content:center;width:150px;gap:2px;';
-  const image = doc.createElement('img');
+  const badge = part(doc, 'div', 'hud-badge');
+  const image = part(doc, 'img', '');
   image.id = 'hud-weapon-icon';
   image.alt = '';
-  image.style.cssText = 'display:none;width:150px;height:auto;max-height:52px;object-fit:contain;';
-  const weaponName = doc.createElement('div');
-  weaponName.id = 'hud-weapon-name';
-  weaponName.style.cssText = 'opacity:0.85;letter-spacing:0.5px;';
-  weapon.append(image, weaponName);
+  const badgeName = part(doc, 'div', 'hud-badge-name');
+  badgeName.id = 'hud-weapon-name';
+  badge.append(image, badgeName);
 
-  const health = doc.createElement('div');
-  health.style.cssText = 'display:flex;flex-direction:column;gap:4px;min-width:140px;';
-  const healthNumber = doc.createElement('div');
-  healthNumber.id = 'hud-health';
-  healthNumber.style.cssText = 'font:700 30px/1 system-ui,sans-serif;';
-  const bar = doc.createElement('div');
-  bar.style.cssText = 'height:8px;background:rgba(255,255,255,0.25);';
-  const fill = doc.createElement('div');
-  fill.id = 'hud-health-fill';
-  fill.style.cssText = 'height:100%;width:100%;background:#4cd964;transition:width 0.15s;';
-  bar.append(fill);
-  const venom = doc.createElement('div');
-  venom.id = 'hud-venom';
-  venom.textContent = 'POISONED: find a health kit';
-  venom.style.cssText = 'display:none;color:#9dff57;font:700 11px system-ui,sans-serif;letter-spacing:0.4px;text-shadow:0 1px 2px #000;';
-  health.append(healthNumber, bar, venom);
+  const health = bar(doc, 'hud-track-health');
+  health.root.id = 'hud-health';
+  health.fill.id = 'hud-health-fill';
+  const form = bar(doc, 'hud-track-form');
+  form.root.id = 'hud-form-bar';
+  form.fill.id = 'hud-form-fill';
 
-  panel.append(weapon, health);
+  const ring = part(doc, 'div', 'hud-attack-ring');
+  ring.id = 'hud-attack';
+  panel.append(health.root, form.root, ring, badge);
   root.append(panel);
+
+  let weapon: BadgeAnimal = { name: '', iconUrl: undefined };
+  let animal: BadgeAnimal | undefined;
+  let meterKey = '';
+  let attackKey = '';
+
+  const drawBadge = (): void => {
+    const shown = animal ?? weapon;
+    badgeName.textContent = shown.iconUrl === undefined ? shown.name : '';
+    badgeName.style.display = shown.iconUrl === undefined ? '' : 'none';
+    image.className = animal === undefined ? '' : 'hud-badge-animal';
+    image.alt = shown.name;
+    if (shown.iconUrl === undefined) {
+      image.style.display = 'none';
+      image.removeAttribute('src');
+    } else {
+      if (image.getAttribute('src') !== shown.iconUrl) image.src = shown.iconUrl;
+      image.style.display = '';
+    }
+  };
+  drawBadge();
 
   return {
     setWeapon(name, iconUrl) {
-      weaponName.textContent = name;
-      if (iconUrl === undefined) {
-        image.style.display = 'none';
-        return;
-      }
-      image.src = iconUrl;
-      image.style.display = 'block';
+      weapon = { name, iconUrl };
+      drawBadge();
     },
     setHealth(value, maxHealth, poisoned = false) {
       const fraction = maxHealth > 0 ? Math.max(0, Math.min(1, value / maxHealth)) : 0;
-      healthNumber.textContent = String(Math.max(0, Math.ceil(value)));
-      healthNumber.style.color = poisoned ? '#9dff57' : fraction > 0.5 ? '#ffffff' : fraction > 0.25 ? '#ffcc00' : '#ff453a';
-      fill.style.width = `${fraction * 100}%`;
-      fill.style.background = poisoned ? '#7dd321' : fraction > 0.5 ? '#4cd964' : fraction > 0.25 ? '#ffcc00' : '#ff3b30';
-      venom.style.display = poisoned ? 'block' : 'none';
+      health.fill.style.width = `${fraction * 100}%`;
+      health.fill.className = `hud-fill${poisoned ? ' hud-poisoned' : fraction > 0.5 ? '' : fraction > 0.25 ? ' hud-low' : ' hud-critical'}`;
+    },
+    showAnimal(next) {
+      if (next?.name === animal?.name && next?.iconUrl === animal?.iconUrl) return;
+      animal = next;
+      drawBadge();
+    },
+    setFormMeter(state) {
+      const meter = formMeter(state);
+      const percent = (meter.fill * 100).toFixed(1);
+      const key = `${meter.look}:${percent}`;
+      // Called every frame: only touch the page when the bar changed.
+      if (key === meterKey) return;
+      meterKey = key;
+      form.fill.style.width = `${percent}%`;
+      form.fill.className = `hud-fill${meter.look === 'refilling' ? ' hud-refilling' : ''}`;
+      form.root.className = `hud-track hud-track-form${meter.look === 'ready' ? ' hud-form-ready' : meter.look === 'off' ? ' hud-form-off' : ''}`;
+    },
+    setAttackMeter(fill) {
+      const share = fill === undefined || !Number.isFinite(fill) ? undefined : Math.max(0, Math.min(1, fill));
+      const key = share === undefined ? 'none' : share.toFixed(3);
+      // Called every frame: only touch the page when the ring changed.
+      if (key === attackKey) return;
+      attackKey = key;
+      // The stylesheet hides the ring, so showing it needs an explicit value, not an empty one.
+      ring.style.display = share === undefined ? 'none' : 'block';
+      if (share === undefined) return;
+      ring.style.setProperty('--hud-attack', `${(share * 100).toFixed(1)}%`);
+      ring.className = `hud-attack-ring${share >= 1 ? ' hud-attack-ready' : ''}`;
     },
     bottomPx: TOP_PX + HEIGHT_PX,
     dispose() {

@@ -4,7 +4,8 @@ import type { RayHit, Vec3 } from './geometry.js';
 /** Identifies one character in the match. The local player, an NPC and (later) a remote player all have one. */
 export type ActorId = string;
 
-export type HitPart = 'head' | 'body';
+/** The zone of a character a shot struck. `body` is the chest and trunk. */
+export type HitPart = 'head' | 'body' | 'arm' | 'leg';
 
 /**
  * Everything a view needs to draw a character, and nothing about how the character is controlled.

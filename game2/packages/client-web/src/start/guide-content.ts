@@ -69,9 +69,9 @@ export const GUIDE_STAGES: readonly GuideStage[] = Object.freeze([
     lead: 'The omnitrix turns you into an animal.',
     art: 'transform',
     steps: [
-      { keys: ['T'], title: 'T', text: 'Opens the omnitrix ring. It stays open until you pick an animal.', scene: 'ring-open' },
-      { keys: ['D1', 'D2', 'D3'], title: '1  2  3', text: '1 is the eagle, 2 the snake, 3 Kong. Or point at one with the mouse and click.', scene: 'ring-pick' },
-      { keys: ['T', 'Esc'], title: 'T  or  Esc', text: 'Closes the ring without a change. As an animal, T turns you back into the soldier.', scene: 'ring-back' },
+      { keys: ['T'], hold: true, title: 'Hold T', text: 'Opens the omnitrix ring while you hold it. Move the mouse to light an animal, then let go of T to change into it.', scene: 'ring-open' },
+      { keys: ['D1', 'D2', 'D3'], title: '1  2  3', text: '1 is the eagle, 2 the snake, 3 Kong. Press one while the ring is open to change at once.', scene: 'ring-pick' },
+      { keys: ['Esc'], title: 'Esc', text: 'Closes the ring without a change. As an animal, T turns you back into the soldier.', scene: 'ring-back' },
     ],
   },
   {

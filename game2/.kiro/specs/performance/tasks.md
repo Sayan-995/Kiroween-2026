@@ -110,12 +110,12 @@ Conventions for all tasks:
     - Check impacts, tracers and the transformation orb for per-frame allocation and overdraw. Pool what is not pooled
     - _Goal: no hitches during play_
 
-- [ ] 6. Lighter assets
+- [x] 6. Lighter assets
   - [x] 6.1 Texture compression
     - Convert the textures the game uses to KTX2 (GPU compressed) in `pnpm assets:prepare`, with mipmaps, and load them with the KTX2 loader. Cut oversized textures (the 16 MB bark map, the transformation panorama) to the size that is visible on screen
     - Keep the original source files untouched in `assets/`
     - _Goal: less memory, shorter load, less bandwidth per frame_
-  - [-] 6.2 Mesh compression
+  - [x] 6.2 Mesh compression
     - Compress meshes with meshopt or Draco in the prepare step, and merge meshes that share a material
     - _Goal: smaller downloads and fewer draw calls_
 

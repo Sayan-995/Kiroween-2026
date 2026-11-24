@@ -1,8 +1,10 @@
 {
   "rules": {
     "maxHealth": 100,
+    "headDamage": 30,
     "bodyDamage": 20,
-    "headMultiplier": 2,
+    "armDamage": 12,
+    "legDamage": 10,
     "falloffStartCm": 1500,
     "falloffEndCm": 6000,
     "falloffMinPercent": 50,

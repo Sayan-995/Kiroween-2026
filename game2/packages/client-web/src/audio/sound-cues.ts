@@ -76,6 +76,10 @@ export const LOOPS: Readonly<Record<LoopId, Loop>> = Object.freeze({
   // Most of its energy is below 200 Hz, which small speakers barely play, so the gain is set by the part above 200 Hz: the
   // loop sits about 6 dB over the ambience there.
   glide: { file: 'eagle-glide.wav', gain: 0.35, loopStart: 0.25, loopEnd: 0, fade: 0.03 },
+  // The eagle skimming just over the water (replaces the glide wind there). Stays a .wav (KEEP_AS_WAV) so the whole-file loop has no gap.
+  eagleWater: { file: 'eagle-water.wav', gain: 0.6, loopStart: 0, loopEnd: 0, fade: 0.15 },
+  // The eagle flying through the crowns of trees, the whole file over and over.
+  eagleTrees: { file: 'eagle-trees.mp3', gain: 0.6, loopStart: 0, loopEnd: 0, fade: 0.15 },
   // The snake sliding over the ground, the whole file over and over while it moves.
   snakeSlither: { file: 'Snake_walk.ogg', gain: 0.45, loopStart: 0, loopEnd: 0 },
 });
