@@ -121,7 +121,7 @@ function capsOf(doc: Document, step: GuideStep): HTMLElement[] {
  * The guide for new players: a card over the start screen that teaches the keys in six stages (look, move, fight,
  * transform, animal powers, a match). Each stage shows up to three actions of one kind; it steps through them on its
  * own, lighting the keys on the keyboard picture and playing that action's moment in the stage picture. Next and Back
- * (or the arrow keys) change the stage with a slide; Esc, the close button or Skip close the guide. Text only, never HTML,
+ * (or the arrow keys) change the stage with a slide; Esc or the close button closes the guide. Text only, never HTML,
  * except the guide's own fixed picture markup.
  */
 export function createPlayerGuide(doc: Document, options: PlayerGuideOptions = {}): PlayerGuide {
@@ -300,22 +300,16 @@ export function createPlayerGuide(doc: Document, options: PlayerGuideOptions = {
     inputs.append(keyboard.root, mouse.root);
 
     const foot = div(doc, 'gd-foot');
-    const skip = doc.createElement('button');
-    skip.type = 'button';
-    skip.className = 'gd-skip';
-    skip.id = 'guide-skip';
-    skip.textContent = 'Skip the guide';
     const hint = div(doc, 'gd-keys-hint', '\u2190 \u2192 change stage \u00b7 Esc closes');
     const back = createIconButton(doc, { text: 'Back', icon: 'back', id: 'guide-back', className: 'ent-button-small' });
     const next = createIconButton(doc, { text: 'Next', icon: 'play', id: 'guide-next', primary: true, className: 'ent-button-small' });
     const nextLabel = next.querySelector<HTMLElement>('.ent-button-text') ?? next;
-    foot.append(skip, hint, back, next);
+    foot.append(hint, back, next);
 
     card.append(top, pipRow, stage, inputs, foot);
     root.append(card);
 
     closeButton.addEventListener('click', () => guide.close());
-    skip.addEventListener('click', () => guide.close());
     back.addEventListener('click', () => goTo(stageIndex - 1));
     next.addEventListener('click', () => {
       if (stageIndex >= GUIDE_STAGES.length - 1) guide.close();

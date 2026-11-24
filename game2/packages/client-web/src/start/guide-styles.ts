@@ -131,9 +131,7 @@ export const GUIDE_CSS = `
 .gm-on .gm-arrows.gm-lit path { stroke: #f6d68a; animation: gm-nudge 1.6s ease-in-out infinite; }
 
 .gd-foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.gd-foot .gd-skip { margin-right: auto; background: none; border: 0; color: var(--ent-muted); font: 600 0.8em var(--ent-display); letter-spacing: 0.12em; text-transform: uppercase; cursor: pointer; }
-.gd-foot .gd-skip:hover, .gd-foot .gd-skip:focus-visible { color: var(--ent-gold-bright); }
-.gd-keys-hint { color: var(--ent-muted); font-size: 0.75em; }
+.gd-keys-hint { margin-right: auto; color: var(--ent-muted); font-size: 0.75em; }
 
 @keyframes gd-rise { from { opacity: 0; transform: translateY(14px); } }
 @keyframes gd-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
