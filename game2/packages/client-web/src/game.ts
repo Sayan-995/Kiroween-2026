@@ -22,6 +22,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createActorRegistry } from './actors/actor-registry.js';
 import type { ActorRegistry } from './actors/actor-registry.js';
 import { createFormSounds } from './audio/form-sounds.js';
+import { createOthersSounds } from './audio/others-sounds.js';
 import { createSoundDirector } from './audio/sound-director.js';
 import type { SoundPlayer } from './audio/sound-player.js';
 import { createChaseCamera } from './camera/chase-camera.js';
@@ -542,8 +543,17 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       sprintSpeed: movementConfig.sprintSpeed,
     });
     sound.setLoop('ambience', true);
-    // The animals' own sounds (the snake's slither, bite and hiss), for the local player and the others nearby.
+    // The animals' own sounds (the snake's slither, bite and hiss) for the local player.
     const formSounds = createFormSounds(sound);
+    // Every other character's sounds (other players, the NPC), from its stance, as loud as its distance allows.
+    const othersSounds = createOthersSounds({
+      player: sound,
+      stepSeconds: 1 / movementConfig.fixedStepHz,
+      reloadSeconds: weaponConfig.reloadTicks / movementConfig.fixedStepHz,
+      walkSpeed: movementConfig.moveSpeed,
+      sprintSpeed: movementConfig.sprintSpeed,
+    });
+    const listenerForward = new Vector3();
     let muted = false;
     const unlockSound = (): void => {
       sound.resume();
@@ -917,7 +927,8 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
         const weaponStep = weapon.step(spec.canFire ? stepInput : { ...stepInput, fire: false, reload: false, aim: false });
         weaponState = weaponStep.state;
         for (const event of weaponStep.events) handleWeaponEvent(event, current);
-        if (actors !== undefined) handleActorEvents(actors.step());
+        const actorEvents = actors.step();
+        handleActorEvents(actorEvents);
         diveAttack.step(previous, current);
         biteAttack.step(previous, current);
         if (slamAttack.step(current)) shakeLeft = SHAKE_SECONDS;
@@ -926,7 +937,15 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
         pendingTransform = modeStep.transform === true;
         director.step({ previous, current, frame: stepInput, weaponEvents: weaponStep.events, form: sim.form, motion: sim.motion });
         formSounds.stepLocal({ form: sim.form, motion: sim.motion, current });
-        formSounds.stepOthers(actors.snapshots(), mode.selfId, current.position);
+        // The player hears from where it stands, facing where the view looks (first person or from behind).
+        camera.getWorldDirection(listenerForward);
+        othersSounds.step({
+          snapshots: actors.snapshots(),
+          events: actorEvents,
+          selfId: mode.selfId,
+          shown: (id) => actors.shown(id),
+          listener: { position: current.position, forward: { x: listenerForward.x, z: listenerForward.z } },
+        });
       }
       // While a jump charges, A and D turn Kong to aim it: the view turns with him, so the marker stays ahead.
       if (sim.jumpCharge !== undefined && current.grounded) {
