@@ -116,7 +116,8 @@ export function deriveNpcSetup(config: NpcConfig): NpcSetup {
       pauseTicks: config.pauseTicks,
       eyeHeight: REFERENCE_EYE_HEIGHT * k,
     },
-    weapon: { ...DEFAULT_WEAPON_CONFIG, fireIntervalTicks: config.fireIntervalTicks, reloadTicks: config.reloadTicks },
+    // The NPC has no ammo packs to find, so its reserve never runs out.
+    weapon: { ...DEFAULT_WEAPON_CONFIG, infiniteReserve: true, fireIntervalTicks: config.fireIntervalTicks, reloadTicks: config.reloadTicks },
     maxSpread: config.maxSpreadRad,
     shotRange: Math.max(config.fireRange, 150),
   };

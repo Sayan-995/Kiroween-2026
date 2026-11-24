@@ -24,6 +24,7 @@ export type {
   MatchRulesView,
   MatchSession,
   MatchView,
+  OwnPickupsView,
   PoseSample,
   ShotNotice,
 } from './match.js';

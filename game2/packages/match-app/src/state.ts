@@ -41,32 +41,36 @@ export interface MatchPlayer {
   readonly poisonedBy: string | null;
   /** Logical time from which this player may bite again. */
   readonly biteReadyAt: number;
+  /**
+   * The player's own health kits (`healthKitCount` of them): the logical time from which each can be taken again. Only
+   * this player's page draws them and places them on the island; the rules keep only when each is back, so where it
+   * lies never travels and nobody else can see or take it.
+   */
+  readonly kitsReadyAt: readonly number[];
+  /** The player's own ammo packs (`ammoPackCount` of them), kept the same way as the kits. */
+  readonly ammoReadyAt: readonly number[];
 }
 
-/** The room itself: when it was created, when the lobby ends, and who created it. */
+/** The room itself: when its lobby opened, when the lobby ends, and who runs it. */
 export interface MatchRoom {
+  /** Logical time the current lobby opened: the room's creation, or the host's `reopen` after a game. */
   readonly createdAt: number;
   /** End of the lobby. From this logical time on no new player can join, and hits and respawns are allowed. */
   readonly startsAt: number;
+  /** The player who created the room, or who opened it again for the current game. */
   readonly host: string;
   /** Counts first joins; gives each new player its `order`. */
   readonly joins: number;
-}
-
-/** A health kit lying on the island. Picking it up moves it to another random spot, where it appears again later. */
-export interface MatchKit {
-  /** Index into the spawn point list: the kits lie on those points, which are known to be open ground. */
-  readonly spot: number;
-  /** Logical time from which the kit can be picked up (and is drawn). */
-  readonly availableAt: number;
+  /** 1 for the first game in the room, then one more for every `reopen`. */
+  readonly round: number;
+  /** True once the host pressed start in this lobby: from then on new players are refused, during the countdown too. */
+  readonly startPressed: boolean;
 }
 
 export interface MatchState {
   /** Null until a player creates the room. */
   readonly room: MatchRoom | null;
   readonly players: Readonly<Record<string, MatchPlayer>>;
-  /** The health kits, placed when the room is created. Their index is their id. */
-  readonly kits: readonly MatchKit[];
 }
 
 export type JoinMode = 'create' | 'join';
@@ -80,8 +84,19 @@ export type MatchAction =
   | { readonly type: 'hit'; readonly payload: { readonly target: string; readonly part: 'head' | 'body' | 'arm' | 'leg'; readonly distanceCm: number } }
   | { readonly type: 'respawn'; readonly payload: Record<string, never> }
   | { readonly type: 'transform'; readonly payload: { readonly to: string } }
+  /** Picks up the player's own health kit number `kit` (an index into `kitsReadyAt`). */
   | { readonly type: 'pickup'; readonly payload: { readonly kit: number } }
+  /**
+   * Picks up the player's own ammo pack number `pack` (an index into `ammoReadyAt`); the player's own game adds
+   * `ammoPackRounds` to its reserve when this is accepted.
+   */
+  | { readonly type: 'ammo'; readonly payload: { readonly pack: number } }
   | { readonly type: 'start'; readonly payload: Record<string, never> }
+  /**
+   * After the end: the host opens the same room for a new game. A new lobby starts, the players still in the room stay
+   * with fresh health and scores, and new players may join again.
+   */
+  | { readonly type: 'reopen'; readonly payload: Record<string, never> }
   /** A venomous bite: some health at once, then the venom (see `MatchPlayer.poisonedAt`). */
   | { readonly type: 'bite'; readonly payload: { readonly target: string } }
   /** Records the death of `target`, whose venom has taken its last health. Any player in the room may send it. */
@@ -139,6 +154,20 @@ export function playerCount(state: MatchState): number {
 export function getPresentPlayer(state: MatchState, id: string): MatchPlayer | undefined {
   const player = getPlayer(state, id);
   return player?.present === true ? player : undefined;
+}
+
+/**
+ * Who may open the room for a new game after the end: the host while its page is in the room, otherwise the present
+ * player who joined first, so a host who dropped out does not leave the room closed for good. Undefined when nobody is in.
+ */
+export function reopenerOf(state: MatchState): string | undefined {
+  if (state.room === null) return undefined;
+  if (getPresentPlayer(state, state.room.host) !== undefined) return state.room.host;
+  let best: [string, MatchPlayer] | undefined;
+  for (const entry of Object.entries(state.players)) {
+    if (entry[1].present && (best === undefined || entry[1].order < best[1].order)) best = entry;
+  }
+  return best?.[0];
 }
 
 /** True when the lobby of the room has ended at logical time `time`. */

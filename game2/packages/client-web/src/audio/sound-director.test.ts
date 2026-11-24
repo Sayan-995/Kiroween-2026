@@ -25,6 +25,8 @@ function fakePlayer(): {
       loops.set(id, active);
       rates.set(id, rate);
     },
+    setEmitterLoop: () => undefined,
+    stopEmitter: () => undefined,
     setMuted: () => undefined,
     setVolume: () => undefined,
     resume: () => undefined,

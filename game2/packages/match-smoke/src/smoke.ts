@@ -2,7 +2,19 @@
 // Not a test suite: it prints one PASS or FAIL line per check. Run: pnpm match-smoke
 import { randomUUID } from 'node:crypto';
 import type { MatchSession, PoseSample } from '@game2/contracts';
-import { DEFAULT_NET_OPTIONS, DEFAULT_RULE_NUMBERS, REFUSALS, START_DELAY_MS, formNotReady, hitDamage } from '@game2/match-app';
+import {
+  DEFAULT_NET_OPTIONS,
+  DEFAULT_RULE_NUMBERS,
+  MAX_PICKUPS_PER_PLAYER,
+  REFUSALS,
+  START_DELAY_MS,
+  formNotReady,
+  hitDamage,
+  pickupDistance,
+  validateMatchRules,
+  wantedKits,
+  wantedPickups,
+} from '@game2/match-app';
 import type { JoinMode, MatchRules } from '@game2/match-app';
 import { createMatchServer } from '@game2/match-server';
 import { createDefaultHash, createNetClient, createTimerScheduler } from '@game2/net-client';
@@ -30,6 +42,7 @@ const rules: MatchRules = {
   lobbyDurationMs: 60_000,
   minSpawnDistanceCm: 2000,
   healthKitCount: 2,
+  ammoPackCount: 1,
   animalForms: ['eagle', 'snake'],
   spawnPoints: [
     { x: 0, z: 0 },
@@ -108,7 +121,8 @@ const CODE = 'K7QM4P';
 
 try {
   // 1. Creating and joining a room.
-  const alice = player('alice', CODE, { intent: 'create', name: 'Alice' });
+  // Replaced by a new page when the host's page drops during the match (7d).
+  let alice = player('alice', CODE, { intent: 'create', name: 'Alice' });
   await waitFor(() => inRoom(alice, 1), 'alice to create the room');
   const room = alice.view().room;
   check(
@@ -145,12 +159,28 @@ try {
   check('a respawn in the lobby is refused', !earlyRespawn.ok && earlyRespawn.reason === REFUSALS.notStarted, earlyRespawn.reason ?? '');
   const earlyTransform = await alice.requestTransform('eagle');
   check('a transformation in the lobby is refused', !earlyTransform.ok && earlyTransform.reason === REFUSALS.notStarted, earlyTransform.reason ?? '');
-  const kitSpots = alice.view().kits;
+  const own = (s: MatchSession): string => JSON.stringify(s.view().pickups);
   check(
-    'the room lays out healthKitCount kits on distinct spawn points, available from the start',
-    kitSpots.length === rules.healthKitCount && new Set(kitSpots.map((k) => `${k.x},${k.z}`)).size === kitSpots.length && kitSpots.every((k) => k.availableAt === alice.view().room?.startsAt),
-    kitSpots.map((k) => `${k.x},${k.z}`).join(' '),
+    "every player has its own healthKitCount kits and ammoPackCount packs, all there, and its view holds no one else's",
+    [alice, bob, carol].every((s) => s.view().pickups?.kitsReadyAt.length === rules.healthKitCount && s.view().pickups?.ammoReadyAt.length === rules.ammoPackCount && s.view().pickups?.kitsReadyAt.every((at) => at === 0)) &&
+      !('kits' in alice.view()) &&
+      !('ammoPacks' in alice.view()),
+    own(alice),
   );
+  // What decides how many own pickups are out and how far away: the same functions as on the player's page.
+  const counts = [100, 99, 67, 66, 34, 33, 1].map((h) => wantedPickups(h, 100, 3));
+  check('no kit at full health; then 1, 2 or 3 kits as more health is missing', counts.join(',') === '0,1,1,2,2,3,3', counts.join(','));
+  check('a venom bite at full health still puts out one kit (a kit cures it)', wantedKits(100, 100, true, 3) === 1 && wantedKits(100, 100, false, 3) === 0);
+  const closeBy = pickupDistance(10, 100, 6, 50);
+  const halfway = pickupDistance(50, 100, 6, 50);
+  const farAway = pickupDistance(95, 100, 6, 50);
+  check(
+    'the more health (or rounds) is left, the farther the next pickup is put',
+    closeBy < halfway && halfway < farAway && pickupDistance(0, 100, 6, 50) === 6,
+    `${closeBy.toFixed(1)} < ${halfway.toFixed(1)} < ${farAway.toFixed(1)} m`,
+  );
+  const tooMany = validateMatchRules({ ...rules, healthKitCount: 4, ammoPackCount: 3 });
+  check(`kits and packs of one player together are at most ${MAX_PICKUPS_PER_PLAYER}`, MAX_PICKUPS_PER_PLAYER === 6 && !tooMany.ok && validateMatchRules({ ...rules, healthKitCount: 3, ammoPackCount: 3 }).ok);
   const earlyPickup = await alice.requestPickup(0);
   check('a pickup in the lobby is refused', !earlyPickup.ok && earlyPickup.reason === REFUSALS.notStarted, earlyPickup.reason ?? '');
 
@@ -223,8 +253,14 @@ try {
     hostStart.ok && START_DELAY_MS === 3000 && planned?.startsAt === alice.view().room?.startsAt && remaining > START_DELAY_MS - 500 && remaining <= START_DELAY_MS,
     `${hostStart.reason ?? 'accepted'}, ${Math.round(remaining)} ms left`,
   );
-  const stillEarly = await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'body', damage: 0 });
+  const stillEarly = await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'body', damage: 0, distanceMeters: 0 });
   check('before the 3 seconds have passed a hit is still refused', !stillEarly.ok && stillEarly.reason === REFUSALS.notStarted, stillEarly.reason ?? '');
+  const countdownJoiner = player('hank', CODE);
+  check(
+    'once the host pressed start, a new player is refused during the countdown with "Game has started already."',
+    (await refusedWith(countdownJoiner, 'the joiner during the countdown to be refused')) === REFUSALS.started && REFUSALS.started === 'Game has started already.',
+    `"${countdownJoiner.refusal()}"`,
+  );
   skew.ms += START_DELAY_MS + 300;
   const lateStart = await alice.requestStart();
   check('starting a match that has started is refused', !lateStart.ok && lateStart.reason === REFUSALS.started, lateStart.reason ?? '');
@@ -361,14 +397,13 @@ try {
 
   // 7a. Health kits.
   const aliceHealth = alice.view().self?.health ?? 0;
-  const kitBefore = alice.view().kits[0];
   const heal = await alice.requestPickup(0);
   await waitFor(() => alice.view().self?.health === aliceHealth + 1, `alice at ${aliceHealth + 1} after a kit`);
-  const kitAfter = alice.view().kits[0];
+  const kitAfter = alice.view().pickups?.kitsReadyAt;
   check(
-    'a kit gives healthKitPercent of the maximum (1 health) and moves to another point, back after healthKitRespawnMs',
-    heal.ok && kitAfter !== undefined && kitBefore !== undefined && `${kitAfter.x},${kitAfter.z}` !== `${kitBefore.x},${kitBefore.z}` && kitAfter.availableAt - serverClock() > rules.healthKitRespawnMs - 1000,
-    `health ${aliceHealth} -> ${alice.view().self?.health}, kit ${kitBefore?.x},${kitBefore?.z} -> ${kitAfter?.x},${kitAfter?.z}`,
+    'an own kit gives healthKitPercent of the maximum (1 health) and is back after healthKitRespawnMs; the other kit is still there',
+    heal.ok && kitAfter !== undefined && (kitAfter[0] ?? 0) - serverClock() > rules.healthKitRespawnMs - 1000 && (kitAfter[1] ?? Infinity) <= serverClock(),
+    `health ${aliceHealth} -> ${alice.view().self?.health}, kits back at ${kitAfter?.map((at) => at - serverClock()).join(', ')} ms`,
   );
   const tooSoon = await alice.requestPickup(0);
   check('a kit cannot be picked up again before it is back', !tooSoon.ok && tooSoon.reason === REFUSALS.kitNotReady, tooSoon.reason ?? '');
@@ -382,6 +417,21 @@ try {
   skew.ms += rules.healthKitRespawnMs + 10;
   const full = await alice.requestPickup(1);
   check('a kit is refused at full health, and kits never heal past the maximum', !full.ok && full.reason === REFUSALS.healthFull && alice.view().self?.health === 100, full.reason ?? '');
+
+  // 7a'. Ammo packs, also the player's own.
+  const packBefore = alice.view().pickups?.ammoReadyAt[0];
+  const ammo = await alice.requestAmmoPickup(0);
+  await waitFor(() => alice.view().pickups?.ammoReadyAt[0] !== packBefore, 'the pack to be taken');
+  const packAfter = alice.view().pickups?.ammoReadyAt[0];
+  check(
+    "an own ammo pack is handed over and is back after ammoPackRespawnMs; the client adds ammoPackRounds (20)",
+    ammo.ok && alice.rules.ammoPackRounds === 20 && packAfter !== undefined && packAfter - serverClock() > rules.ammoPackRespawnMs - 1000,
+    `${ammo.reason ?? 'accepted'}, back in ${packAfter === undefined ? '?' : packAfter - serverClock()} ms`,
+  );
+  const packTwice = await alice.requestAmmoPickup(0);
+  check('the same pack cannot be taken again before it is back', !packTwice.ok && packTwice.reason === REFUSALS.ammoPackNotReady, packTwice.reason ?? '');
+  const noPack = await alice.requestAmmoPickup(9);
+  check('a pack that does not exist is refused', !noPack.ok && noPack.reason === REFUSALS.noAmmoPack, noPack.reason ?? '');
 
   // 7c. The snake's venomous bite. A page estimates the server clock when it joins, and the script has moved the
   // server clock on since then, so the bitten player's page joins again first: its view counts the venom in real time.
@@ -408,12 +458,15 @@ try {
   check('a second bite within biteCooldownMs is refused', !tooFast.ok && tooFast.reason === REFUSALS.biteNotReady, tooFast.reason ?? '');
   await waitFor(() => bobPage.view().self?.health === bobBefore - rules.biteDamage - 2 * rules.venomDamagePerSecond, 'two seconds of venom', 3500);
   check('the venom takes venomDamagePerSecond (5) every second', true, `health ${bobPage.view().self?.health}`);
-  const cureKit = bobPage.view().kits.find((k) => k.availableAt <= serverClock());
-  const cure = cureKit === undefined ? { ok: false, reason: 'no kit available' } : await bobPage.requestPickup(cureKit.id);
+  // Alice used her own kits above; bob's are untouched, and taking one of his leaves hers as they were.
+  const aliceKitsBefore = own(alice);
+  const cureKit = bobPage.view().pickups?.kitsReadyAt.findIndex((at) => at <= serverClock()) ?? -1;
+  const cure = cureKit < 0 ? { ok: false, reason: 'no kit available' } : await bobPage.requestPickup(cureKit);
   await waitFor(() => bobPage.view().self?.poisoned === false, 'bob to be cured');
   const cured = bobPage.view().self?.health ?? 0;
   await sleep(1300);
   check('a health kit ends the venom: the health stops dropping', cure.ok && bobPage.view().self?.health === cured, `${cure.reason ?? 'accepted'}, health ${cured} -> ${bobPage.view().self?.health}`);
+  check("one player's kits are its own: bob taking his left alice's as they were", cureKit === 0 && own(alice) === aliceKitsBefore, `bob took kit ${cureKit}; alice ${aliceKitsBefore} -> ${own(alice)}`);
 
   // A lethal dose: bob has 16 health; the bite leaves 6 and the venom takes the rest in 2 seconds. The bite cooldown
   // is passed on the server clock, so bob's page joins again to follow it.
@@ -430,7 +483,23 @@ try {
     lethal.ok && victim?.alive === false && victim.health === 0 && victim.killer === 'alice' && formOf(bobLast, 'alice')?.kills === killsBefore + 1,
     `${lethal.reason ?? 'accepted'}, health before ${cured}, alive ${victim?.alive}, killer ${victim?.killer}, kills ${killsBefore} -> ${formOf(bobLast, 'alice')?.kills}`,
   );
-  bobLast.close();
+
+  // 7d. The host's page drops during the match: the game goes on for the others, and the host can come back.
+  const endsBefore = bobLast.view().room;
+  alice.close();
+  await waitFor(() => !bobLast.view().players.some((p) => p.id === 'alice'), 'bob to see the host leave');
+  skew.ms += rules.respawnDelayMs + 100;
+  const withoutHost = await bobLast.requestRespawn();
+  await waitFor(() => bobLast.view().self?.alive === true, 'bob to respawn while the host is away');
+  const roomWithoutHost = bobLast.view().room;
+  check(
+    "when the host's page drops during the match the game goes on: the others still respawn, and the clock is unchanged",
+    withoutHost.ok && roomWithoutHost?.host === 'alice' && roomWithoutHost.endsAt === endsBefore?.endsAt && roomWithoutHost.endsAt > serverClock(),
+    `respawn ${withoutHost.reason ?? 'accepted'}, ends in ${roomWithoutHost === undefined ? '?' : roomWithoutHost.endsAt - serverClock()} ms`,
+  );
+  alice = await freshPage('alice', 'alice-back-page');
+  await waitFor(() => bobLast.view().players.some((p) => p.id === 'alice'), 'bob to see the host back');
+  check('the host can come back to the running match', alice.status() === 'connected' && alice.view().room?.host === 'alice');
 
   // 7b. The match ends matchDurationMs after the start.
   const endsIn = alice.view().room;
@@ -444,6 +513,54 @@ try {
     [lateHit, lateRespawn, lateTransform].every((o) => !o.ok && o.reason === REFUSALS.ended),
     [lateHit, lateRespawn, lateTransform].map((o) => o.reason ?? 'accepted').join(' / '),
   );
+
+  // 7e. After the end the room stays closed until the host opens it for a new game.
+  const afterEnd = player('jack', CODE);
+  check('after the end a new player is refused until the host opens the room again', (await refusedWith(afterEnd, 'the joiner after the end to be refused')) === REFUSALS.inactive, `"${afterEnd.refusal()}"`);
+  const guestReopen = await bobLast.requestReopen();
+  check('a player who is not the host cannot open the room again', !guestReopen.ok && guestReopen.reason === REFUSALS.hostOnlyReopen, guestReopen.reason ?? 'accepted');
+  const firstRound = alice.view().room;
+  const reopened = await alice.requestReopen();
+  await waitFor(() => bobLast.view().room?.round === 2, 'bob to see the new game');
+  const nextRoom = bobLast.view().room;
+  const fresh = bobLast.view().players;
+  check(
+    'the host opens the room again: a new lobby of lobbyDurationMs, round 2, same code, scores and health reset',
+    reopened.ok &&
+      firstRound?.round === 1 &&
+      nextRoom !== undefined &&
+      nextRoom.code === CODE &&
+      nextRoom.host === 'alice' &&
+      nextRoom.startsAt - nextRoom.createdAt === rules.lobbyDurationMs &&
+      nextRoom.startsAt > serverClock() &&
+      fresh.length === 2 &&
+      fresh.every((p) => p.kills === 0 && p.deaths === 0 && p.health === rules.maxHealth && p.alive && p.form === 'soldier' && !p.poisoned) &&
+      distinct(bobLast),
+    `${reopened.reason ?? 'accepted'}, ${JSON.stringify(nextRoom)}, ${fresh.map((p) => `${p.id}:${p.kills}/${p.deaths}/${p.health}`).join(' ')}`,
+  );
+  check(
+    'in the new game every own kit and pack is there again',
+    [alice, bobLast].every((s) => s.view().pickups?.kitsReadyAt.every((at) => at === 0) === true && s.view().pickups?.ammoReadyAt.every((at) => at === 0) === true),
+    `${own(alice)} ${own(bobLast)}`,
+  );
+  const reopenInLobby = await alice.requestReopen();
+  check('opening the room again before the game is over is refused', !reopenInLobby.ok && reopenInLobby.reason === REFUSALS.notOver, reopenInLobby.reason ?? 'accepted');
+  // Frank left during the first game and kept his seat until now; the new game frees it, so a third player fits again.
+  const ivy = player('ivy', CODE, { name: 'Ivy' });
+  await waitFor(() => inRoom(ivy, 3) || ivy.status() === 'refused', 'ivy to join the new lobby');
+  check('in the new lobby new players can join again, into the seats freed by players who left', inRoom(ivy, 3), `status ${ivy.status()}, refusal ${ivy.refusal() ?? 'none'}`);
+  const earlyInNewGame = await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'body', damage: 0, distanceMeters: 0 });
+  check('the new lobby refuses hits until its start', !earlyInNewGame.ok && earlyInNewGame.reason === REFUSALS.notStarted, earlyInNewGame.reason ?? 'accepted');
+
+  // 7f. The second game ends while the host's page is gone: the first player still in the room may open it again.
+  const secondStart = await alice.requestStart();
+  skew.ms += START_DELAY_MS + rules.matchDurationMs + 100;
+  alice.close();
+  await waitFor(() => !bobLast.view().players.some((p) => p.id === 'alice'), 'bob to see the host leave after the second game');
+  check('without the host, the first player still in the room may open it again', secondStart.ok && bobLast.view().room?.reopener === 'bob', `reopener ${bobLast.view().room?.reopener}`);
+  const standIn = await bobLast.requestReopen();
+  await waitFor(() => bobLast.view().room?.round === 3, 'the third game to open');
+  check('the stand-in opens the room again and becomes its host', standIn.ok && bobLast.view().room?.host === 'bob', `${standIn.reason ?? 'accepted'}, host ${bobLast.view().room?.host}`);
 
   // 8. Rooms are isolated.
   const loner = player('erin', 'W2X9RT', { intent: 'create' });

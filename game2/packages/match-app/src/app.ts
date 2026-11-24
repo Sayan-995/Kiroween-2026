@@ -4,8 +4,8 @@ import { hitDamage } from './damage.js';
 import { REFUSALS, formNotReady } from './refusals.js';
 import { MATCH_ID_PATTERN, SOLDIER, START_DELAY_MS, VENOM_FORM, VENOM_TICK_MS, rulesFingerprint } from './rules.js';
 import type { MatchRules } from './rules.js';
-import { formAt, getPlayer, getPresentPlayer, hasEnded, hasStarted, playerCount, settleVenom, venomDeathAt, venomHealthAt } from './state.js';
-import type { MatchAction, MatchKit, MatchPlayer, MatchRoom, MatchState } from './state.js';
+import { formAt, getPlayer, getPresentPlayer, hasEnded, hasStarted, playerCount, reopenerOf, settleVenom, venomDeathAt, venomHealthAt } from './state.js';
+import type { MatchAction, MatchPlayer, MatchRoom, MatchState } from './state.js';
 
 /**
  * Bump when `validate` or `apply` change their meaning, so an old log is never read with new rules unnoticed.
@@ -18,10 +18,17 @@ import type { MatchAction, MatchKit, MatchPlayer, MatchRoom, MatchState } from '
  * 7: the `start` action: the host ends the lobby early, and the match (and the kits) start `START_DELAY_MS` later.
  * 8: the snake's `bite` and its venom (health lost every second until a kit, a respawn or death), and `succumb`,
  *    which records a death by venom.
- * 9: animal forms may attack: the eagle's dive and Kong's landing slam send a `hit` like a shot (versions 3 to 8
- *    refused every hit from a transformed player).
+ * 9: the `reopen` action: after the end the host opens the room for a new game (a new lobby, fresh scores). New
+ *    players are refused from the host's start press on, and after the end until the reopen.
+ * 10: ammo packs: placed like the kits on spawn points no kit holds; `ammo` hands over a pack (the player's own game
+ *     adds its rounds) and moves it, back after `ammoPackRespawnMs`.
+ * 11: kits and packs belong to each player (`kitsReadyAt`, `ammoReadyAt`); the room keeps only when each is back, and
+ *     the player's own page places them. The room-wide `kits` and `ammoPacks` are gone.
+ * 12: animal forms may attack: the eagle's dive and Kong's landing slam send a hit like a shot (versions 3 to 11
+ *     refused every hit from a transformed player). A hit's damage depends on the zone it struck (part: head, body,
+ *     arm or leg).
  */
-export const MATCH_APP_VERSION = 9;
+export const MATCH_APP_VERSION = 12;
 export const MATCH_APP_ID = 'game2-match';
 
 const OK: Result = { ok: true };
@@ -52,6 +59,11 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
   const livingAt = (state: MatchState, player: MatchPlayer, time: number): boolean => player.alive && healthNow(state, player, time) > 0;
   const settled = (state: MatchState, player: MatchPlayer, time: number): MatchPlayer =>
     settleVenom(player, venomTime(state, time), rules.venomDamagePerSecond, VENOM_TICK_MS);
+  /** A player's own kits and packs, all there: at a join, and again when the room opens for a new game. */
+  const freshPickups = (): Pick<MatchPlayer, 'kitsReadyAt' | 'ammoReadyAt'> => ({
+    kitsReadyAt: Array.from({ length: rules.healthKitCount }, () => 0),
+    ammoReadyAt: Array.from({ length: rules.ammoPackCount }, () => 0),
+  });
 
   /** `target` dies at `time`; the kill goes to `killerId` when that is another player of the room. */
   function kill(state: MatchState, targetId: string, target: MatchPlayer, killerId: string | null, time: number): MatchState {
@@ -73,7 +85,9 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
         if (me !== undefined) return OK;
         if (action.payload.mode === 'create') return state.room === null ? OK : refuse(REFUSALS.codeInUse);
         if (state.room === null) return refuse(REFUSALS.noRoom);
-        if (hasStarted(state, ctx.time)) return refuse(REFUSALS.started);
+        // After the end the room stays closed to new players until the host opens it for a new game.
+        if (ended(state, ctx)) return refuse(REFUSALS.inactive);
+        if (hasStarted(state, ctx.time) || state.room.startPressed) return refuse(REFUSALS.started);
         if (playerCount(state) >= rules.maxPlayers) return refuse(REFUSALS.full);
         return OK;
       }
@@ -116,11 +130,22 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
         if (!hasStarted(state, ctx.time)) return refuse(REFUSALS.notStarted);
         if (ended(state, ctx)) return refuse(REFUSALS.ended);
         if (me === undefined || !me.present || !livingAt(state, me, ctx.time)) return refuse('The player is not alive.');
-        const kit = state.kits[action.payload.kit];
-        if (kit === undefined) return refuse(REFUSALS.noKit);
-        if (ctx.time < kit.availableAt) return refuse(REFUSALS.kitNotReady);
+        // The player's own kit: nobody else has it, so two players never race for one.
+        const readyAt = me.kitsReadyAt[action.payload.kit];
+        if (readyAt === undefined) return refuse(REFUSALS.noKit);
+        if (ctx.time < readyAt) return refuse(REFUSALS.kitNotReady);
         // A kit always cures the venom, even when the health is still full.
         if (me.poisonedAt === null && me.health >= rules.maxHealth) return refuse(REFUSALS.healthFull);
+        return OK;
+      }
+      case 'ammo': {
+        // Like a kit, the player's own game decides that it reached the pack; the rules check only the state.
+        if (!hasStarted(state, ctx.time)) return refuse(REFUSALS.notStarted);
+        if (ended(state, ctx)) return refuse(REFUSALS.ended);
+        if (me === undefined || !me.present || !livingAt(state, me, ctx.time)) return refuse('The player is not alive.');
+        const readyAt = me.ammoReadyAt[action.payload.pack];
+        if (readyAt === undefined) return refuse(REFUSALS.noAmmoPack);
+        if (ctx.time < readyAt) return refuse(REFUSALS.ammoPackNotReady);
         return OK;
       }
       case 'bite': {
@@ -153,6 +178,13 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
         if (state.room.host !== ctx.actor) return refuse(REFUSALS.hostOnly);
         return OK;
       }
+      case 'reopen': {
+        if (state.room === null) return refuse(REFUSALS.noRoom);
+        if (!ended(state, ctx)) return refuse(REFUSALS.notOver);
+        if (me === undefined || !me.present) return refuse('Not in the room.');
+        if (reopenerOf(state) !== ctx.actor) return refuse(REFUSALS.hostOnlyReopen);
+        return OK;
+      }
     }
   }
 
@@ -163,7 +195,7 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
         if (me !== undefined) return withPlayer(state, ctx.actor, { ...me, session: action.payload.session, present: true, lastJoinAt: ctx.time });
         const room: MatchRoom =
           state.room === null
-            ? { createdAt: ctx.time, startsAt: ctx.time + rules.lobbyDurationMs, host: ctx.actor, joins: 1 }
+            ? { createdAt: ctx.time, startsAt: ctx.time + rules.lobbyDurationMs, host: ctx.actor, joins: 1, round: 1, startPressed: false }
             : { ...state.room, joins: state.room.joins + 1 };
         const fresh: MatchPlayer = {
           name: action.payload.name,
@@ -188,10 +220,10 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
           poisonedAt: null,
           poisonedBy: null,
           biteReadyAt: 0,
+          // Every kit and pack of the player is there from the start (pickups are refused in the lobby anyway).
+          ...freshPickups(),
         };
-        // The kits are laid out once, when the room is created, and can be picked up from the match start.
-        const kits = state.room === null ? placeKits(rules.healthKitCount, spawnCount, room.startsAt, ctx) : state.kits;
-        return withPlayer({ ...state, room, kits }, ctx.actor, fresh);
+        return withPlayer({ ...state, room }, ctx.actor, fresh);
       }
       case 'leave':
         // In the lobby the place and the spawn point become free. During the match the player only goes absent, so
@@ -242,16 +274,19 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
         });
       }
       case 'pickup': {
-        const kit = state.kits[action.payload.kit];
-        if (me === undefined || kit === undefined) return state;
+        if (me === undefined) return state;
         // The kit heals and ends the venom.
         const now = settled(state, me, ctx.time);
         const health = Math.min(rules.maxHealth, now.health + kitHealth);
-        // The kit moves to a point no other kit holds, and is back after the wait.
-        const kits = state.kits.map((k, index) =>
-          index === action.payload.kit ? { spot: otherSpot(state.kits, kit.spot, spawnCount, ctx), availableAt: ctx.time + rules.healthKitRespawnMs } : k,
-        );
-        return withPlayer({ ...state, kits }, ctx.actor, { ...now, health, poisonedAt: null, poisonedBy: null });
+        // The kit is back after the wait; the player's page then puts it in a new place.
+        const kitsReadyAt = me.kitsReadyAt.map((at, index) => (index === action.payload.kit ? ctx.time + rules.healthKitRespawnMs : at));
+        return withPlayer(state, ctx.actor, { ...now, health, poisonedAt: null, poisonedBy: null, kitsReadyAt });
+      }
+      case 'ammo': {
+        if (me === undefined) return state;
+        // The rounds go into the player's own weapon; the room only keeps when the pack is back.
+        const ammoReadyAt = me.ammoReadyAt.map((at, index) => (index === action.payload.pack ? ctx.time + rules.ammoPackRespawnMs : at));
+        return withPlayer(state, ctx.actor, { ...me, ammoReadyAt });
       }
       case 'transform': {
         if (me === undefined) return state;
@@ -270,10 +305,41 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
         const startsAt = Math.min(state.room.startsAt, ctx.time + START_DELAY_MS);
         // Spawn protection counts from the match start, so every player moves with it.
         const players = Object.fromEntries(Object.entries(state.players).map(([id, player]) => [id, { ...player, spawnedAt: startsAt }]));
-        // The kits were made available from the planned start; they move with it.
-        const plannedStart = state.room.startsAt;
-        const kits = state.kits.map((kit) => (kit.availableAt === plannedStart ? { ...kit, availableAt: startsAt } : kit));
-        return { ...state, room: { ...state.room, startsAt }, players, kits };
+        return { ...state, room: { ...state.room, startsAt, startPressed: true }, players };
+      }
+      case 'reopen': {
+        if (state.room === null) return state;
+        const startsAt = ctx.time + rules.lobbyDurationMs;
+        // Players whose page left during the game lose their seat; the others start again from nothing, each on its
+        // own spawn point. Taken in join order so the choice does not depend on how the record was built.
+        const stay = Object.entries(state.players)
+          .filter(([, player]) => player.present)
+          .sort(([, a], [, b]) => a.order - b.order);
+        let next: MatchState = { ...state, players: {} };
+        for (const [id, player] of stay) {
+          next = withPlayer(next, id, {
+            ...player,
+            health: rules.maxHealth,
+            alive: true,
+            kills: 0,
+            deaths: 0,
+            spawnIndex: freeSpawnIndex(next, spawnCount, ctx),
+            spawnedAt: startsAt,
+            diedAt: null,
+            killer: null,
+            // A new count tells every view that the player jumped to a new place.
+            respawns: player.respawns + 1,
+            form: SOLDIER,
+            formSince: 0,
+            formReadyAt: 0,
+            poisonedAt: null,
+            poisonedBy: null,
+            biteReadyAt: 0,
+            ...freshPickups(),
+          });
+        }
+        const room: MatchRoom = { ...state.room, createdAt: ctx.time, startsAt, host: ctx.actor, round: state.room.round + 1, startPressed: false };
+        return { ...next, room };
       }
     }
   }
@@ -282,7 +348,7 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
     id: MATCH_APP_ID,
     version: MATCH_APP_VERSION,
     actions: MATCH_ACTIONS,
-    initialState: () => ({ room: null, players: {}, kits: [] }),
+    initialState: () => ({ room: null, players: {} }),
     validate,
     apply,
     describe(action) {
@@ -299,8 +365,12 @@ export function createMatchApp({ rules, hash }: MatchAppDeps): AppDefinition<Mat
           return `turned into the ${action.payload.to}`;
         case 'pickup':
           return `picked up health kit ${action.payload.kit}`;
+        case 'ammo':
+          return `picked up ammo pack ${action.payload.pack}`;
         case 'start':
           return 'started the match';
+        case 'reopen':
+          return 'opened the room for a new game';
         case 'bite':
           return `bit ${action.payload.target}`;
         case 'succumb':
@@ -330,29 +400,6 @@ function freeSpawnIndex(state: MatchState, count: number, ctx: Context): number 
   for (let i = 0; i < count; i += 1) if (!held.has(i)) free.push(i);
   if (free.length === 0) return ctx.rng.nextInt(count);
   return free[ctx.rng.nextInt(free.length)] ?? 0;
-}
-
-/** `count` kits on distinct random points (a partial shuffle of the point list with the entry's random numbers). */
-function placeKits(count: number, spots: number, availableAt: number, ctx: Context): MatchKit[] {
-  const order = Array.from({ length: spots }, (_, i) => i);
-  const kits: MatchKit[] = [];
-  for (let i = 0; i < Math.min(count, spots); i += 1) {
-    const pick = i + ctx.rng.nextInt(spots - i);
-    const chosen = order[pick] ?? 0;
-    order[pick] = order[i] ?? 0;
-    order[i] = chosen;
-    kits.push({ spot: chosen, availableAt });
-  }
-  return kits;
-}
-
-/** A random point that no kit holds now (the picked-up kit's own point included). The rules keep one free at least. */
-function otherSpot(kits: readonly MatchKit[], current: number, spots: number, ctx: Context): number {
-  const held = new Set(kits.map((k) => k.spot));
-  const free: number[] = [];
-  for (let i = 0; i < spots; i += 1) if (!held.has(i)) free.push(i);
-  if (free.length === 0) return current;
-  return free[ctx.rng.nextInt(free.length)] ?? current;
 }
 
 /** A random spawn point that differs from the previous one whenever the list has more than one. */

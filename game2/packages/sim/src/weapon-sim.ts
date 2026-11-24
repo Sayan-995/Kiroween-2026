@@ -15,10 +15,11 @@ export interface WeaponConfig {
   readonly reloadTicks: number;
 }
 
+/** A soldier starts with 50 rounds: a full magazine of 30 and 20 in reserve. Ammo packs add to the reserve. */
 export const DEFAULT_WEAPON_CONFIG: WeaponConfig = Object.freeze({
   magazineSize: 30,
-  reserveAmmo: 90,
-  infiniteReserve: true,
+  reserveAmmo: 20,
+  infiniteReserve: false,
   fireIntervalTicks: 6,
   reloadTicks: 225,
 });
@@ -50,7 +51,12 @@ export interface WeaponSim {
   step(frame: WeaponFrame): WeaponStep;
   /** Full magazine and reserve, ready to fire, no cooldown. Used after a respawn. The step counter and shot count carry on. */
   reset(): void;
+  /** Adds `rounds` to the reserve (an ammo pack). The next reload, or the next pull of an empty trigger, takes from it. */
+  addReserve(rounds: number): void;
 }
+
+/** The reserve never holds more than this, however many packs are picked up. */
+export const MAX_RESERVE = 5000;
 
 export interface WeaponConfigError {
   readonly key: string;
@@ -140,6 +146,10 @@ export function createWeaponSim(config: WeaponConfig): WeaponSim {
     step,
     reset() {
       state = fresh(state.tick, state.shotsFired);
+    },
+    addReserve(rounds) {
+      if (!(rounds > 0)) return;
+      state = Object.freeze({ ...state, reserve: Math.min(MAX_RESERVE, state.reserve + Math.floor(rounds)) });
     },
   };
 }

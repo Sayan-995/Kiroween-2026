@@ -74,7 +74,7 @@ export function createBiteAttack(deps: BiteAttackDeps): BiteAttack {
       const bite = registry.spec(sim.form).bite;
       const actors = deps.actors();
       if (bite === undefined || actors === undefined) return undefined;
-      return reached(actors, bite, feet, { x: -Math.sin(yaw), y: 0, z: -Math.cos(yaw) }, bite.reach + lungeLength(registry, sim, bite));
+      return reached(actors, bite, feet, { x: -Math.sin(yaw), y: 0, z: -Math.cos(yaw) }, bite.reach + (sim.biteAim ?? lungeLength(registry, sim, bite)));
     },
   };
 }

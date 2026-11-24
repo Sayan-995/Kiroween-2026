@@ -22,6 +22,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createActorRegistry } from './actors/actor-registry.js';
 import type { ActorRegistry } from './actors/actor-registry.js';
 import { createFormSounds } from './audio/form-sounds.js';
+import { createOthersSounds } from './audio/others-sounds.js';
 import { createSoundDirector } from './audio/sound-director.js';
 import type { SoundPlayer } from './audio/sound-player.js';
 import { createChaseCamera } from './camera/chase-camera.js';
@@ -550,8 +551,17 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
           : { waterSurfaceAt: (x, z) => scenery?.waterSurfaceAt(x, z), insideCanopy: (x, y, z) => scenery?.insideCanopy(x, y, z) === true },
     });
     sound.setLoop('ambience', true);
-    // The animals' own sounds (the snake's slither, bite and hiss), for the local player and the others nearby.
+    // The animals' own sounds (the snake's slither, bite and hiss) for the local player.
     const formSounds = createFormSounds(sound);
+    // Every other character's sounds (other players, the NPC), from its stance, as loud as its distance allows.
+    const othersSounds = createOthersSounds({
+      player: sound,
+      stepSeconds: 1 / movementConfig.fixedStepHz,
+      reloadSeconds: weaponConfig.reloadTicks / movementConfig.fixedStepHz,
+      walkSpeed: movementConfig.moveSpeed,
+      sprintSpeed: movementConfig.sprintSpeed,
+    });
+    const listenerForward = new Vector3();
     let muted = false;
     const unlockSound = (): void => {
       sound.resume();
@@ -764,7 +774,8 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       const spec = forms.spec(sim.form);
       const bite = spec.bite;
       if (bite === undefined) return undefined;
-      const reach = spec.ground.sprintSpeed * bite.lungeSeconds + bite.reach;
+      // While Space is held the ring shows the aimed strike, which W and S move; otherwise the plain bite.
+      const reach = (sim.biteAim ?? spec.ground.sprintSpeed * bite.lungeSeconds) + bite.reach;
       markerFrom.x = feet.x - Math.sin(rig.yaw) * reach;
       markerFrom.y = feet.y + 1.5;
       markerFrom.z = feet.z - Math.cos(rig.yaw) * reach;
@@ -820,7 +831,8 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     let pendingTransform = false;
     /** The animal the wheel picked, turned into on the next step. Only used when the T key changes the form here (offline). */
     let pickedTransform = false;
-    // T as the soldier opens a ring of animals; letting go of T changes into the lit one. The view stays still while it is open.
+    // T as the soldier opens a ring of animals that stays open until one is picked: a click on the lit one, or 1, 2, 3
+    // for the eagle, the snake and Kong. The view stays still while it is open.
     const wheelView = createAnimalWheelView(doc, deps.hudRoot);
     const wheel = createAnimalWheel({
       win,
@@ -895,6 +907,8 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       last = now;
       if (doc.hidden) return;
       frameTimer.beginFrame();
+      // The arrow keys turn the view as the mouse does, before this frame's steps read the heading.
+      rig.steer(deltaSeconds);
 
       const plan = accumulator.advance(deltaSeconds);
       for (let i = 0; i < plan.steps; i += 1) {
@@ -903,7 +917,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
         const raw = input.sample(rig.yaw, stepSpec.view === 'chase' ? chaseAimPitch(current.position) : rig.pitch);
         // The T press that opened the wheel belongs to the wheel; the animal it picked asks for the change of form instead.
         const openedWheel = raw.transform && wheel.takeOpeningPress();
-        const sampled: InputFrame = { ...raw, transform: (raw.transform && !openedWheel) || pickedTransform, fire: raw.fire && !wheel.isOpen };
+        const sampled: InputFrame = { ...raw, transform: (raw.transform && !openedWheel) || pickedTransform, fire: raw.fire && !wheel.holdsFire };
         pickedTransform = false;
         // In a match the T key is a request to the room; the form changes when the mode says so.
         const modeDecides = mode.transformsBy === 'mode';
@@ -929,7 +943,8 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
         const weaponStep = weapon.step(spec.canFire ? stepInput : { ...stepInput, fire: false, reload: false, aim: false });
         weaponState = weaponStep.state;
         for (const event of weaponStep.events) handleWeaponEvent(event, current);
-        if (actors !== undefined) handleActorEvents(actors.step());
+        const actorEvents = actors.step();
+        handleActorEvents(actorEvents);
         diveAttack.step(previous, current);
         biteAttack.step(previous, current);
         if (slamAttack.step(current)) shakeLeft = SHAKE_SECONDS;
@@ -938,7 +953,15 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
         pendingTransform = modeStep.transform === true;
         director.step({ previous, current, frame: stepInput, weaponEvents: weaponStep.events, form: sim.form, motion: sim.motion });
         formSounds.stepLocal({ form: sim.form, motion: sim.motion, current });
-        formSounds.stepOthers(actors.snapshots(), mode.selfId, current.position);
+        // The player hears from where it stands, facing where the view looks (first person or from behind).
+        camera.getWorldDirection(listenerForward);
+        othersSounds.step({
+          snapshots: actors.snapshots(),
+          events: actorEvents,
+          selfId: mode.selfId,
+          shown: (id) => actors.shown(id),
+          listener: { position: current.position, forward: { x: listenerForward.x, z: listenerForward.z } },
+        });
       }
       // While a jump charges, A and D turn Kong to aim it: the view turns with him, so the marker stays ahead.
       if (sim.jumpCharge !== undefined && current.grounded) {

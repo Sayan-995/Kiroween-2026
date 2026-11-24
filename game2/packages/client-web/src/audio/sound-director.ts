@@ -43,19 +43,19 @@ export interface SoundDirector {
 const WALK_MIN_SPEED = 0.5;
 const SPRINT_MIN_SPEED = 1;
 /** Length of the reloadBolt clip (two clicks), which plays so that it ends together with the reload. */
-const RELOAD_BOLT_SECONDS = 0.8;
+export const RELOAD_BOLT_SECONDS = 0.8;
 /** The step sounds never play slower than this or faster than that, compared with their normal speed. Slower also means lower in pitch. */
-const MIN_STEP_RATE = 0.6;
-const MAX_STEP_RATE = 1.1;
+export const MIN_STEP_RATE = 0.6;
+export const MAX_STEP_RATE = 1.1;
 /** Shorter hops are ground-snapping on slopes, not a landing. */
-const LANDING_MIN_AIR_SECONDS = 0.15;
-const LANDING_MIN_FALL_SPEED = 3;
+export const LANDING_MIN_AIR_SECONDS = 0.15;
+export const LANDING_MIN_FALL_SPEED = 3;
 /** Fall speed (m/s) at which the landing is at full volume, and the quietest landing that is played. */
-const LANDING_FULL_FALL_SPEED = 12;
-const LANDING_MIN_VOLUME = 0.4;
-const EAGLE_FORM: FormId = 'eagle';
+export const LANDING_FULL_FALL_SPEED = 12;
+export const LANDING_MIN_VOLUME = 0.4;
+export const EAGLE_FORM: FormId = 'eagle';
 /** Plays the wing beats of the recording (0.687 s apart) as fast as the flap animation (0.8 s per beat). */
-const WINGS_RATE = 0.687 / 0.8;
+export const WINGS_RATE = 0.687 / 0.8;
 /** The water sound plays while the eagle's feet are no higher than this above the water surface (m), and not deeper than WATER_SKIM_BELOW under it. */
 const WATER_SKIM_HEIGHT = 3;
 const WATER_SKIM_BELOW = 1;

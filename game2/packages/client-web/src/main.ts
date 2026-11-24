@@ -160,6 +160,30 @@ function showProblem(title: string, lines: readonly string[]): void {
 const describe = (errors: readonly ConfigError[]): readonly string[] => errors.map((e) => `${e.key}: ${e.message}`);
 
 const NAME_KEY = 'game2.displayName';
+/** Set once the player has seen the How to play guide, so it opens by itself only on a first visit. */
+const GUIDE_SEEN_KEY = 'game2.guideSeen';
+
+/** The guide opens by itself on Home until it has been seen once (`?guide=1` always opens it). Storage errors are ignored. */
+function firstVisitGuide(): { readonly autoOpen: boolean; readonly onSeen: () => void } {
+  let seen = false;
+  try {
+    seen = localStorage.getItem(GUIDE_SEEN_KEY) !== null;
+  } catch {
+    /* no storage: treat as seen, so it never nags */
+    seen = true;
+  }
+  const asked = new URLSearchParams(location.search).get('guide') === '1';
+  return {
+    autoOpen: asked || !seen,
+    onSeen: () => {
+      try {
+        localStorage.setItem(GUIDE_SEEN_KEY, '1');
+      } catch {
+        /* kept for this visit only */
+      }
+    },
+  };
+}
 
 /** Everything the online modes need from the config files, or undefined after the problem was shown. */
 interface OnlineConfig {
@@ -354,6 +378,7 @@ function createModeChooser(progress: LoadProgress, entrance: EntranceLink): Mode
         reducedMotion: entrance.reducedMotion,
         hudRoot: entrance.hudRoot,
         panels: lazyPanels(entrance),
+        guide: firstVisitGuide(),
       });
       entrance.screen = screen;
       if (entrance.backdropReady) screen.backdropReady();
@@ -423,8 +448,9 @@ function enterRoom(session: MatchSession, online: OnlineConfig, progress: LoadPr
   let stopFollowing: (() => void) | undefined;
   // Leaving goes back to Home; the game disposes the mode, which closes the session and removes the lobby.
   let leave: () => void = () => undefined;
-  if (phaseOf(session.view(), session.serverNow()) === 'lobby') {
-    lobby = createLobbyScreen(document, {
+  // Also used when the host opens the room again for a new game after the end.
+  const newLobby = (): LobbyScreen =>
+    createLobbyScreen(document, {
       session,
       every: (ms, callback) => {
         const handle = window.setInterval(callback, ms);
@@ -437,11 +463,13 @@ function enterRoom(session: MatchSession, online: OnlineConfig, progress: LoadPr
       },
       onLeave: () => leave(),
     });
+  if (phaseOf(session.view(), session.serverNow()) === 'lobby') {
+    lobby = newLobby();
     stopFollowing = progress.follow(lobby);
   } else {
     onNoLobby?.();
   }
-  const chosen = withLeave(createMatchMode({ session, net: online.config.net, ui: online.config.ui, weapons: online.weapons, lobby, onLeave: () => leave() }), () => {
+  const chosen = withLeave(createMatchMode({ session, net: online.config.net, ui: online.config.ui, weapons: online.weapons, lobby, newLobby, onLeave: () => leave() }), () => {
     stopFollowing?.();
     forgetRoomInAddress();
   });

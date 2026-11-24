@@ -49,7 +49,7 @@ function bandWedgePath(cx: number, cy: number, inner: number, outer: number, sta
   ].join(' ');
 }
 
-/** The ring of animals that opens while T is held: a donut split into equal wedges, the band of the picked one lit green. */
+/** The ring of animals that T opens: a donut split into equal wedges, the band of the picked one lit green. */
 export function createAnimalWheelView(doc: Document, parent: HTMLElement): AnimalWheelView {
   const size = WHEEL_RADIUS_PX * 2 + 24;
   const cx = size / 2;
