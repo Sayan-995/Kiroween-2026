@@ -319,10 +319,12 @@ try {
   check('the eagle can be hit and loses the same health', shotAtEagle.ok, shotAtEagle.reason ?? '');
   const twice = await alice.requestTransform('eagle');
   check('turning into the form one already has is refused', !twice.ok && twice.reason === REFUSALS.sameForm, twice.reason ?? '');
+  // Half of the form is used when she changes back, so only half of the cooldown is left.
+  skew.ms += rules.maxFormMs / 2;
   const back = await alice.requestTransform('soldier');
   await waitFor(() => formOf(alice, 'alice')?.form === 'soldier', 'alice to be the soldier');
   const cooling = await alice.requestTransform('eagle');
-  check('changing back early is allowed, then the cooldown refuses the next transformation', back.ok && !cooling.ok && cooling.reason === formNotReady(rules.formCooldownMs), cooling.reason ?? '');
+  check('changing back early is allowed, then half the cooldown (half the form used) refuses the next transformation', back.ok && !cooling.ok && /^Transform ready in [89] s\.$/.test(cooling.reason ?? ''), cooling.reason ?? '');
   skew.ms += rules.formCooldownMs + 100;
   const again2 = await alice.requestTransform('eagle');
   skew.ms += rules.maxFormMs + 100;

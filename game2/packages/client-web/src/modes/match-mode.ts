@@ -285,6 +285,9 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
     return true;
   };
 
+  /** How full the animal bar was when the form was last seen, so a cooldown after an early return continues from there. */
+  let lastFormFill = 0;
+
   const formTimerState = (): FormTimerState => {
     const view = session.view();
     const self = view.self;
@@ -292,9 +295,12 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
     if (self === undefined || now === undefined || animal === undefined || !self.alive || phaseOf(view, now) === 'lobby') return { kind: 'hidden' };
     const form = effectiveForm(self, now);
     if (form !== SOLDIER_FORM && self.formEndsAt !== null) {
-      return { kind: 'active', form, secondsLeft: (self.formEndsAt - now) / 1000, totalSeconds: session.rules.maxFormMs / 1000 };
+      const secondsLeft = (self.formEndsAt - now) / 1000;
+      lastFormFill = Math.max(0, Math.min(1, secondsLeft / (session.rules.maxFormMs / 1000)));
+      return { kind: 'active', form, secondsLeft, totalSeconds: session.rules.maxFormMs / 1000 };
     }
-    if (now < self.formReadyAt) return { kind: 'cooldown', secondsLeft: (self.formReadyAt - now) / 1000, totalSeconds: session.rules.formCooldownMs / 1000 };
+    if (now < self.formReadyAt) return { kind: 'cooldown', secondsLeft: (self.formReadyAt - now) / 1000, totalSeconds: (session.rules.formCooldownMs * (1 - lastFormFill)) / 1000, startFill: lastFormFill };
+    lastFormFill = 0;
     return { kind: 'ready', form: animal };
   };
 
@@ -544,10 +550,15 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
         context.hud.showNotice('No animal form in this match', 2);
         return;
       }
+      // The animal bar is still refilling: the press does nothing, with no message, and nothing is asked of the room.
+      if (to !== SOLDIER_FORM && now !== undefined && now < self.formReadyAt) return;
       transformRequested = true;
       void session.requestTransform(to).then((outcome) => {
         transformRequested = false;
-        if (!outcome.ok) ctx?.hud.showNotice(outcome.reason ?? 'You cannot transform now', 2);
+        if (outcome.ok) return;
+        // The room's clock said not yet (a few milliseconds of clock difference): no text either.
+        if (outcome.reason?.startsWith('Transform ready in') === true) return;
+        ctx?.hud.showNotice(outcome.reason ?? 'You cannot transform now', 2);
       });
     },
 
@@ -565,7 +576,7 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
 
     keyHint(spec) {
       if (spec.id !== SOLDIER_FORM) return `${spec.keyHint}  T soldier  Tab scores  L board`;
-      return `${spec.keyHint}  T animals (1 eagle, 2 snake, 3 Kong)  Tab scores  L board`;
+      return `${spec.keyHint}  Hold T animals (1 eagle, 2 snake, 3 Kong)  Tab scores  L board`;
     },
 
     onActorEvents() {
