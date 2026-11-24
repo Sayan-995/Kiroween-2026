@@ -565,7 +565,7 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
 
     keyHint(spec) {
       if (spec.id !== SOLDIER_FORM) return `${spec.keyHint}  T soldier  Tab scores  L board`;
-      return `${spec.keyHint}  T animals (1 eagle, 2 snake, 3 Kong)  Tab scores  L board`;
+      return `${spec.keyHint}  Hold T animals (1 eagle, 2 snake, 3 Kong)  Tab scores  L board`;
     },
 
     onActorEvents() {

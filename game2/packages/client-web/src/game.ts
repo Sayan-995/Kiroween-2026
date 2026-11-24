@@ -186,7 +186,6 @@ function groundAtCenter(world: PhysicsWorld, bounds: Bounds3): number {
 export async function startGame(deps: GameDeps): Promise<GameHandle | undefined> {
   const { win, doc, canvas, clock, movementConfig } = deps;
   const options = deps.options ?? DEFAULT_CLIENT_OPTIONS;
-  const weaponConfig = DEFAULT_WEAPON_CONFIG;
   const hud = createHud(doc, deps.hudRoot);
   // The forms (soldier, eagle, ...) and their numbers. A bad config leaves only the soldier and says why.
   const loadedForms = loadForms(movementConfig);
@@ -350,7 +349,6 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     renderer.dispose();
     return undefined;
   }
-  const weapon = createWeaponSim(weaponConfig);
 
   // Look of the world: sky, haze, sun and shadows, ground and foliage materials, scattered plants. The game plays without it.
   deps.loader?.setProgress(0.66, stageNameAt(0.66), 'Generating dynamic atmospheric haze, sun shadows & flora...');
@@ -515,6 +513,9 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
    */
   const runSession = async (chosen: ChosenMode): Promise<() => void> => {
     const mode = chosen.mode;
+    // Practice has no ammo packs to find, so its reserve never runs out; a match starts with 50 rounds and packs.
+    const weaponConfig = mode.name === 'offline' ? { ...DEFAULT_WEAPON_CONFIG, infiniteReserve: true } : DEFAULT_WEAPON_CONFIG;
+    const weapon = createWeaponSim(weaponConfig);
     // Bodies that lie along the ground (the snake) find it with a short ray straight down on the collision mesh.
     const probeFrom = { x: 0, y: 0, z: 0 };
     const down = { x: 0, y: -1, z: 0 };
@@ -831,8 +832,8 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     let pendingTransform = false;
     /** The animal the wheel picked, turned into on the next step. Only used when the T key changes the form here (offline). */
     let pickedTransform = false;
-    // T as the soldier opens a ring of animals that stays open until one is picked: a click on the lit one, or 1, 2, 3
-    // for the eagle, the snake and Kong. The view stays still while it is open.
+    // T as the soldier opens a ring of animals while it is held; letting go of T changes into the lit one (or 1, 2, 3 pick the
+    // eagle, the snake and Kong at once). The view stays still while it is open.
     const wheelView = createAnimalWheelView(doc, deps.hudRoot);
     const wheel = createAnimalWheel({
       win,
@@ -917,7 +918,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
         const raw = input.sample(rig.yaw, stepSpec.view === 'chase' ? chaseAimPitch(current.position) : rig.pitch);
         // The T press that opened the wheel belongs to the wheel; the animal it picked asks for the change of form instead.
         const openedWheel = raw.transform && wheel.takeOpeningPress();
-        const sampled: InputFrame = { ...raw, transform: (raw.transform && !openedWheel) || pickedTransform, fire: raw.fire && !wheel.holdsFire };
+        const sampled: InputFrame = { ...raw, transform: (raw.transform && !openedWheel) || pickedTransform, fire: raw.fire && !wheel.isOpen };
         pickedTransform = false;
         // In a match the T key is a request to the room; the form changes when the mode says so.
         const modeDecides = mode.transformsBy === 'mode';
@@ -1076,6 +1077,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       });
 
       // The ring in the badge: full when the form's attack is ready, empty right after it, filling again with the cooldown.
+      (window as unknown as Record<string, unknown>).__dbg = { sim, lastFrame, dive: view.dive !== undefined, fa: mode.formAttacks, form: sim.form };
       const attackCooldown = view.dive !== undefined && mode.formAttacks ? sim.diveCooldown : view.bite !== undefined ? sim.biteCooldown : undefined;
       playerPanel.setAttackMeter(attackCooldown === undefined ? undefined : attackCooldown.ticksTotal > 0 ? 1 - attackCooldown.ticksLeft / attackCooldown.ticksTotal : 1);
       // The ring shows where Space bites: red when a character is in reach, amber while the bite is not ready.
