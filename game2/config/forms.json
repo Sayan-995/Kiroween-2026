@@ -72,7 +72,7 @@
       "canFire": false,
       "aimHeightRatio": 0.35,
       "locomotion": "walker",
-      "keyHint": "WASD slither  Shift fast  Space bite (aim with the mouse)",
+      "keyHint": "WASD slither  Shift fast  Space bite  Hold Space + W/S aim strike, release to bite",
       "asset": {
         "folder": "animals/Snake",
         "model": "exported-model.glb",
@@ -90,7 +90,15 @@
         "maxStepHeight": 0.2,
         "snapToGroundDistance": 0.25
       },
-      "bite": { "cooldownSeconds": 6, "damage": 10, "venomPerSecond": 5, "lungeSeconds": 0.35, "reach": 1.1, "heightRatio": 0.3 },
+      "bite": {
+        "cooldownSeconds": 6,
+        "damage": 10,
+        "venomPerSecond": 5,
+        "lungeSeconds": 0.35,
+        "reach": 1.1,
+        "heightRatio": 0.3,
+        "charge": { "maxLungeMeters": 6, "aimSpeed": 4 }
+      },
       "chase": { "distance": 3.2, "height": 1.1, "groundDistance": 3, "groundHeight": 1, "groundMaxPitchDeg": -14, "followSeconds": 0.12, "lagSeconds": 0.12 }
     },
     "kong": {

@@ -64,6 +64,8 @@ export interface FormedPlayerSim extends PlayerSim {
   readonly biteDirection: Vec3 | undefined;
   /** The running bite reached a target and hits nothing more. */
   endBite(): void;
+  /** While the bite key is held past a tap: metres the aimed strike's lunge will carry the head; undefined otherwise. */
+  readonly biteAim: number | undefined;
   /** The result of the last transform request since this was last called (it clears it), or undefined when there was none. */
   takeTransformResult(): TransformResult | undefined;
 }
@@ -213,6 +215,9 @@ export function createFormedPlayerSim(deps: FormedPlayerSimDeps): FormedPlayerSi
     },
     get biteDirection(): Vec3 | undefined {
       return active.biteDirection;
+    },
+    get biteAim(): number | undefined {
+      return active.biteAim;
     },
     endBite(): void {
       active.endBite();

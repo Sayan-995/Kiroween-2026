@@ -86,6 +86,18 @@ export interface BiteConfig {
   readonly reach: number;
   /** Height of the bite above the ground, as a share of the form's height. */
   readonly heightRatio: number;
+  /** Holding the key aims a longer strike, as Kong aims his leap. Without it every press is the plain bite. */
+  readonly charge?: BiteChargeConfig;
+}
+
+/**
+ * Holding the bite key past a tap aims the strike: the body stands still facing where the player looks, the strike
+ * starts at the plain bite's length, and W and S move it farther and closer at `aimSpeed` m/s, up to `maxLungeMeters`
+ * of lunge. Letting go strikes: the lunge runs at sprint speed for as long as that distance takes. A tap is the plain bite.
+ */
+export interface BiteChargeConfig {
+  readonly maxLungeMeters: number;
+  readonly aimSpeed: number;
 }
 
 /**
@@ -286,7 +298,14 @@ const biteSchema = z.strictObject({
   lungeSeconds: positive(5),
   reach: positive(10),
   heightRatio: z.number().min(0).max(1),
+  charge: z.strictObject({ maxLungeMeters: positive(50), aimSpeed: positive(100) }).optional(),
 });
+
+/** The bite as read from the file, without an absent charge written as `undefined`. */
+function freezeBite(data: z.infer<typeof biteSchema>): BiteConfig {
+  const { charge, ...rest } = data;
+  return Object.freeze({ ...rest, ...(charge === undefined ? {} : { charge: Object.freeze({ ...charge }) }) });
+}
 
 const slamSchema = z.strictObject({ damage: positive(100000), radius: positive(20) });
 
@@ -399,7 +418,7 @@ export function resolveFormsConfig(raw: unknown, soldierGround: MovementConfig):
         ...(data.jumpCharge ? { jumpCharge: Object.freeze({ ...data.jumpCharge }) } : {}),
         ...(data.flight ? { flight: Object.freeze({ ...data.flight }) } : {}),
         ...(data.dive ? { dive: Object.freeze({ ...data.dive }) } : {}),
-        ...(data.bite ? { bite: Object.freeze({ ...data.bite }) } : {}),
+        ...(data.bite ? { bite: freezeBite(data.bite) } : {}),
         ...(data.slam ? { slam: Object.freeze({ ...data.slam }) } : {}),
         ...(data.chase ? { chase: Object.freeze({ ...data.chase }) } : {}),
         ...(data.asset

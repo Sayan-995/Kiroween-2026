@@ -560,7 +560,7 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
 
     keyHint(spec) {
       if (spec.id !== SOLDIER_FORM) return `${spec.keyHint.replace(/\s*LMB dive/, '')}  T soldier  Tab scores`;
-      return `${spec.keyHint}  Hold T animals  Tab scores`;
+      return `${spec.keyHint}  T animals (1 eagle, 2 snake, 3 Kong)  Tab scores`;
     },
 
     onActorEvents() {

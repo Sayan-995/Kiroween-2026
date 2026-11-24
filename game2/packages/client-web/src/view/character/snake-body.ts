@@ -25,8 +25,11 @@ const SNAKE_RIG = {
 
 /** The chain from the head to the tip of the tail, in order. Every one of them is kept above the ground. */
 const CHAIN_BONES: readonly string[] = ['head', 'neck', ...Array.from({ length: 20 }, (_, i) => `tail${String(i + 1).padStart(2, '0')}`), 'tail_tip'];
-/** How long the strike is shown, in seconds (the clip is played at the speed that fits). */
-const BITE_PLAY_SECONDS = 0.6;
+/**
+ * How long the strike is shown, in seconds (the clip is played at the speed that fits). Slow enough to read: the rear-up,
+ * the strike and the pull-back each get time, and it outlasts the longest aimed lunge (6 m at 5 m/s, 1.2 s).
+ */
+const BITE_PLAY_SECONDS = 1.3;
 /** Steepest slope the body tilts to, in radians. */
 const MAX_TILT = 0.7;
 /** Seconds the tilt takes to follow the ground. */

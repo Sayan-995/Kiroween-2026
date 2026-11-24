@@ -29,11 +29,26 @@ export interface FppCamera {
   setLookScale(scale: number): void;
   /** Puts the camera at the eyes of a character standing at `feet`. */
   update(camera: PerspectiveCamera, feet: Vec3, deltaSeconds: number): void;
+  /**
+   * Turns the view by the arrow keys held, for `deltaSeconds`. Call once per frame, in every view (first person or
+   * from behind), before the input is sampled. Works with or without the pointer locked; not while the look is frozen.
+   */
+  steer(deltaSeconds: number): void;
 }
 
 const DEG_TO_RAD = Math.PI / 180;
 /** How fast the kick fades, per second. */
 const KICK_DECAY = 9;
+/** Arrow keys turn the view this fast (radians per second): left and right about 130°/s, up and down about 80°/s. */
+const ARROW_YAW_RATE = 2.3;
+const ARROW_PITCH_RATE = 1.4;
+const ARROW_CODES: readonly string[] = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
+
+function isEditable(target: EventTarget | null): boolean {
+  const element = target as { tagName?: string; isContentEditable?: boolean } | null;
+  const tag = element?.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || element?.isContentEditable === true;
+}
 
 export function createFppCamera(canvas: HTMLCanvasElement, doc: Document, options: ClientOptions, hooks: FppCameraHooks): FppCamera {
   const pitchLimit = options.pitchLimitDeg * DEG_TO_RAD;
@@ -65,6 +80,25 @@ export function createFppCamera(canvas: HTMLCanvasElement, doc: Document, option
   const onLockChange = (): void => hooks.onLockChange(isLocked());
   const onLockError = (): void => hooks.onLockError();
 
+  /** Arrow keys held now. Only while the game itself has the keyboard: not in a text field or on a focused button or slider. */
+  const arrows = new Set<string>();
+  const gameHasKeys = (target: EventTarget | null): boolean => {
+    if (isEditable(target)) return false;
+    const active = doc.activeElement;
+    return isLocked() || active === null || active === doc.body || active === canvas;
+  };
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (!ARROW_CODES.includes(event.code) || !gameHasKeys(event.target)) return;
+    // The page must not scroll.
+    event.preventDefault();
+    arrows.add(event.code);
+  };
+  const onKeyUp = (event: KeyboardEvent): void => {
+    arrows.delete(event.code);
+  };
+  const clearArrows = (): void => arrows.clear();
+  const win = doc.defaultView;
+
   return {
     get yaw(): number {
       return yaw;
@@ -82,6 +116,9 @@ export function createFppCamera(canvas: HTMLCanvasElement, doc: Document, option
       doc.addEventListener('pointerlockchange', onLockChange);
       doc.addEventListener('pointerlockerror', onLockError);
       canvas.addEventListener('click', onClick);
+      win?.addEventListener('keydown', onKeyDown);
+      win?.addEventListener('keyup', onKeyUp);
+      win?.addEventListener('blur', clearArrows);
     },
     dispose(): void {
       if (!attached) return;
@@ -90,6 +127,20 @@ export function createFppCamera(canvas: HTMLCanvasElement, doc: Document, option
       doc.removeEventListener('pointerlockchange', onLockChange);
       doc.removeEventListener('pointerlockerror', onLockError);
       canvas.removeEventListener('click', onClick);
+      win?.removeEventListener('keydown', onKeyDown);
+      win?.removeEventListener('keyup', onKeyUp);
+      win?.removeEventListener('blur', clearArrows);
+      clearArrows();
+    },
+    steer(deltaSeconds): void {
+      if (lookFrozen || arrows.size === 0 || !(deltaSeconds > 0)) return;
+      // Capped, so a long frame (a hitch while loading) does not spin the view.
+      const seconds = Math.min(deltaSeconds, 0.1);
+      const turn = (arrows.has('ArrowLeft') ? 1 : 0) - (arrows.has('ArrowRight') ? 1 : 0);
+      const tilt = (arrows.has('ArrowUp') ? 1 : 0) - (arrows.has('ArrowDown') ? 1 : 0);
+      // Left turns left (yaw grows, as with the mouse moving left); up looks up. A zoomed view turns slower, like the mouse.
+      yaw += turn * ARROW_YAW_RATE * lookScale * seconds;
+      pitch = Math.min(pitchLimit, Math.max(-pitchLimit, pitch + tilt * ARROW_PITCH_RATE * lookScale * seconds));
     },
     kick(pitchRad: number): void {
       punch += pitchRad;

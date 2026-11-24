@@ -768,7 +768,8 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       const spec = forms.spec(sim.form);
       const bite = spec.bite;
       if (bite === undefined) return undefined;
-      const reach = spec.ground.sprintSpeed * bite.lungeSeconds + bite.reach;
+      // While Space is held the ring shows the aimed strike, which W and S move; otherwise the plain bite.
+      const reach = (sim.biteAim ?? spec.ground.sprintSpeed * bite.lungeSeconds) + bite.reach;
       markerFrom.x = feet.x - Math.sin(rig.yaw) * reach;
       markerFrom.y = feet.y + 1.5;
       markerFrom.z = feet.z - Math.cos(rig.yaw) * reach;
@@ -819,7 +820,8 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     let pendingTransform = false;
     /** The animal the wheel picked, turned into on the next step. Only used when the T key changes the form here (offline). */
     let pickedTransform = false;
-    // T as the soldier opens a ring of animals; letting go of T changes into the lit one. The view stays still while it is open.
+    // T as the soldier opens a ring of animals that stays open until one is picked: a click on the lit one, or 1, 2, 3
+    // for the eagle, the snake and Kong. The view stays still while it is open.
     const wheelView = createAnimalWheelView(doc, deps.hudRoot);
     const wheel = createAnimalWheel({
       win,
@@ -893,6 +895,8 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       last = now;
       if (doc.hidden) return;
       frameTimer.beginFrame();
+      // The arrow keys turn the view as the mouse does, before this frame's steps read the heading.
+      rig.steer(deltaSeconds);
 
       const plan = accumulator.advance(deltaSeconds);
       for (let i = 0; i < plan.steps; i += 1) {
@@ -901,7 +905,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
         const raw = input.sample(rig.yaw, stepSpec.view === 'chase' ? chaseAimPitch(current.position) : rig.pitch);
         // The T press that opened the wheel belongs to the wheel; the animal it picked asks for the change of form instead.
         const openedWheel = raw.transform && wheel.takeOpeningPress();
-        const sampled: InputFrame = { ...raw, transform: (raw.transform && !openedWheel) || pickedTransform, fire: raw.fire && !wheel.isOpen };
+        const sampled: InputFrame = { ...raw, transform: (raw.transform && !openedWheel) || pickedTransform, fire: raw.fire && !wheel.holdsFire };
         pickedTransform = false;
         // In a match the T key is a request to the room; the form changes when the mode says so.
         const modeDecides = mode.transformsBy === 'mode';

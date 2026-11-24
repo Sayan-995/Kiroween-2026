@@ -114,7 +114,7 @@ export function createOfflineMode(): GameMode {
     },
 
     keyHint(spec: FormSpec) {
-      const next = spec.id === SOLDIER_FORM ? '  Hold T animals' : '  T soldier';
+      const next = spec.id === SOLDIER_FORM ? '  T animals (1 eagle, 2 snake, 3 Kong)' : '  T soldier';
       return `${spec.keyHint}${next}  N respawn NPC`;
     },
 

@@ -302,6 +302,7 @@ export function createFlier(deps: LocomotionDeps): Locomotion {
     },
     biteActive: false,
     biteDirection: undefined,
+    biteAim: undefined,
     endBite(): void {},
     step(input: InputFrame): PlayerState {
       switch (phase) {
