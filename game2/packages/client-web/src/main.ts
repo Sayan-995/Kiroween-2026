@@ -417,8 +417,9 @@ function enterRoom(session: MatchSession, online: OnlineConfig, progress: LoadPr
   let stopFollowing: (() => void) | undefined;
   // Leaving goes back to Home; the game disposes the mode, which closes the session and removes the lobby.
   let leave: () => void = () => undefined;
-  if (phaseOf(session.view(), session.serverNow()) === 'lobby') {
-    lobby = createLobbyScreen(document, {
+  // Also used when the host opens the room again for a new game after the end.
+  const newLobby = (): LobbyScreen =>
+    createLobbyScreen(document, {
       session,
       every: (ms, callback) => {
         const handle = window.setInterval(callback, ms);
@@ -431,11 +432,13 @@ function enterRoom(session: MatchSession, online: OnlineConfig, progress: LoadPr
       },
       onLeave: () => leave(),
     });
+  if (phaseOf(session.view(), session.serverNow()) === 'lobby') {
+    lobby = newLobby();
     stopFollowing = progress.follow(lobby);
   } else {
     onNoLobby?.();
   }
-  const chosen = withLeave(createMatchMode({ session, net: online.config.net, ui: online.config.ui, weapons: online.weapons, lobby, onLeave: () => leave() }), () => {
+  const chosen = withLeave(createMatchMode({ session, net: online.config.net, ui: online.config.ui, weapons: online.weapons, lobby, newLobby, onLeave: () => leave() }), () => {
     stopFollowing?.();
     forgetRoomInAddress();
   });

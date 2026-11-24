@@ -20,8 +20,15 @@ export interface MatchRoomView {
   readonly startsAt: number;
   /** End of the match: from then on the scores are final. */
   readonly endsAt: number;
-  /** The player who created the room. */
+  /** The player who created the room, or who opened it again for the current game. */
   readonly host: ActorId;
+  /** 1 for the first game in the room, then one more each time the room is opened again. A change means a new lobby. */
+  readonly round: number;
+  /**
+   * Who may open the room for a new game once this one is over: the host, or the first player still in the room when
+   * the host's page has left. Undefined when nobody is in.
+   */
+  readonly reopener: ActorId | undefined;
 }
 
 /** One player as the shared match state describes it. */
@@ -57,21 +64,23 @@ export interface MatchPlayerView {
   readonly biteReadyAt: number;
 }
 
-/** A health kit on the island. Ground position in metres; the game puts it on the ground there. */
-export interface MatchKitView {
-  /** What `requestPickup` takes. */
-  readonly id: number;
-  readonly x: number;
-  readonly z: number;
-  /** Server time from which it can be picked up; until then it is not drawn. */
-  readonly availableAt: number;
+/**
+ * The local player's own health kits and ammo packs. Nobody else sees or takes them. The room only says when each one is
+ * back; the game decides where it lies (closer the less health or ammo is left) and when it is near enough to take.
+ */
+export interface OwnPickupsView {
+  /** Server time from which each kit can be taken. The index is what `requestPickup` takes. */
+  readonly kitsReadyAt: readonly number[];
+  /** Server time from which each ammo pack can be taken. The index is what `requestAmmoPickup` takes. */
+  readonly ammoReadyAt: readonly number[];
 }
 
 export interface MatchView {
   /** Sequence number of the newest log entry applied. */
   readonly seq: number;
   readonly players: readonly MatchPlayerView[];
-  readonly kits: readonly MatchKitView[];
+  /** The local player's own kits and packs, or undefined while it is not in the match. */
+  readonly pickups: OwnPickupsView | undefined;
   /** The local player, or undefined while it is not in the match. */
   readonly self: MatchPlayerView | undefined;
   /** The room, or undefined until it has been created. */
@@ -94,6 +103,15 @@ export interface MatchRulesView {
   readonly biteCooldownMs: number;
   /** Health a bitten player loses every second until it touches a health kit. */
   readonly venomDamagePerSecond: number;
+  /** Rounds an ammo pack adds to the soldier's reserve. */
+  readonly ammoPackRounds: number;
+  /** Most kits, and most ammo packs, a player has out at once. Together at most 6. */
+  readonly healthKitCount: number;
+  readonly ammoPackCount: number;
+  /** A new kit or pack lies about this many metres from the player when nothing is left... */
+  readonly pickupNearMeters: number;
+  /** ... and about this far when almost nothing is missing. */
+  readonly pickupFarMeters: number;
   readonly spawnPoints: readonly { readonly x: number; readonly z: number }[];
 }
 
@@ -157,6 +175,13 @@ export interface MatchSession {
   requestTransform(to: FormId): Promise<ActionOutcome>;
   /** Picks up the health kit `kit` (the local player has reached it). */
   requestPickup(kit: number): Promise<ActionOutcome>;
+  /** Picks up the ammo pack `pack` (the local player has reached it). Add `rules.ammoPackRounds` to the reserve once accepted. */
+  requestAmmoPickup(pack: number): Promise<ActionOutcome>;
   /** Asks the room to start the match in a few seconds. Only the host's request is accepted, and only in the lobby. */
   requestStart(): Promise<ActionOutcome>;
+  /**
+   * After the end, opens the same room for a new game: a new lobby, fresh health and scores, and new players may join.
+   * Only `room.reopener` is accepted.
+   */
+  requestReopen(): Promise<ActionOutcome>;
 }

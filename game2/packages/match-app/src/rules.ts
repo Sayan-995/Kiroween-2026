@@ -41,11 +41,14 @@ export interface MatchRules {
   readonly formCooldownMs: number;
   /** The forms other than the soldier that a player may take, for example `eagle`. */
   readonly animalForms: readonly string[];
-  /** Health kits on the island at a time (0 turns them off). Each lies on a random spawn point. */
+  /**
+   * Most health kits a player has out at once (0 turns them off). Kits are the player's own: nobody else sees or takes
+   * them. None is out at full health; the more health is missing, the more are out (see `wantedPickups`).
+   */
   readonly healthKitCount: number;
   /** Health a kit gives, in percent of `maxHealth` (at least 1 health). */
   readonly healthKitPercent: number;
-  /** After a pickup the kit appears on another random point this much later. */
+  /** After a player took one of its kits, that kit is back (in a new place) this much later. */
   readonly healthKitRespawnMs: number;
   /** Health a venomous bite (the snake's attack) takes at once. */
   readonly biteDamage: number;
@@ -53,8 +56,24 @@ export interface MatchRules {
   readonly venomDamagePerSecond: number;
   /** Least time between two bites of one player. */
   readonly biteCooldownMs: number;
+  /**
+   * Most ammo packs a player has out at once (0 turns them off), its own like the kits. None is out while the soldier
+   * holds its starting rounds or more. `healthKitCount + ammoPackCount` is at most `MAX_PICKUPS_PER_PLAYER`.
+   */
+  readonly ammoPackCount: number;
+  /** Rounds a pack adds to the soldier's reserve. */
+  readonly ammoPackRounds: number;
+  /** After a player took one of its packs, that pack is back (in a new place) this much later. */
+  readonly ammoPackRespawnMs: number;
+  /** A new kit or pack lies about this far from its player when almost nothing is left (health or rounds). */
+  readonly pickupNearCm: number;
+  /** ... and about this far when almost nothing is missing. In between the distance grows with what is left. */
+  readonly pickupFarCm: number;
   readonly spawnPoints: readonly SpawnPoint[];
 }
+
+/** A player never has more than this many kits and packs out together. */
+export const MAX_PICKUPS_PER_PLAYER = 6;
 
 export type MatchRuleNumbers = Omit<MatchRules, 'spawnPoints'>;
 
@@ -87,12 +106,17 @@ export const DEFAULT_RULE_NUMBERS: MatchRuleNumbers = Object.freeze({
   maxFormMs: 30_000,
   formCooldownMs: 15_000,
   animalForms: Object.freeze(['eagle']),
-  healthKitCount: 4,
+  healthKitCount: 3,
   healthKitPercent: 1,
   healthKitRespawnMs: 20_000,
   biteDamage: 10,
   venomDamagePerSecond: 5,
   biteCooldownMs: 5000,
+  ammoPackCount: 3,
+  ammoPackRounds: 20,
+  ammoPackRespawnMs: 20_000,
+  pickupNearCm: 600,
+  pickupFarCm: 5000,
 });
 
 export interface ConfigError {
@@ -134,12 +158,17 @@ const ruleNumbersShape = {
     .array(z.string().regex(FORM_NAME_PATTERN).refine((name) => name !== SOLDIER, 'the soldier is not an animal form'))
     .max(8)
     .refine((names) => new Set(names).size === names.length, 'names must not repeat'),
-  healthKitCount: z.number().int().min(0).max(16),
+  healthKitCount: z.number().int().min(0).max(MAX_PICKUPS_PER_PLAYER),
   healthKitPercent: z.number().int().min(1).max(100),
   healthKitRespawnMs: z.number().int().min(0).max(600_000),
   biteDamage: z.number().int().min(0).max(10_000),
   venomDamagePerSecond: z.number().int().min(0).max(10_000),
   biteCooldownMs: z.number().int().min(0).max(600_000),
+  ammoPackCount: z.number().int().min(0).max(MAX_PICKUPS_PER_PLAYER),
+  ammoPackRounds: z.number().int().min(1).max(5000),
+  ammoPackRespawnMs: z.number().int().min(0).max(600_000),
+  pickupNearCm: z.number().int().min(100).max(100_000),
+  pickupFarCm: z.number().int().min(100).max(100_000),
 };
 
 export const ruleNumbersSchema = z.strictObject(ruleNumbersShape);
@@ -190,10 +219,10 @@ export function validateMatchRules(raw: unknown): Result<MatchRules, readonly Co
   const rules: MatchRules = Object.freeze({ ...parsed.data, animalForms: Object.freeze([...parsed.data.animalForms]), spawnPoints: Object.freeze(parsed.data.spawnPoints.map((p) => Object.freeze({ x: p.x, z: p.z }))) });
   const errors = [...spawnListErrors(rules)];
   if (rules.falloffEndCm <= rules.falloffStartCm) errors.push({ key: 'falloffEndCm', message: `must be greater than falloffStartCm (${rules.falloffStartCm})` });
-  // Every kit needs its own point, and one more so a picked-up kit can always move.
-  if (rules.healthKitCount > 0 && rules.healthKitCount >= rules.spawnPoints.length) {
-    errors.push({ key: 'healthKitCount', message: `must be less than the number of spawn points (${rules.spawnPoints.length})` });
+  if (rules.healthKitCount + rules.ammoPackCount > MAX_PICKUPS_PER_PLAYER) {
+    errors.push({ key: 'healthKitCount', message: `healthKitCount + ammoPackCount must be at most ${MAX_PICKUPS_PER_PLAYER}` });
   }
+  if (rules.pickupFarCm < rules.pickupNearCm) errors.push({ key: 'pickupFarCm', message: `must be at least pickupNearCm (${rules.pickupNearCm})` });
   if (errors.length > 0) return err(errors);
   return ok(rules);
 }
@@ -227,6 +256,11 @@ export function rulesFingerprint(rules: MatchRules, hash: HashAlgorithm): string
     biteDamage: rules.biteDamage,
     venomDamagePerSecond: rules.venomDamagePerSecond,
     biteCooldownMs: rules.biteCooldownMs,
+    ammoPackCount: rules.ammoPackCount,
+    ammoPackRounds: rules.ammoPackRounds,
+    ammoPackRespawnMs: rules.ammoPackRespawnMs,
+    pickupNearCm: rules.pickupNearCm,
+    pickupFarCm: rules.pickupFarCm,
     spawnPoints: rules.spawnPoints.map((p) => ({ x: p.x, z: p.z })),
   });
 }

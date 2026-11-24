@@ -16,7 +16,9 @@ const hitSchema = z.strictObject({ target: id, part: z.enum(['head', 'body']), d
 const respawnSchema = z.strictObject({});
 const transformSchema = z.strictObject({ to: z.string().regex(FORM_NAME_PATTERN) });
 const pickupSchema = z.strictObject({ kit: z.number().int().min(0).max(15) });
+const ammoSchema = z.strictObject({ pack: z.number().int().min(0).max(15) });
 const startSchema = z.strictObject({});
+const reopenSchema = z.strictObject({});
 const biteSchema = z.strictObject({ target: id });
 const succumbSchema = z.strictObject({ target: id });
 
@@ -42,7 +44,9 @@ export const MATCH_ACTIONS: Readonly<Record<string, ActionSpec>> = Object.freeze
   respawn: { schema: port(respawnSchema) },
   transform: { schema: port(transformSchema) },
   pickup: { schema: port(pickupSchema) },
+  ammo: { schema: port(ammoSchema) },
   start: { schema: port(startSchema) },
+  reopen: { schema: port(reopenSchema) },
   bite: { schema: port(biteSchema) },
   succumb: { schema: port(succumbSchema) },
 });

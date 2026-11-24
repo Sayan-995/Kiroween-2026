@@ -1,6 +1,6 @@
 import type { ActionOutcome, ConnectionStatus, MatchPlayerView, MatchRulesView, MatchSession, MatchView, PoseSample, ShotNotice } from '@game2/contracts';
 import type { ActorId, HitReport } from '@game2/contracts';
-import { SOLDIER, VENOM_TICK_MS, createMatchApp, getPlayer, rulesFingerprint, venomDeathAt, venomHealthAt } from '@game2/match-app';
+import { SOLDIER, VENOM_TICK_MS, createMatchApp, getPlayer, reopenerOf, rulesFingerprint, venomDeathAt, venomHealthAt } from '@game2/match-app';
 import type { JoinMode, MatchAction, MatchPlayer, MatchRules, MatchState, NetOptions } from '@game2/match-app';
 import { rngForEntry } from '@syncengine/canonical';
 import { createSyncClient } from '@syncengine/client';
@@ -32,7 +32,7 @@ export interface NetClientDeps {
   readonly createSocket?: (url: string) => ClientSocket;
 }
 
-const EMPTY_VIEW: MatchView = Object.freeze({ seq: 0, players: Object.freeze([]), kits: Object.freeze([]), self: undefined, room: undefined });
+const EMPTY_VIEW: MatchView = Object.freeze({ seq: 0, players: Object.freeze([]), pickups: undefined, self: undefined, room: undefined });
 /** An outgoing pose may come this much earlier than the interval, so that 60 steps per second give exactly 20 poses. */
 const POSE_JITTER_MS = 5;
 /** Wait before submitting `join` again after a refusal that may pass (for example a rate limit). */
@@ -133,13 +133,21 @@ function viewOf(state: MatchState, seq: number, selfId: ActorId, rules: MatchRul
       };
     });
   const room =
-    state.room === null ? undefined : { code, createdAt: state.room.createdAt, startsAt: state.room.startsAt, endsAt: state.room.startsAt + matchDurationMs, host: state.room.host };
-  // A kit lies on a spawn point; the list is in centimetres, the view in metres.
-  const kits = state.kits.flatMap((kit, id) => {
-    const point = rules.spawnPoints[kit.spot];
-    return point === undefined ? [] : [{ id, x: point.x / 100, z: point.z / 100, availableAt: kit.availableAt }];
-  });
-  return { seq, players, kits, self: players.find((p) => p.id === selfId), room };
+    state.room === null
+      ? undefined
+      : {
+          code,
+          createdAt: state.room.createdAt,
+          startsAt: state.room.startsAt,
+          endsAt: state.room.startsAt + matchDurationMs,
+          host: state.room.host,
+          round: state.room.round,
+          reopener: reopenerOf(state),
+        };
+  // Only this page's own kits and packs: those of the other players are theirs alone and never shown here.
+  const me = getPlayer(state, selfId);
+  const pickups = me === undefined || !me.present ? undefined : { kitsReadyAt: me.kitsReadyAt, ammoReadyAt: me.ammoReadyAt };
+  return { seq, players, pickups, self: players.find((p) => p.id === selfId), room };
 }
 
 /** The MatchSession adapter on SyncEngine's client. All state is per instance. */
@@ -159,6 +167,11 @@ export function createNetClient(deps: NetClientDeps): MatchSession {
     spawnProtectionMs: rules.spawnProtectionMs,
     biteCooldownMs: rules.biteCooldownMs,
     venomDamagePerSecond: rules.venomDamagePerSecond,
+    ammoPackRounds: rules.ammoPackRounds,
+    healthKitCount: rules.healthKitCount,
+    ammoPackCount: rules.ammoPackCount,
+    pickupNearMeters: rules.pickupNearCm / 100,
+    pickupFarMeters: rules.pickupFarCm / 100,
     spawnPoints: rules.spawnPoints.map((p) => ({ x: p.x / 100, z: p.z / 100 })),
   };
 
@@ -414,11 +427,17 @@ export function createNetClient(deps: NetClientDeps): MatchSession {
     requestTransform(to) {
       return outcomeOf(sync.submit({ type: 'transform', payload: { to } }));
     },
+    requestAmmoPickup(pack) {
+      return outcomeOf(sync.submit({ type: 'ammo', payload: { pack } }));
+    },
     requestPickup(kit) {
       return outcomeOf(sync.submit({ type: 'pickup', payload: { kit } }));
     },
     requestStart() {
       return outcomeOf(sync.submit({ type: 'start', payload: {} }));
+    },
+    requestReopen() {
+      return outcomeOf(sync.submit({ type: 'reopen', payload: {} }));
     },
   };
 }

@@ -1,7 +1,8 @@
 import type { ConnectionStatus, FormId, MatchPlayerView, MatchSession, MatchView, PlayerState, Vec3 } from '@game2/contracts';
 import { SOLDIER_FORM } from '@game2/contracts';
+import { pickupDistance, wantedKits, wantedPickups } from '@game2/match-app';
 import type { NetOptions, UiOptions } from '@game2/match-app';
-import { resolveSpawn } from '@game2/sim';
+import { DEFAULT_WEAPON_CONFIG, resolveSpawn } from '@game2/sim';
 import { createRemoteActor } from '../actors/remote-actor.js';
 import type { RemoteActor } from '../actors/remote-actor.js';
 import { applyAnimalChoice } from '../forms/animal-choice.js';
@@ -19,6 +20,8 @@ import type { Leaderboard } from '../hud/leaderboard.js';
 import type { LobbyScreen } from '../hud/lobby-screen.js';
 import { createMatchOverScreen } from '../hud/match-over.js';
 import type { MatchOverScreen } from '../hud/match-over.js';
+import { createAmmoPacksView } from '../view/ammo-packs.js';
+import type { AmmoPacksView } from '../view/ammo-packs.js';
 import { createHealthKitsView } from '../view/health-kits.js';
 import type { HealthKitsView, KitPlacement } from '../view/health-kits.js';
 import { createRoomChip } from '../hud/room-chip.js';
@@ -27,6 +30,8 @@ import { renderWeaponIcon } from '../weapons/weapon-icon.js';
 import type { WeaponRegistry } from '../weapons/weapon-registry.js';
 import type { GameMode, LocalShot, ModeContext, ModeStep } from './game-mode.js';
 import { formatClock, matchSecondsLeft, phaseOf } from './match-phase.js';
+import { createOwnPickups, createPickupGround } from './own-pickups.js';
+import type { OwnPickups } from './own-pickups.js';
 
 export interface MatchModeDeps {
   readonly session: MatchSession;
@@ -35,6 +40,8 @@ export interface MatchModeDeps {
   readonly weapons: WeaponRegistry;
   /** The waiting room, shown until the match starts. Undefined when the page opened after the start. */
   readonly lobby?: LobbyScreen | undefined;
+  /** Builds a new waiting room when the room is opened again for a new game after the end. */
+  readonly newLobby?: () => LobbyScreen;
   /** The button on the final screen: leave the room and go back to the start screen. */
   readonly onLeave?: () => void;
 }
@@ -46,6 +53,8 @@ const RESPAWN_RETRY_MS = 250;
 /** A kit is picked up within this many metres of it on the ground, and this far above or below it. */
 const KIT_REACH = 1.1;
 const KIT_HEIGHT_REACH = 2.5;
+/** The rounds a soldier starts with (magazine and reserve). While it holds as many or more, no ammo pack is out. */
+const FULL_ROUNDS = DEFAULT_WEAPON_CONFIG.magazineSize + DEFAULT_WEAPON_CONFIG.reserveAmmo;
 
 /** Yaw that looks from `from` toward the middle of the map. Yaw 0 looks along -Z. */
 const yawTowardCentre = (from: Vec3): number => Math.atan2(from.x, from.z);
@@ -70,12 +79,17 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
   let board: Leaderboard | undefined;
   let overScreen: MatchOverScreen | undefined;
   let kitsView: HealthKitsView | undefined;
-  /** Ground height under each kit point ("x,z" in metres), found once with the physics. */
-  const kitGround = new Map<string, number>();
+  let ammoView: AmmoPacksView | undefined;
+  /** Where this player's own kits and packs lie. Built when the island is there. */
+  let ownKits: OwnPickups | undefined;
+  let ownPacks: OwnPickups | undefined;
+  /** The own kits and packs out now, as last worked out on a fixed step. */
+  let kitsOut: readonly KitPlacement[] = [];
+  let packsOut: readonly KitPlacement[] = [];
   /** Kits whose pickup is on its way to the room. */
   const pickups = new Set<number>();
-  /** The kit whose "health is full" notice was shown last, so standing on it does not repeat it. */
-  let fullNoticeKit: number | undefined;
+  /** Ammo packs whose pickup is on its way to the room. */
+  const ammoPickups = new Set<number>();
   /** True while Tab is held: the leaderboard is open. */
   let tabHeld = false;
   /** A transform request is on its way to the room; further T presses wait for its answer. */
@@ -85,6 +99,10 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
   let appliedSpawn: string | undefined;
   /** Set on the first fixed step after the lobby has ended. */
   let started = false;
+  /** The waiting room on screen, or hidden since the start. A new one replaces it when the room is opened again. */
+  let lobby = deps.lobby;
+  /** The room's game number this page plays in; a higher one in the view means the host opened the room again. */
+  let round: number | undefined;
   let deathObservedAt: number | undefined;
   let nextRespawnAt = 0;
   let lastShotAt = -Infinity;
@@ -96,44 +114,78 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
     chip?.update({ room: session.roomId, players: view.players.length, status: statusText(session.status()), clock: left === undefined ? undefined : formatClock(left) });
   };
 
-  /** The kits of the room with the ground height under each, and whether each is there now. */
-  const placedKits = (context: ModeContext): KitPlacement[] => {
-    const view = session.view();
+  const reaches = (player: PlayerState, spot: KitPlacement): boolean =>
+    Math.hypot(player.position.x - spot.x, player.position.z - spot.z) <= KIT_REACH && Math.abs(player.position.y - spot.y) <= KIT_HEIGHT_REACH;
+
+  /** Takes every kit and pack off the island; the next ones are put afresh around wherever the player is then. */
+  const clearOwnPickups = (): void => {
+    ownKits?.clear();
+    ownPacks?.clear();
+    kitsOut = [];
+    packsOut = [];
+  };
+
+  /**
+   * Works out which of the player's own kits and packs are out and where. None at full health or with the starting
+   * rounds; more of them, and closer, the less is left. Nobody else sees them.
+   */
+  const updateOwnPickups = (context: ModeContext, player: PlayerState, self: MatchPlayerView): void => {
+    const own = session.view().pickups;
     const now = session.serverNow();
-    const inMatch = phaseOf(view, now) === 'match';
-    return view.kits.map((kit) => {
-      const key = `${kit.x},${kit.z}`;
-      let y = kitGround.get(key);
-      if (y === undefined) {
-        const ground = resolveSpawn(context.world, context.bounds, { x: kit.x, z: kit.z }, context.movementConfig);
-        y = ground.ok ? ground.value.y : 0;
-        kitGround.set(key, y);
-      }
-      return { id: kit.id, x: kit.x, y, z: kit.z, shown: inMatch && now !== undefined && now >= kit.availableAt };
+    if (own === undefined || now === undefined || ownKits === undefined || ownPacks === undefined) {
+      clearOwnPickups();
+      return;
+    }
+    const { healthKitCount, ammoPackCount, pickupNearMeters: near, pickupFarMeters: far } = session.rules;
+    const from = { x: player.position.x, z: player.position.z };
+    kitsOut = ownKits.update({
+      readyAt: own.kitsReadyAt,
+      now,
+      wanted: wantedKits(self.health, self.maxHealth, self.poisoned, healthKitCount),
+      from,
+      distance: pickupDistance(self.health, self.maxHealth, near, far),
+      others: packsOut,
+    });
+    const rounds = context.weapon.state.magazine + context.weapon.state.reserve;
+    packsOut = ownPacks.update({
+      readyAt: own.ammoReadyAt,
+      now,
+      wanted: wantedPickups(rounds, FULL_ROUNDS, ammoPackCount),
+      from,
+      distance: pickupDistance(rounds, FULL_ROUNDS, near, far),
+      others: kitsOut,
     });
   };
 
-  /** Picks up a kit the living player stands at. The room checks that the kit is there and the health is not full. */
-  const tryPickups = (context: ModeContext, player: PlayerState, self: MatchPlayerView): void => {
-    for (const kit of placedKits(context)) {
-      if (!kit.shown || pickups.has(kit.id)) continue;
-      const near = Math.hypot(player.position.x - kit.x, player.position.z - kit.z) <= KIT_REACH && Math.abs(player.position.y - kit.y) <= KIT_HEIGHT_REACH;
-      if (!near) {
-        if (fullNoticeKit === kit.id) fullNoticeKit = undefined;
-        continue;
-      }
-      // A kit always cures the venom, even at full health.
-      if (self.health >= self.maxHealth && !self.poisoned) {
-        if (fullNoticeKit !== kit.id) context.hud.showNotice('Health is full', 1.5);
-        fullNoticeKit = kit.id;
-        continue;
-      }
+  /** Picks up an own kit the living player stands at. The room checks that it is back and the health is not full. */
+  const tryPickups = (player: PlayerState, self: MatchPlayerView): void => {
+    for (const kit of kitsOut) {
+      if (pickups.has(kit.id) || !reaches(player, kit)) continue;
       pickups.add(kit.id);
       const before = self.health;
       void session.requestPickup(kit.id).then((outcome) => {
         pickups.delete(kit.id);
         const after = session.view().self?.health ?? before;
         if (outcome.ok) ctx?.hud.showNotice(`Health kit: ${after > before ? `+${after - before} health` : 'health'}${self.poisoned ? ', venom cured' : ''}`, 2);
+      });
+    }
+  };
+
+  /**
+   * Picks up an own ammo pack the living soldier stands at (the rounds are for the rifle, so an animal leaves it lying).
+   * Once the room accepts, the pack's rounds go into the reserve.
+   */
+  const tryAmmoPickups = (context: ModeContext, player: PlayerState): void => {
+    if (context.sim.form !== SOLDIER_FORM) return;
+    for (const pack of packsOut) {
+      if (ammoPickups.has(pack.id) || !reaches(player, pack)) continue;
+      ammoPickups.add(pack.id);
+      void session.requestAmmoPickup(pack.id).then((outcome) => {
+        ammoPickups.delete(pack.id);
+        if (!outcome.ok) return;
+        const rounds = session.rules.ammoPackRounds;
+        ctx?.weapon.addReserve(rounds);
+        ctx?.hud.showNotice(`Ammo pack: +${rounds} rounds`, 2);
       });
     }
   };
@@ -149,7 +201,10 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
     const rows = rankRows(view.players);
     if (phase === 'ended') {
       const top = leaders(rows);
-      overScreen?.show(top.length === 0 ? '' : top.length === 1 ? `${top[0]?.name ?? ''} wins with ${top[0]?.kills ?? 0} ${top[0]?.kills === 1 ? 'kill' : 'kills'}` : `Draw: ${top.map((r) => r.name).join(', ')}`);
+      overScreen?.show(
+        top.length === 0 ? '' : top.length === 1 ? `${top[0]?.name ?? ''} wins with ${top[0]?.kills ?? 0} ${top[0]?.kills === 1 ? 'kill' : 'kills'}` : `Draw: ${top.map((r) => r.name).join(', ')}`,
+        view.room?.reopener === session.selfId,
+      );
       board.show('final', rows, session.selfId);
     } else if (phase === 'match' && view.self !== undefined && !view.self.alive) {
       board.show('death', rows, session.selfId);
@@ -158,6 +213,31 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
     } else {
       board.hide();
     }
+  };
+
+  /**
+   * The host opened the room for a new game: this page goes back behind a waiting room, and what it kept of the last
+   * game (the final screen, a death, the spawn it applied) is cleared. The first round seen is only remembered.
+   */
+  const followRound = (view: MatchView): void => {
+    const current = view.room?.round;
+    if (current === undefined || current === round) return;
+    const first = round === undefined;
+    round = current;
+    if (first) return;
+    started = false;
+    appliedSpawn = undefined;
+    deathObservedAt = undefined;
+    nextRespawnAt = 0;
+    pickups.clear();
+    ammoPickups.clear();
+    clearOwnPickups();
+    overlay?.hide();
+    overScreen?.hide();
+    lobby?.dispose();
+    lobby = deps.newLobby?.();
+    // The island is in already.
+    lobby?.setLoaded();
   };
 
   /** Keeps one Remote_Actor per other player in the room. */
@@ -269,9 +349,24 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
       board = createLeaderboard(doc, hudRoot);
       kitsView = createHealthKitsView();
       context.scene.add(kitsView.root);
-      overScreen = createMatchOverScreen(doc, hudRoot, board, () => {
-        session.close();
-        deps.onLeave?.();
+      ammoView = createAmmoPacksView();
+      context.scene.add(ammoView.root);
+      // The player's own kits and packs lie on open land found with this page's physics; nobody else sees them.
+      const ground = createPickupGround({
+        world: context.world,
+        bounds: context.bounds,
+        movementConfig: context.movementConfig,
+        fallback: session.rules.spawnPoints,
+        random: Math.random,
+      });
+      ownKits = createOwnPickups(ground);
+      ownPacks = createOwnPickups(ground);
+      overScreen = createMatchOverScreen(doc, hudRoot, board, {
+        onLeave: () => {
+          session.close();
+          deps.onLeave?.();
+        },
+        onReopen: () => session.requestReopen(),
       });
       // Tab holds the leaderboard open. The browser would move the focus with it, so it is kept for the game.
       const onKeyDown = (event: KeyboardEvent): void => {
@@ -317,6 +412,7 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
           if (status === 'refused') hud.fatal(session.refusal() ?? 'The server refused this player.');
         }),
         session.onView((view, previous) => {
+          followRound(view);
           syncRemotes(view);
           showHealth(view.self);
           noticeVenom(view.self, previous.self);
@@ -330,11 +426,12 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
 
       // The session was started and joined before the island loaded, so the room may hold every player already and no
       // further change may come. Build the other players from the view as it is now.
+      followRound(session.view());
       syncRemotes(session.view());
       showHealth(session.view().self);
       refreshChip();
       session.start();
-      deps.lobby?.setLoaded();
+      lobby?.setLoaded();
     },
 
     onFixedStep(player: PlayerState): ModeStep {
@@ -360,7 +457,7 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
       if (!started) {
         // Every player appears now. Put this one back on its start point in case it drifted while locked.
         started = true;
-        deps.lobby?.hide();
+        lobby?.hide();
         appliedSpawn = spawnKey;
         applySpawn(context, self);
       }
@@ -372,12 +469,15 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
       if (phaseOf(session.view(), session.serverNow()) === 'ended') {
         // The time is up: everyone stands still behind the final scores, which `onFrame` shows.
         overlay?.hide();
+        clearOwnPickups();
         return { controls: 'locked' };
       }
 
       if (!self.alive) {
         if (deathObservedAt === undefined) {
           deathObservedAt = now;
+          // The kits and packs go with the death; after the respawn new ones are put around the new place when needed.
+          clearOwnPickups();
           overlay?.show(self.killer === null ? null : nameOf(self.killer));
         }
         // The countdown runs on this browser's own clock from the moment it saw the death, so no two clocks are compared.
@@ -393,7 +493,9 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
         deathObservedAt = undefined;
         overlay?.hide();
       }
-      tryPickups(context, player, self);
+      updateOwnPickups(context, player, self);
+      tryPickups(player, self);
+      tryAmmoPickups(context, player);
 
       // The soldier faces where the camera looks; an animal faces where its body heads.
       const asAnimal = context.sim.form !== SOLDIER_FORM;
@@ -475,10 +577,16 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
       refreshChip();
       placeBoard();
       if (ctx !== undefined && kitsView !== undefined) {
-        const kits = placedKits(ctx);
-        kitsView.set(kits);
+        // Only this player's own kits and packs: nobody else's are ever drawn here.
+        kitsView.set(kitsOut);
         kitsView.update(ctx.clock.nowMs() / 1000);
-        ctx.setMapMarkers(kits.filter((k) => k.shown).map((k) => ({ x: k.x, z: k.z, color: '#ff4d4d' })));
+        ammoView?.set(packsOut);
+        ammoView?.update(ctx.clock.nowMs() / 1000);
+        // Health kits red, ammo packs yellow.
+        ctx.setMapMarkers([
+          ...kitsOut.map((k) => ({ x: k.x, z: k.z, color: '#ff4d4d' })),
+          ...packsOut.map((p) => ({ x: p.x, z: p.z, color: '#f2c230' })),
+        ]);
       }
       if (ctx !== undefined) formTimer?.set(formTimerState());
       // Shown in the debug panel (F3): where the other players are drawn.
@@ -495,7 +603,7 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
         remotes.delete(id);
       }
       session.close();
-      deps.lobby?.dispose();
+      lobby?.dispose();
       panel?.dispose();
       chip?.dispose();
       overlay?.dispose();
@@ -504,6 +612,7 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
       board?.dispose();
       overScreen?.dispose();
       kitsView?.dispose();
+      ammoView?.dispose();
     },
   };
 }
