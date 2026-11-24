@@ -25,7 +25,7 @@ export interface Loop {
   readonly fade?: number;
 }
 
-export type OneShotId = 'shot' | 'reload' | 'reloadBolt' | 'jump' | 'land' | 'eagleCry' | 'snakeBite' | 'snakeTransform';
+export type OneShotId = 'shot' | 'reload' | 'reloadBolt' | 'jump' | 'land' | 'eagleCry' | 'snakeTransform';
 export type LoopId = 'ambience' | 'walk' | 'sprint' | 'wings' | 'glide' | 'snakeSlither';
 
 export const ONE_SHOTS: Readonly<Record<OneShotId, readonly Clip[]>> = Object.freeze({
@@ -44,10 +44,8 @@ export const ONE_SHOTS: Readonly<Record<OneShotId, readonly Clip[]>> = Object.fr
   land: [{ file: 'running1.mp3', gain: 0.9, start: 7.08, duration: 0.3, rate: 0.75 }],
   // The eagle-* files are made from game2/eagle sound by `pnpm eagle-sounds`. This is one cry with its echo.
   eagleCry: [{ file: 'eagle-shriek.mp3', gain: 0.3, jitter: 0.03 }],
-  // The snake's strike, at the start of its lunge.
-  snakeBite: [{ file: 'snake_bite.ogg', gain: 0.8, jitter: 0.05 }],
-  // A hiss as a player turns into the snake.
-  snakeTransform: [{ file: 'snake_transform.ogg', gain: 0.7 }],
+  // A hiss as a player turns into the snake: only 2 s to 6 s of the 22.8 s file, so it does not run on after a change back.
+  snakeTransform: [{ file: 'snake_transform.ogg', gain: 0.7, start: 2, duration: 4 }],
 });
 
 export const LOOPS: Readonly<Record<LoopId, Loop>> = Object.freeze({

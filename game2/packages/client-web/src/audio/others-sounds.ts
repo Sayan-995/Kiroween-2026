@@ -28,7 +28,6 @@ export const REACH: Readonly<Record<OneShotId | LoopId, Reach>> = Object.freeze(
   jump: { full: 3, range: 30 },
   land: { full: 3, range: 35 },
   eagleCry: { full: 15, range: 200 },
-  snakeBite: { full: 4, range: 35 },
   snakeTransform: { full: 4, range: 35 },
   walk: { full: 3, range: 35 },
   sprint: { full: 4, range: 50 },
@@ -154,7 +153,7 @@ export function createOthersSounds(deps: OthersSoundsDeps): OthersSounds {
     if (stance.form === EAGLE_FORM && (changedForm || (stance.motion === 'dive' && before.motion !== 'dive'))) playAt('eagleCry', listener, stance);
     const set = FORM_SOUNDS[stance.form];
     if (set?.transform !== undefined && changedForm) playAt(set.transform, listener, stance);
-    if (set?.attack !== undefined && stance.motion === set.attackMotion && before.motion !== stance.motion) playAt(set.attack, listener, stance, 1, set.attackDelaySeconds);
+    if (set?.attack !== undefined && stance.motion === set.attackMotion && before.motion !== stance.motion) playAt(set.attack, listener, stance);
   };
 
   const silence = (id: ActorId): void => player.stopEmitter(id);
