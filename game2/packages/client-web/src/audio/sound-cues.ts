@@ -48,8 +48,9 @@ export const ONE_SHOTS: Readonly<Record<OneShotId, readonly Clip[]>> = Object.fr
   eagleCry: [{ file: 'eagle-shriek.mp3', gain: 0.3, jitter: 0.03 }],
   // A hiss as a player turns into the snake: only 2 s to 6 s of the 22.8 s file, so it does not run on after a change back.
   snakeTransform: [{ file: 'snake_transform.ogg', gain: 0.7, start: 2, duration: 4 }],
-  // Kong's roar as a player turns into him: the first 2 s of the 57.6 s file. It is loud (-9.7 dB mean) and shrill, so it is kept low.
-  kongTransform: [{ file: 'Kong_transformation.mp3', gain: 0.35, duration: 2, fadeOut: 0.8 }],
+  // Kong's roar as a player turns into him, up to 2 s into the 57.6 s file. The file opens with 0.78 s of silence, which is
+  // skipped so the roar starts with the change. It is loud (-9.7 dB mean) and shrill, so it is kept low.
+  kongTransform: [{ file: 'Kong_transformation.mp3', gain: 0.35, start: 0.76, duration: 1.24, fadeOut: 0.8 }],
   // One of Kong's steps, played as a drawn foot touches the ground: the first of the walking file's five steps, every time.
   // It starts from silence; the steps at 2.12 s and 3.12 s start in the tail of the one before, which clicks when cut there.
   // Almost all of it is below 200 Hz, which small speakers barely play, so the gain is as high as the -3.7 dB peaks allow.
