@@ -550,10 +550,18 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
         context.hud.showNotice('No animal form in this match', 2);
         return;
       }
+      // The animal bar is still refilling: it shakes instead of a message, and nothing is asked of the room.
+      if (to !== SOLDIER_FORM && now !== undefined && now < self.formReadyAt) {
+        panel?.shakeFormMeter();
+        return;
+      }
       transformRequested = true;
       void session.requestTransform(to).then((outcome) => {
         transformRequested = false;
-        if (!outcome.ok) ctx?.hud.showNotice(outcome.reason ?? 'You cannot transform now', 2);
+        if (outcome.ok) return;
+        // The room's clock said not yet (a few milliseconds of clock difference): the same shake, no text.
+        if (outcome.reason?.startsWith('Transform ready in') === true) panel?.shakeFormMeter();
+        else ctx?.hud.showNotice(outcome.reason ?? 'You cannot transform now', 2);
       });
     },
 
