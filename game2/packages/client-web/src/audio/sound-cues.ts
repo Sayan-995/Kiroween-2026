@@ -52,11 +52,13 @@ export const ONE_SHOTS: Readonly<Record<OneShotId, readonly Clip[]>> = Object.fr
   // skipped so the roar starts with the change. It is loud (-9.7 dB mean) and shrill, so it is kept low.
   kongTransform: [{ file: 'Kong_transformation.mp3', gain: 0.35, start: 0.76, duration: 1.24, fadeOut: 0.8 }],
   // One of Kong's steps, played as a drawn foot touches the ground: the first of the walking file's five steps, every time.
-  // It starts from silence; the steps at 2.12 s and 3.12 s start in the tail of the one before, which clicks when cut there.
+  // It starts just before the thud (0.12 s), where the file is still near silence (1% level), so the step is heard at once
+  // without a click; the steps at 2.12 s and 3.12 s start in the tail of the one before, which clicks when cut there.
   // Almost all of it is below 200 Hz, which small speakers barely play, so the gain is as high as the -3.7 dB peaks allow.
-  kongStep: [{ file: 'kong-walking.mp3', gain: 1.4, start: 0.08, duration: 0.5 }],
-  // Kong lands from a jump: only the first thud (0 to 1 s); the file's second heavy hit comes after it.
-  kongLand: [{ file: 'kong-landing.mp3', gain: 0.9, duration: 1 }],
+  kongStep: [{ file: 'kong-walking.mp3', gain: 1.4, start: 0.105, duration: 0.475 }],
+  // Kong lands from a jump: only the first thud, up to 1 s; the file's second heavy hit comes after it. The thud hits at 0.25 s
+  // after a faint lead-in, so the cue starts at 0.24 s (3% level, no click) and the hit is heard as the feet touch down.
+  kongLand: [{ file: 'kong-landing.mp3', gain: 0.9, start: 0.24, duration: 0.76 }],
   // Kong lands in water: the whole 2.4 s splash.
   kongWaterLand: [{ file: 'kong-water-landing.mp3', gain: 0.9 }],
 });

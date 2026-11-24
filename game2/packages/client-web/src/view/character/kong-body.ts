@@ -341,7 +341,8 @@ export function createKongBodyFactory(model: KongModel, spec: FormSpec, surround
         actions.turnLeft.timeScale = actions.turnRight.timeScale = rate(turnClipScale);
         // The clip carrying most of the pose decides the footsteps, so they land with the drawn feet.
         const gait = weights.run > weights.walk ? 'run' : 'walk';
-        const stepping = onFootstep !== undefined && current.grounded && leapTime === undefined && weights[gait] > 0.5 && speed >= STAND_BELOW;
+        // Counted from early in the blend out of the idle, so the first footfall of a walk is not skipped.
+        const stepping = onFootstep !== undefined && current.grounded && leapTime === undefined && weights.walk + weights.run > 0.2 && speed >= STAND_BELOW;
         const before = actions[gait].time;
         mixer.update(deltaSeconds);
         headLook.update(lookYaw === undefined ? undefined : lookYaw - yaw, deltaSeconds);
