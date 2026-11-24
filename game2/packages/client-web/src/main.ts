@@ -160,6 +160,30 @@ function showProblem(title: string, lines: readonly string[]): void {
 const describe = (errors: readonly ConfigError[]): readonly string[] => errors.map((e) => `${e.key}: ${e.message}`);
 
 const NAME_KEY = 'game2.displayName';
+/** Set once the player has seen the How to play guide, so it opens by itself only on a first visit. */
+const GUIDE_SEEN_KEY = 'game2.guideSeen';
+
+/** The guide opens by itself on Home until it has been seen once (`?guide=1` always opens it). Storage errors are ignored. */
+function firstVisitGuide(): { readonly autoOpen: boolean; readonly onSeen: () => void } {
+  let seen = false;
+  try {
+    seen = localStorage.getItem(GUIDE_SEEN_KEY) !== null;
+  } catch {
+    /* no storage: treat as seen, so it never nags */
+    seen = true;
+  }
+  const asked = new URLSearchParams(location.search).get('guide') === '1';
+  return {
+    autoOpen: asked || !seen,
+    onSeen: () => {
+      try {
+        localStorage.setItem(GUIDE_SEEN_KEY, '1');
+      } catch {
+        /* kept for this visit only */
+      }
+    },
+  };
+}
 
 /** Everything the online modes need from the config files, or undefined after the problem was shown. */
 interface OnlineConfig {
@@ -348,6 +372,7 @@ function createModeChooser(progress: LoadProgress, entrance: EntranceLink): Mode
         reducedMotion: entrance.reducedMotion,
         hudRoot: entrance.hudRoot,
         panels: lazyPanels(entrance),
+        guide: firstVisitGuide(),
       });
       entrance.screen = screen;
       if (entrance.backdropReady) screen.backdropReady();

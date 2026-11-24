@@ -4,6 +4,7 @@ import type { LoadingBar } from '../hud/loading-bar.js';
 import type { ProgressView } from '../hud/load-progress.js';
 import { GAME_TITLE, THEME, createCloseButton, createFrame, createIcon, createIconButton, createLogo, installEntranceStyles } from './entrance-theme.js';
 import type { IconName } from './entrance-theme.js';
+import { createPlayerGuide } from './guide.js';
 import { ROOM_CODE_LENGTH, ROOM_CODE_PATTERN, normalizeRoomCode } from './room-code.js';
 
 export type StartChoice = { readonly kind: 'offline' } | { readonly kind: 'create'; readonly name: string } | { readonly kind: 'join'; readonly code: string; readonly name: string };
@@ -38,7 +39,15 @@ export interface StartScreenOptions {
    * once, over the island that is drawn already. Default: `loading`.
    */
   readonly startAt?: 'loading' | 'home';
+  /**
+   * The guide for new players (How to play on Home). `autoOpen` opens it the first time Home appears (a first visit);
+   * `onSeen` is called when it closes, so the page can remember that. Default: not opened by itself.
+   */
+  readonly guide?: { readonly autoOpen: boolean; readonly onSeen?: () => void };
 }
+
+/** The guide opens this long after Home first appears, once Home has faded in. */
+const GUIDE_DELAY_MS = 700;
 
 /** The start screen also shows how far the island has loaded, since it loads from the moment the page opens. */
 export interface StartScreen extends ProgressView {
@@ -159,18 +168,38 @@ export function createStartScreen(doc: Document, options: StartScreenOptions): S
     resolve(choice);
   };
 
-  /** Home: the logo and the four buttons. Play opens the room choice, Practice Solo resolves `offline`, the others open panels. */
+  /** The guide for new players, opened from How to play (and once by itself on a first visit). */
+  const guide = createPlayerGuide(doc, { reducedMotion: reduced });
+  const openGuide = (done?: () => void): void => {
+    if (guide.isOpen) return;
+    guide.open(() => {
+      options.guide?.onSeen?.();
+      done?.();
+    });
+  };
+
+  /** Home: the logo and five buttons. Play opens the room choice, Practice Solo resolves `offline`, the others open panels. */
   const buildHome = (): BuiltScreen =>
     buildHomeMenu(
       doc,
       {
         play: () => show('rooms'),
         practice: () => resolveChoice({ kind: 'offline' }),
+        guide: (done) => openGuide(done),
         settings: (done) => options.panels?.open('settings', done),
         credits: (done) => options.panels?.open('credits', done),
       },
       () => busy,
     );
+  let guideOffered = false;
+  /** On a first visit the guide opens by itself once, after Home has faded in. */
+  const offerGuide = (): void => {
+    if (guideOffered || options.guide?.autoOpen !== true) return;
+    guideOffered = true;
+    later(reduced ? 0 : GUIDE_DELAY_MS, () => {
+      if (!disposed && screen === 'home' && !busy) openGuide(() => built.home?.focus());
+    });
+  };
 
   /** Room_Choice: the name, Create room, the code and Join, Back and the close button. */
   const buildRooms = (): BuiltScreen => buildChoiceForm(doc, options, resolveChoice, () => busy, () => show('home'));
@@ -190,6 +219,7 @@ export function createStartScreen(doc: Document, options: StartScreenOptions): S
     }
     target.root.classList.remove('ent-fading', 'ent-hidden');
     target.focus();
+    if (next === 'home') offerGuide();
     if (previous === 'loading') {
       loadingRoot.classList.add('ent-fading');
       loadBar.dispose();
@@ -265,6 +295,7 @@ export function createStartScreen(doc: Document, options: StartScreenOptions): S
       pending = undefined;
       for (const cancel of cancels) cancel();
       cancels.clear();
+      guide.dispose();
       loadBar.dispose();
       loadingRoot.remove();
       built.home?.root.remove();
@@ -278,13 +309,15 @@ export function createStartScreen(doc: Document, options: StartScreenOptions): S
 interface HomeActions {
   play(): void;
   practice(): void;
+  /** Opens the guide for new players; `done` is called when it closes. */
+  guide(done: () => void): void;
   /** Opens Settings; `done` is called when it closes. */
   settings(done: () => void): void;
   credits(done: () => void): void;
 }
 
 /**
- * Home: the logo and four buttons in a column. Tab and Shift+Tab move through them as in any page; Up and Down arrows do
+ * Home: the logo and five buttons in a column (Play, Practice Solo, How to Play, Settings, Credits). Tab and Shift+Tab move through them as in any page; Up and Down arrows do
  * the same and wrap, Home and End jump to the ends, and Enter or Space press the focused button. The button of an open
  * panel stays lit, and gets the focus back when the panel closes. While busy the buttons are disabled.
  */
@@ -310,6 +343,7 @@ function buildHomeMenu(doc: Document, actions: HomeActions, isBusy: () => boolea
   const entries: ReadonlyArray<readonly [string, string, IconName, (button: HTMLButtonElement) => void]> = [
     ['Play', 'home-play', 'play', () => actions.play()],
     ['Practice Solo', 'home-practice', 'target', () => actions.practice()],
+    ['How to Play', 'home-guide', 'help', withPanel((done) => actions.guide(done))],
     ['Settings', 'home-settings', 'gear', withPanel((done) => actions.settings(done))],
     ['Credits', 'home-credits', 'exit', withPanel((done) => actions.credits(done))],
   ];

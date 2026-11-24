@@ -66,6 +66,8 @@ Other scripts: `pnpm lint`, `pnpm test` (no tests yet), `pnpm spike` (headless p
 
 ## Controls
 
+New players learn them in **How to Play** on the Home screen, which opens by itself on a first visit (remembered in the browser as `game2.guideSeen`; `?guide=1` in the address always opens it). It teaches the keys in six stages of up to three actions each: look around, move, fight, transform, animal powers, and a match. Each action lights its keys on the keyboard picture (`public/guide/keyboard.jpg`, a copy of `assets/images/keyboard.jpg`) or its mouse button, and plays an animated moment of it; the stage steps through its actions by itself, and Next, Back or the arrow keys change the stage. The code is `packages/client-web/src/start/guide*.ts`; the text of every stage is in `guide-content.ts`, and the key boxes measured on the picture are in `guide-keys.ts`.
+
 | Input | Action |
 |---|---|
 | W, A, S, D | Move relative to where you look |

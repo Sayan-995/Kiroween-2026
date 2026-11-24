@@ -71,6 +71,7 @@ export const ICONS = {
   check: 'M5 12.5l4.5 4.5L19 7',
   copy: 'M8 8h11v12H8zM5 16V4h11',
   mountain: 'M2 20l7-11l4 6l3-4l6 9z',
+  help: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM9.6 9.4a2.5 2.5 0 1 1 3.3 2.4c-.6.3-.9.8-.9 1.4v.6M12 16.6v.4',
 } as const;
 export type IconName = keyof typeof ICONS;
 
