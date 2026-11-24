@@ -25,7 +25,7 @@ export interface Locomotion {
   readonly biteDirection: Vec3 | undefined;
   /** Stops a bite from hitting again (it reached a target); the lunge itself runs to its end. */
   endBite(): void;
-  /** While the bite key is held past a tap: metres the aimed strike's lunge will carry the head; undefined otherwise. */
+  /** While the bite button is held: metres the aimed strike will travel before it strikes; undefined otherwise. */
   readonly biteAim: number | undefined;
   step(input: InputFrame): PlayerState;
   /** Takes over a character that another form was moving: same place and heading, no velocity. */

@@ -8,6 +8,8 @@ export interface BodyFrame {
   /** Heading and aim of the drawn moment, already interpolated between the two snapshots. */
   readonly yaw: number;
   readonly pitch: number;
+  /** Heading the camera looks along, for the local player only (undefined for everyone else). Animals turn their head toward it. */
+  readonly lookYaw?: number;
   readonly deltaSeconds: number;
   /**
    * Height of the ground under the world point (`x`, `z`), looked for from a little above `fromY` down, or undefined
@@ -28,6 +30,8 @@ export interface ActorBody {
   update(frame: BodyFrame): void;
   /** Plays the muzzle flash, for bodies that carry a weapon. */
   onShot(): void;
+  /** The body's bite has just reached someone: the hit-stop, for bodies that bite. */
+  onBiteHit?(): void;
   /** Writes the world position of the barrel tip into `out`. Undefined for bodies without a weapon. */
   muzzleWorld(out: Vector3): Vector3 | undefined;
   dispose(): void;

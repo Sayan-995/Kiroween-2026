@@ -17,4 +17,8 @@ eagle-wings.wav   - made from game2/eagle sound/eagle_wings.wav by `pnpm eagle-s
 eagle-glide.wav   - made from game2/eagle sound/glide.mp3 by `pnpm eagle-sounds`. author: TO FILL IN, license: TO FILL IN, url: TO FILL IN
 eagle-shriek.wav  - made from game2/eagle sound/eagle-sound.mp3 by `pnpm eagle-sounds`. author: TO FILL IN, license: TO FILL IN, url: TO FILL IN
 
+Kong_transformation.mp3 - from game2/Kong-audio. author: TO FILL IN, license: TO FILL IN, url: TO FILL IN
+kong-landing.mp3  - from game2/Kong-audio. author: TO FILL IN, license: TO FILL IN, url: TO FILL IN
+kong-walking.mp3  - from game2/Kong-audio. author: TO FILL IN, license: TO FILL IN, url: TO FILL IN
+kong-water-landing.mp3 - from game2/Kong-audio. author: TO FILL IN, license: TO FILL IN, url: TO FILL IN
 Files in this folder that the game does not use: ambience1.wav, gunshot2.m4a, gunshot3.wav, gunshotdistant.wav, jump2.wav, jumping2.m4a, walking1.wav.

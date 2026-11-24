@@ -16,7 +16,7 @@ const COLOURS: Readonly<Record<BiteMarkerState, number>> = { cooldown: 0xe0b24a,
 const LIFT = 0.04;
 
 /**
- * A ring on the ground in front of the snake, where its bite lands when Space is pressed. It turns red when a
+ * A ring on the ground in front of the snake, where its aimed bite lands while Space is held. It turns red when a
  * character is in reach and amber while the bite is not ready again.
  */
 export function createBiteMarker(): BiteMarker {

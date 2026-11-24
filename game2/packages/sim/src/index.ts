@@ -35,6 +35,7 @@ export type { FormRegistry } from './forms/form-registry.js';
 export { DEFAULT_TRANSFORM_SETTINGS, createSoldierSpec, resolveFormsConfig } from './forms/form-spec.js';
 export type {
   BiteChargeConfig,
+  BiteStrikeConfig,
   BiteConfig,
   ChaseConfig,
   DiveConfig,

@@ -16,6 +16,8 @@ export interface ActorView {
   update(previous: ActorSnapshot, current: ActorSnapshot, alpha: number, deltaSeconds: number): void;
   /** Plays the muzzle flash. */
   onShot(): void;
+  /** The character's bite has just reached someone. */
+  onBiteHit(): void;
   /** Writes the world position of the barrel tip into `out`. Undefined when the body in view has no weapon. */
   muzzleWorld(out: Vector3): Vector3 | undefined;
   /** Builds the bodies that were added to the body map since, so the first change into them does not build one mid-game. */
@@ -44,6 +46,8 @@ export interface ActorViewOptions {
   readonly label?: () => string;
   /** The ground under a point, for bodies that follow it (see `BodyFrame.groundHeight`). */
   readonly groundHeight?: GroundHeight;
+  /** Heading the camera looks along, read every frame (see `BodyFrame.lookYaw`). Only the local player has one. */
+  readonly lookYaw?: () => number;
 }
 
 interface Holder {
@@ -140,7 +144,7 @@ export function createActorView(id: ActorId, bodies: ReadonlyMap<FormId, BodyFac
       }
 
       root.updateMatrixWorld(true);
-      shown?.body.update({ previous, current, yaw, pitch, deltaSeconds, ...(options.groundHeight === undefined ? {} : { groundHeight: options.groundHeight }) });
+      shown?.body.update({ previous, current, yaw, pitch, deltaSeconds, ...(options.lookYaw === undefined ? {} : { lookYaw: options.lookYaw() }), ...(options.groundHeight === undefined ? {} : { groundHeight: options.groundHeight }) });
 
       const label = options.label?.() ?? '';
       nameplate.set({ label, health: current.health, maxHealth: current.maxHealth, showBar: options.showHealthBar });
@@ -148,6 +152,9 @@ export function createActorView(id: ActorId, bodies: ReadonlyMap<FormId, BodyFac
     },
     onShot(): void {
       shown?.body.onShot();
+    },
+    onBiteHit(): void {
+      shown?.body.onBiteHit?.();
     },
     muzzleWorld(out: Vector3): Vector3 | undefined {
       return shown?.body.muzzleWorld(out);

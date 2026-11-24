@@ -22,6 +22,8 @@ export interface InputFrame {
   readonly pitch: number;
   /** True on the one step that consumes a transform key press. */
   readonly transform: boolean;
+  /** Metres an aimed bite would travel, from the client's aim. Only a form with a bite reads it. */
+  readonly biteAim?: number;
 }
 
 /** Produces one InputFrame per fixed step. `yaw` is the current camera heading and `pitch` the aim angle. */

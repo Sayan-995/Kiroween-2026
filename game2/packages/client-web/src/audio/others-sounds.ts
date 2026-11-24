@@ -1,6 +1,7 @@
 import type { ActorEvent, ActorId, ActorSnapshot } from '@game2/contracts';
 import { SOLDIER_FORM } from '@game2/contracts';
-import { FORM_SOUNDS, MAX_MOVE_RATE, MIN_MOVE_RATE, MOVE_MIN_SPEED } from './form-sounds.js';
+import { FORM_SOUNDS, MAX_MOVE_RATE, MIN_MOVE_RATE, MOVE_MIN_SPEED, landingSound } from './form-sounds.js';
+import type { WaterSurfaceAt } from './form-sounds.js';
 import type { LoopId, OneShotId } from './sound-cues.js';
 import {
   EAGLE_FORM,
@@ -28,8 +29,11 @@ export const REACH: Readonly<Record<OneShotId | LoopId, Reach>> = Object.freeze(
   jump: { full: 3, range: 30 },
   land: { full: 3, range: 35 },
   eagleCry: { full: 15, range: 200 },
-  snakeBite: { full: 4, range: 35 },
   snakeTransform: { full: 4, range: 35 },
+  kongTransform: { full: 6, range: 60 },
+  kongStep: { full: 4, range: 40 },
+  kongLand: { full: 6, range: 60 },
+  kongWaterLand: { full: 5, range: 45 },
   walk: { full: 3, range: 35 },
   sprint: { full: 4, range: 50 },
   wings: { full: 5, range: 60 },
@@ -54,6 +58,8 @@ export interface OthersSoundsDeps {
   /** The soldier's walking and sprinting speeds in m/s: the step loops play at their normal speed at these. */
   readonly walkSpeed: number;
   readonly sprintSpeed: number;
+  /** The water surface, so an animal landing in water is heard splashing. */
+  readonly waterAt?: WaterSurfaceAt;
 }
 
 export interface OthersStep {
@@ -158,6 +164,10 @@ export function createOthersSounds(deps: OthersSoundsDeps): OthersSounds {
     const set = FORM_SOUNDS[stance.form];
     if (set?.transform !== undefined && changedForm) playAt(set.transform, listener, stance);
     if (set?.attack !== undefined && stance.motion === set.attackMotion && before.motion !== stance.motion) playAt(set.attack, listener, stance);
+    if (stance.motion === 'land' && before.motion !== 'land') {
+      const land = landingSound(set, stance.position, deps.waterAt);
+      if (land !== undefined) playAt(land, listener, stance);
+    }
   };
 
   const silence = (id: ActorId): void => player.stopEmitter(id);

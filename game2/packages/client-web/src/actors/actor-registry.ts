@@ -22,6 +22,8 @@ export interface ActorRegistry {
   update(alpha: number, deltaSeconds: number): void;
   /** World position of an actor's barrel tip, when the actor is known and its body in view has a weapon. */
   muzzleWorld(id: ActorId, out: Vector3): Vector3 | undefined;
+  /** An actor's bite has just reached someone: its body plays the hit-stop. */
+  onBiteHit(id: ActorId): void;
   /** The body map has grown: every character builds the new bodies now. */
   bodiesChanged(): void;
   dispose(): void;
@@ -54,6 +56,8 @@ export interface ActorRegistryOptions {
   readonly localId?: ActorId;
   /** The ground under a point, for bodies that lie along it (the snake). */
   readonly groundHeight?: GroundHeight;
+  /** Heading the local player's camera looks along. Its animal turns its head toward it. */
+  readonly lookYaw?: () => number;
 }
 
 export function createActorRegistry(bodies: ReadonlyMap<FormId, BodyFactory>, options: ActorRegistryOptions = {}): ActorRegistry {
@@ -77,6 +81,7 @@ export function createActorRegistry(bodies: ReadonlyMap<FormId, BodyFactory>, op
         ...(options.effectSeconds === undefined ? {} : { effectSeconds: options.effectSeconds }),
         ...(feed.label === undefined ? {} : { label: () => feed.label?.() ?? '' }),
         ...(options.groundHeight === undefined ? {} : { groundHeight: options.groundHeight }),
+        ...(options.lookYaw === undefined || feed.id !== options.localId ? {} : { lookYaw: options.lookYaw }),
       });
       view.root.visible = first.hidden !== true;
       root.add(view.root);
@@ -122,6 +127,9 @@ export function createActorRegistry(bodies: ReadonlyMap<FormId, BodyFactory>, op
     },
     muzzleWorld(id, out): Vector3 | undefined {
       return entries.get(id)?.view.muzzleWorld(out);
+    },
+    onBiteHit(id): void {
+      entries.get(id)?.view.onBiteHit();
     },
     bodiesChanged(): void {
       for (const entry of entries.values()) entry.view.prepare();

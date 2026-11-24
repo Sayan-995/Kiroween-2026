@@ -258,4 +258,119 @@ describe('walker', () => {
     for (let i = 0; i < 20; i += 1) walker.step(frame(0, 1));
     expect(walker.motion).not.toBe('land');
   });
+  describe('charged bite', () => {
+    const BITE = {
+      bite: {
+        cooldownSeconds: 5,
+        damage: 10,
+        venomPerSecond: 5,
+        lungeSeconds: 0.35,
+        reach: 1.1,
+        heightRatio: 0.3,
+        strike: { hitFromSeconds: 0.33, hitToSeconds: 0.62, seconds: 0.92 },
+        charge: { maxLungeMeters: 6 },
+      },
+    };
+    /** Holds the fire button past a tap with the view aiming `metres` out, then lets go. */
+    const strikeAfterAiming = (walker: ReturnType<typeof walkerOf>, metres: number): void => {
+      for (let i = 0; i < 20; i += 1) walker.step({ ...frame(0, 0), fire: true, biteAim: metres });
+      walker.step(frame(0, 0));
+    };
+    it('slithers the aimed distance, then strikes from where it stopped', () => {
+      const walker = walkerOf(BITE);
+      strikeAfterAiming(walker, 5.75);
+      const motions: string[] = [];
+      const dartAt: number[] = [];
+      for (let i = 0; i < 200 && walker.biteActive; i += 1) {
+        walker.step(frame(0, 0));
+        if (walker.biteActive) motions.push(walker.motion);
+        if (walker.biteDirection !== undefined) dartAt.push(-walker.state.position.z);
+      }
+      expect(walker.biteActive).toBe(false);
+      expect(motions[0]).toBe('run');
+      expect(motions).toContain('bite');
+      // The strike clip runs to the end without going back to the travel.
+      expect(motions.slice(motions.indexOf('bite')).every((m) => m === 'bite')).toBe(true);
+      // The dart opens for the steps between hitFrom and hitTo, with the body at the aimed distance, braking its last centimetres.
+      expect(dartAt.length).toBeGreaterThanOrEqual(15);
+      expect(Math.abs((dartAt[0] ?? 0) - 5.75)).toBeLessThan(0.15);
+      expect((dartAt.at(-1) ?? 0) - (dartAt[0] ?? 0)).toBeLessThan(0.1);
+    });
+    it('strikes at once when something blocks the travel', () => {
+      // A wall 2 m ahead: the body cannot go past z = -2.
+      const walled: PhysicsWorld = {
+        ...flatWorld,
+        createCharacter(config, owner) {
+          const body = flatWorld.createCharacter(config, owner);
+          return {
+            get feet() {
+              return body.feet;
+            },
+            teleport: (to: Vec3) => body.teleport(to),
+            move(desired, options) {
+              const before = body.feet.z;
+              const moved = body.move(desired, options);
+              if (body.feet.z < -2) body.teleport({ ...body.feet, z: -2 });
+              return { ...moved, translation: { ...moved.translation, z: body.feet.z - before } };
+            },
+          };
+        },
+      };
+      const walker = createWalker({ world: walled, bounds: BOUNDS, spec: spec(BITE), spawn: { x: 0, y: 0, z: 0 }, cooldown: undefined });
+      for (let i = 0; i < 5; i += 1) walker.step(frame(0, 0));
+      strikeAfterAiming(walker, 5.75);
+      let steps = 0;
+      while (walker.biteDirection === undefined && walker.biteActive) {
+        walker.step(frame(0, 0));
+        steps += 1;
+      }
+      expect(walker.biteDirection).toBeDefined();
+      // A 5.75 m travel takes over a second; blocked at 2 m it strikes well before that.
+      expect(steps).toBeLessThan(50);
+    });
+    it('moves with the keys while aiming, and a quick click bites at the plain distance', () => {
+      const walker = walkerOf(BITE);
+      for (let i = 0; i < 30; i += 1) walker.step({ ...frame(0, 1), fire: true, biteAim: 4 });
+      expect(walker.state.position.z).toBeLessThan(-0.5);
+      expect(walker.biteAim).toBe(4);
+      walker.step(frame(0, 0));
+      expect(walker.biteActive).toBe(true);
+      const quick = walkerOf({ ...BITE, bite: { ...BITE.bite, cooldownSeconds: 0 } });
+      quick.step({ ...frame(0, 0), fire: true, biteAim: 6 });
+      quick.step(frame(0, 0));
+      let dart: number | undefined;
+      while (quick.biteActive) {
+        quick.step(frame(0, 0));
+        if (dart === undefined && quick.biteDirection !== undefined) dart = -quick.state.position.z;
+      }
+      expect(Math.abs((dart ?? 0) - 1.75)).toBeLessThan(0.1);
+    });
+    it('bites nothing when let go in the air, and Space still jumps', () => {
+      const walker = walkerOf(BITE);
+      walker.step({ ...frame(0, 0), fire: true });
+      walker.step({ ...frame(0, 0, true), fire: true });
+      expect(walker.state.grounded).toBe(false);
+      walker.step(frame(0, 0));
+      expect(walker.biteActive).toBe(false);
+    });
+    it('strikes where the view faces when it is let go', () => {
+      const walker = walkerOf(BITE);
+      // The view turned right while aiming, toward +X (yaw -90 degrees).
+      for (let i = 0; i < 20; i += 1) walker.step({ ...frame(0, 0), fire: true, biteAim: 3, yaw: -Math.PI / 2 });
+      walker.step({ ...frame(0, 0), yaw: -Math.PI / 2 });
+      while (walker.biteActive) walker.step(frame(0, 0));
+      expect(walker.state.position.x).toBeGreaterThan(2.8);
+      expect(Math.abs(walker.state.position.z)).toBeLessThan(0.1);
+    });
+    it('cannot reach twice: a hit closes the dart', () => {
+      const walker = walkerOf(BITE);
+      strikeAfterAiming(walker, 1.75);
+      while (walker.biteDirection === undefined && walker.biteActive) walker.step(frame(0, 0));
+      expect(walker.biteDirection).toBeDefined();
+      walker.endBite();
+      expect(walker.biteDirection).toBeUndefined();
+      walker.step(frame(0, 0));
+      expect(walker.biteDirection).toBeUndefined();
+    });
+  });
 });
