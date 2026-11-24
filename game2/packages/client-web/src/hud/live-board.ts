@@ -51,6 +51,9 @@ const trophyIcon = (doc: Document, size: number): SVGElement =>
     { d: 'M7 3h10v6a5 5 0 0 1-10 0zM7 5H3.5c0 4 1.5 6 4 6.5M17 5h3.5c0 4-1.5 6-4 6.5M12 14v4M8 21h8l-1-3H9z', fill: GOLD, stroke: '#2b1c09', 'stroke-width': '1', 'stroke-linejoin': 'round' },
   ]);
 
+const chevron = (doc: Document, points: string): SVGElement =>
+  svgIcon(doc, 14, 14, '0 0 16 16', [{ d: points, fill: 'none', stroke: GOLD, 'stroke-width': '2.6', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }]);
+
 /**
  * The always-on leaderboard under the player panel, top left: seven fixed lines, each a player with kills, best first.
  * The painted panel (title, column heads and seven ruled rows) is one picture; the names and kills are text laid over
@@ -75,7 +78,12 @@ export function createLiveBoard(doc: Document, root: HTMLElement): LiveBoard {
   header.id = 'hud-live-board-toggle';
   header.title = 'Hide leaderboard (L)';
   header.setAttribute('aria-expanded', 'true');
-  header.style.cssText = `${place(56, 150, 900, 120)}padding:0;border:0;background:transparent;cursor:pointer;pointer-events:auto;`;
+  header.style.cssText = `${place(56, 150, 900, 120)}z-index:2;padding:0;border:0;background:transparent;cursor:pointer;pointer-events:auto;`;
+  // A visible fold control on the right of the title bar, above the picture.
+  const fold = doc.createElement('span');
+  fold.style.cssText = `${place(846, 178, 66, 64)}z-index:3;display:flex;align-items:center;justify-content:center;border-radius:50%;background:rgba(10,24,17,0.85);border:2px solid #d4ad62;box-shadow:0 0 0 1px #1a1106,0 2px 4px rgba(0,0,0,0.6);pointer-events:none;`;
+  fold.append(chevron(doc, 'M10 3l-5 5 5 5'));
+
 
   // The seven ruled rows of the picture, as a grid laid exactly over them.
   const body = doc.createElement('div');
@@ -91,7 +99,7 @@ export function createLiveBoard(doc: Document, root: HTMLElement): LiveBoard {
     'background:linear-gradient(180deg,rgba(24,48,36,0.94),rgba(10,24,17,0.94));border:2px solid #8a6a2c;border-left:0;border-radius:0 58px 58px 0;box-shadow:inset 0 0 0 1px rgba(251,233,184,0.25);';
   tab.append(trophyIcon(doc, 20));
 
-  box.append(art, body, header);
+  box.append(art, body, header, fold);
   root.append(box, tab);
 
   const slots: { readonly line: HTMLElement; readonly cells: readonly HTMLElement[] }[] = [];
