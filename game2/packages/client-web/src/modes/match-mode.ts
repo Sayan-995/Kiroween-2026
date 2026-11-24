@@ -285,9 +285,6 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
     return true;
   };
 
-  /** How full the animal bar was when the form was last seen, so a cooldown after an early return continues from there. */
-  let lastFormFill = 0;
-
   const formTimerState = (): FormTimerState => {
     const view = session.view();
     const self = view.self;
@@ -295,12 +292,9 @@ export function createMatchMode(deps: MatchModeDeps): GameMode {
     if (self === undefined || now === undefined || animal === undefined || !self.alive || phaseOf(view, now) === 'lobby') return { kind: 'hidden' };
     const form = effectiveForm(self, now);
     if (form !== SOLDIER_FORM && self.formEndsAt !== null) {
-      const secondsLeft = (self.formEndsAt - now) / 1000;
-      lastFormFill = Math.max(0, Math.min(1, secondsLeft / (session.rules.maxFormMs / 1000)));
-      return { kind: 'active', form, secondsLeft, totalSeconds: session.rules.maxFormMs / 1000 };
+      return { kind: 'active', form, secondsLeft: (self.formEndsAt - now) / 1000, totalSeconds: session.rules.maxFormMs / 1000 };
     }
-    if (now < self.formReadyAt) return { kind: 'cooldown', secondsLeft: (self.formReadyAt - now) / 1000, totalSeconds: session.rules.formCooldownMs / 1000, startFill: lastFormFill };
-    lastFormFill = 0;
+    if (now < self.formReadyAt) return { kind: 'cooldown', secondsLeft: (self.formReadyAt - now) / 1000, totalSeconds: session.rules.formCooldownMs / 1000 };
     return { kind: 'ready', form: animal };
   };
 
