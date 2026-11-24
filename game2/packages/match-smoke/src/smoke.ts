@@ -260,8 +260,8 @@ try {
   check('a freshly respawned player is protected for a moment', !protectedHit.ok, protectedHit.reason ?? '');
   await sleep(250);
   const head = await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'head', damage: 0, distanceMeters: 0 });
-  await waitFor(() => bob.view().self?.health === 60, 'bob at 60 after a head hit');
-  check('a head hit takes 40 health', head.ok);
+  await waitFor(() => bob.view().self?.health === 70, 'bob at 70 after a head hit');
+  check('a head hit takes 30 health', head.ok);
 
   // 6b. Transformation.
   const formOf = (s: MatchSession, id: string) => s.view().players.find((p) => p.id === id);
@@ -276,7 +276,7 @@ try {
     `ends in ${eagleView?.formEndsAt === null || eagleView === undefined ? '?' : eagleView.formEndsAt - serverClock()} ms`,
   );
   const eagleShot = await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'body', damage: 0, distanceMeters: 0 });
-  await waitFor(() => bob.view().self?.health === 40, 'bob at 40 after the dive of the eagle');
+  await waitFor(() => bob.view().self?.health === 50, 'bob at 50 after the dive of the eagle');
   check('the attack of a transformed player (the dive of the eagle) counts like a shot', eagleShot.ok, eagleShot.reason ?? '');
   const shotAtEagle = await bob.reportHit({ shooter: 'bob', target: 'alice', part: 'body', damage: 0, distanceMeters: 0 });
   await waitFor(() => alice.view().self?.health === 80, 'alice at 80');
@@ -291,7 +291,7 @@ try {
   const again2 = await alice.requestTransform('eagle');
   skew.ms += rules.maxFormMs + 100;
   const afterLimit = await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'body', damage: 0, distanceMeters: 0 });
-  await waitFor(() => bob.view().self?.health === 20, 'bob at 20');
+  await waitFor(() => bob.view().self?.health === 30, 'bob at 30');
   const stillSoldier = await alice.requestTransform('soldier');
   check(
     'after the cooldown a player can transform again, and after the limit counts as the soldier with no action',
@@ -309,16 +309,27 @@ try {
   check('the respawned player is the soldier with full health', revived.ok && bob.view().self?.form === 'soldier' && bob.view().self?.health === 100);
   skew.ms += rules.spawnProtectionMs + 100;
   await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'head', damage: 0, distanceMeters: 0 });
-  await waitFor(() => bob.view().self?.health === 60, 'bob at 60 again');
+  await waitFor(() => bob.view().self?.health === 70, 'bob at 70 again');
 
   // 6c. Damage falls off with distance and is capped.
   const far = await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'body', damage: 0, distanceMeters: 100 });
-  await waitFor(() => bob.view().self?.health === 50, 'bob at 50 after a far hit');
+  await waitFor(() => bob.view().self?.health === 60, 'bob at 60 after a far hit');
   check('a body hit from 100 m takes half damage (10)', far.ok, far.reason ?? '');
   const middle = await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'body', damage: 0, distanceMeters: 37.5 });
-  await waitFor(() => bob.view().self?.health === 35, 'bob at 35 after a hit from 37.5 m');
+  await waitFor(() => bob.view().self?.health === 45, 'bob at 45 after a hit from 37.5 m');
   check('a body hit from 37.5 m takes 75 percent (15)', middle.ok, middle.reason ?? '');
-  const strong = { ...rules, bodyDamage: 40 };
+  const arm = await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'arm', damage: 0, distanceMeters: 0 });
+  await waitFor(() => bob.view().self?.health === 33, 'bob at 33 after an arm hit');
+  check('an arm hit takes 12 health', arm.ok, arm.reason ?? '');
+  const leg = await alice.reportHit({ shooter: 'alice', target: 'bob', part: 'leg', damage: 0, distanceMeters: 0 });
+  await waitFor(() => bob.view().self?.health === 23, 'bob at 23 after a leg hit');
+  check('a leg hit takes 10 health', leg.ok, leg.reason ?? '');
+  check(
+    'every zone loses the same share with distance',
+    hitDamage(rules, 'head', 6000) === 15 && hitDamage(rules, 'body', 6000) === 10 && hitDamage(rules, 'arm', 6000) === 6 && hitDamage(rules, 'leg', 6000) === 5,
+    `head ${hitDamage(rules, 'head', 6000)}, body ${hitDamage(rules, 'body', 6000)}, arm ${hitDamage(rules, 'arm', 6000)}, leg ${hitDamage(rules, 'leg', 6000)}`,
+  );
+  const strong = { ...rules, headDamage: 90, bodyDamage: 40 };
   check(
     'no hit takes more than maxHitDamage (50), and a far hit never drops below 1',
     hitDamage(strong, 'head', 0) === 50 && hitDamage(strong, 'body', 0) === 40 && hitDamage({ ...rules, bodyDamage: 1 }, 'body', 1_000_000) === 1,
@@ -332,7 +343,7 @@ try {
   await sleep(500);
   check(
     'a refresh during the match is accepted, keeps the health, and the old page closing does not remove the player',
-    alice.view().players.some((p) => p.id === 'bob') && bobNew.view().self?.health === 35,
+    alice.view().players.some((p) => p.id === 'bob') && bobNew.view().self?.health === 23,
     `health ${bobNew.view().self?.health}`,
   );
   bobNew.close();
@@ -343,7 +354,7 @@ try {
   await waitFor(() => alice.view().players.some((p) => p.id === 'bob'), 'alice to see bob again');
   check(
     'a player whose page closed during the match can come back with its health, while new players stay refused',
-    bobBack.status() === 'connected' && bobBack.view().self?.health === 35,
+    bobBack.status() === 'connected' && bobBack.view().self?.health === 23,
     `status ${bobBack.status()}, health ${bobBack.view().self?.health}, refusal ${bobBack.refusal() ?? 'none'}`,
   );
   bobBack.close();

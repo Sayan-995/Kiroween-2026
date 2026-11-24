@@ -84,6 +84,26 @@ function rayVerticalCapsule(o: Vec3, d: Vec3, cx: number, cz: number, y0: number
   return best;
 }
 
+/** Below this share of the head's height a body hit lands on a leg. */
+const LEG_TOP_SHARE = 0.5;
+/** Above the legs, a hit this close to the edge of the body as the shooter sees it (share of the radius) lands on an arm. */
+const ARM_EDGE_SHARE = 0.7;
+
+/**
+ * Which zone of the body capsule a hit point lies in: legs in the lower half, arms at the sides of the upper half
+ * (the shooter's view of the silhouette, so it does not depend on which way the target faces), the chest otherwise.
+ */
+function bodyZone(point: Vec3, direction: Vec3, x: number, feetY: number, z: number, volumes: ActorHitbox, k: number): HitPart {
+  const height = volumes.headCenter * k;
+  if (height <= 0) return 'body';
+  if ((point.y - feetY) / height < LEG_TOP_SHARE) return 'leg';
+  const flat = Math.hypot(direction.x, direction.z);
+  const radius = volumes.bodyRadius * k;
+  if (flat < 1e-6 || radius <= 0) return 'body';
+  const side = Math.abs(direction.x * (point.z - z) - direction.z * (point.x - x)) / flat;
+  return side / radius >= ARM_EDGE_SHARE ? 'arm' : 'body';
+}
+
 /**
  * Finds the nearest living target a ray hits within `maxDistance`. `direction` must have length 1.
  * The head sphere is checked first and wins when the ray enters it before it enters the body.
@@ -105,20 +125,19 @@ export function findActorHit(
     const body = rayVerticalCapsule(origin, direction, x, z, y + volumes.bodyBottom * k, y + volumes.bodyTop * k, volumes.bodyRadius * k);
     let distance: number | null = null;
     let part: HitPart = 'body';
+    let hitBody = false;
     if (head !== null && (body === null || head <= body + volumes.headRadius)) {
       distance = head;
       part = 'head';
     } else if (body !== null) {
       distance = body;
+      hitBody = true;
     }
     if (distance === null || distance > maxDistance) continue;
     if (best !== null && best.distance <= distance) continue;
-    best = {
-      id: target.id,
-      part,
-      distance,
-      point: { x: origin.x + direction.x * distance, y: origin.y + direction.y * distance, z: origin.z + direction.z * distance },
-    };
+    const point = { x: origin.x + direction.x * distance, y: origin.y + direction.y * distance, z: origin.z + direction.z * distance };
+    if (hitBody) part = bodyZone(point, direction, x, y, z, volumes, k);
+    best = { id: target.id, part, distance, point };
   }
   return best;
 }

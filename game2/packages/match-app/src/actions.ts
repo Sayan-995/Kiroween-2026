@@ -12,7 +12,7 @@ const joinSchema = z.strictObject({
 });
 const leaveSchema = z.strictObject({ session: id });
 /** `distanceCm`: how far the shooter was from the point hit, which lowers the damage (see `hitDamage`). */
-const hitSchema = z.strictObject({ target: id, part: z.enum(['head', 'body']), distanceCm: z.number().int().min(0).max(1_000_000) });
+const hitSchema = z.strictObject({ target: id, part: z.enum(['head', 'body', 'arm', 'leg']), distanceCm: z.number().int().min(0).max(1_000_000) });
 const respawnSchema = z.strictObject({});
 const transformSchema = z.strictObject({ to: z.string().regex(FORM_NAME_PATTERN) });
 const pickupSchema = z.strictObject({ kit: z.number().int().min(0).max(15) });
