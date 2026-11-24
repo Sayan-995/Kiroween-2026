@@ -18,8 +18,6 @@ export interface PlayerPanel {
   showAnimal(animal: BadgeAnimal | undefined): void;
   /** The blue bar: empties during an animal form and fills again during the cooldown. Cheap to call every frame. */
   setFormMeter(state: FormTimerState): void;
-  /** Jiggles the blue bar for a moment: T was pressed before the bar was full again. */
-  shakeFormMeter(): void;
   /**
    * The ring inside the badge as the attack meter: ill from 0 (just used) to 1 (ready). Undefined: the form has no
    * attack, and the ring is a plain thin line. Cheap to call every frame.
@@ -78,7 +76,6 @@ export function createPlayerPanel(doc: Document, root: HTMLElement): PlayerPanel
   let animal: BadgeAnimal | undefined;
   let meterKey = '';
   let attackKey = '';
-  let shake: Animation | undefined;
 
   const drawBadge = (): void => {
     const shown = animal ?? weapon;
@@ -121,23 +118,6 @@ export function createPlayerPanel(doc: Document, root: HTMLElement): PlayerPanel
       form.fill.style.width = `${percent}%`;
       form.fill.className = `hud-fill${meter.look === 'refilling' ? ' hud-refilling' : ''}`;
       form.root.className = `hud-track hud-track-form${meter.look === 'ready' ? ' hud-form-ready' : meter.look === 'off' ? ' hud-form-off' : ''}`;
-    },
-    shakeFormMeter() {
-      // A short side-to-side shake; a new press restarts it. Pages without the animation API just skip it.
-      if (typeof form.root.animate !== 'function') return;
-      shake?.cancel();
-      shake = form.root.animate(
-        [
-          { transform: 'translateX(0)' },
-          { transform: 'translateX(-4px)' },
-          { transform: 'translateX(4px)' },
-          { transform: 'translateX(-3px)' },
-          { transform: 'translateX(3px)' },
-          { transform: 'translateX(-1px)' },
-          { transform: 'translateX(0)' },
-        ],
-        { duration: 320, easing: 'ease-out' },
-      );
     },
     setAttackMeter(fill) {
       const share = fill === undefined || !Number.isFinite(fill) ? undefined : Math.max(0, Math.min(1, fill));
