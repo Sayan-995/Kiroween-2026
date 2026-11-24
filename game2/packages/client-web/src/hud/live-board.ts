@@ -81,7 +81,7 @@ export function createLiveBoard(doc: Document, root: HTMLElement): LiveBoard {
   header.style.cssText = `${place(56, 150, 900, 120)}z-index:2;padding:0;border:0;background:transparent;cursor:pointer;pointer-events:auto;`;
   // A visible fold control on the right of the title bar, above the picture.
   const fold = doc.createElement('span');
-  fold.style.cssText = `${place(846, 178, 66, 64)}z-index:3;display:flex;align-items:center;justify-content:center;border-radius:50%;background:rgba(10,24,17,0.85);border:2px solid #d4ad62;box-shadow:0 0 0 1px #1a1106,0 2px 4px rgba(0,0,0,0.6);pointer-events:none;`;
+  fold.style.cssText = `${place(776, 178, 66, 64)}z-index:3;display:flex;align-items:center;justify-content:center;border-radius:50%;background:rgba(10,24,17,0.85);border:2px solid #d4ad62;box-shadow:0 0 0 1px #1a1106,0 2px 4px rgba(0,0,0,0.6);pointer-events:none;`;
   fold.append(chevron(doc, 'M10 3l-5 5 5 5'));
 
 
