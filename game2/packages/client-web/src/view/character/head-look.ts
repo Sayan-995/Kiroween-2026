@@ -2,9 +2,9 @@ import { Matrix4, PropertyBinding, Quaternion, Vector3 } from 'three';
 import type { Object3D } from 'three';
 
 /** Farthest the head turns toward the view, to each side (radians). */
-const MAX_TURN = (70 * Math.PI) / 180;
+const MAX_TURN = (80 * Math.PI) / 180;
 /** A view turned farther round than this is looking back: the head faces ahead again. */
-const LOOK_BACK = (110 * Math.PI) / 180;
+const LOOK_BACK = (140 * Math.PI) / 180;
 /** Seconds the head takes to follow the view. */
 const FOLLOW_SECONDS = 0.15;
 
