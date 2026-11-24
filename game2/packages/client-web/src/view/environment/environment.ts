@@ -109,6 +109,8 @@ export interface Environment {
   slamAt(x: number, y: number, z: number, radius: number): number | undefined;
   /** Height of the water surface over a point (the sea, or a lake that is higher), or undefined where no water covers it. */
   waterSurfaceAt(x: number, z: number): number | undefined;
+  /** True when the point is among the leaves of a tree: over a crown on the map and not higher than the tallest tree. */
+  insideCanopy(x: number, y: number, z: number): boolean;
   /** Debug: shows or hides the drawn trees. */
   toggleTrees(): void;
   /** Debug: switches the trees' shadows on or off. */
@@ -121,6 +123,8 @@ export interface Environment {
 const SKY = { zenith: 0x2f6fc6, horizon: 0xbdd5ea, ground: 0x6d7d58, sun: 0xfff1d6 } as const;
 const SUN_DIRECTION = new Vector3(0.55, 0.72, 0.42).normalize();
 const FOG_DENSITY = 0.0026;
+/** How much of a spot a crown must cover (tree mask, 0..1) for the point to count as inside the leaves. */
+const CANOPY_MIN_COVER = 0.5;
 const TRUNK_MATERIALS: readonly string[] = ['Bark', 'Bark2'];
 const LEAF_MATERIALS: readonly string[] = ['Leaves2', 'Leaves.001'];
 const TREE_KINDS: readonly TreeKind[] = [
@@ -438,6 +442,8 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
     anchors: layout.sites.map((site) => ({ x: site.x, y: site.y, z: site.z })),
   });
   scene.add(atmosphere.group);
+  const canopySample: GroundSample = { height: 0, normalY: 1, r: 0, g: 0, b: 0, blocked: false, nearRock: false, water: 0 };
+  const tallestTree = layout.sites.reduce((tallest, site) => Math.max(tallest, site.height), 0);
   const waterEffects = createWaterEffects(time, seed);
   scene.add(waterEffects.group);
   const waterSample: GroundSample = { height: 0, normalY: 1, r: 0, g: 0, b: 0, blocked: false, nearRock: false, water: 0 };
@@ -552,6 +558,10 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
       const seaLevel = sea === undefined ? undefined : SEA_LEVEL_M;
       if (lake === undefined) return seaLevel;
       return seaLevel === undefined ? lake : Math.max(lake, seaLevel);
+    },
+    insideCanopy(x, y, z): boolean {
+      if (treeMask.canopyAt(x, z) < CANOPY_MIN_COVER || !ground.sample(x, z, canopySample)) return false;
+      return y <= canopySample.height + tallestTree;
     },
     toggleTrees(): void {
       treesShown = !treesShown;

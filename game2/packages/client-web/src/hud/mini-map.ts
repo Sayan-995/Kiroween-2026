@@ -1,4 +1,5 @@
 import type { Vec3 } from '@game2/contracts';
+import { HUD_PALE } from './hud-theme.js';
 
 /** The ground area the map shows, in world metres. North (up on the map) is -Z, east (right) is +X, as on the compass. */
 export interface MapArea {
@@ -26,29 +27,45 @@ export interface MiniMap {
   dispose(): void;
 }
 
-const SIZE_PX = 180;
+/** The painted gold frame with a mountain crest, served from `public/brand`. */
+export const MAP_FRAME_URL = '/brand/hud-map-frame.png';
+/** Size of the frame picture, and the area under its opening that the map is stretched over (the gold edge covers its rim). */
+const ART = { width: 506, height: 562, mapX: 44, mapY: 82, mapWidth: 420, mapHeight: 434 } as const;
+/** Pixels of the map canvases; they are stretched over the opening. */
+const SIZE_PX = 136;
+/** Width of the frame on screen, divided by the picture's width. */
+const SCALE = 0.34;
 const OFF_MAP: readonly [number, number, number] = [18, 32, 52];
 
 /**
  * Top right: the whole island seen from above, painted once, with an arrow for the player that turns with the view.
- * The background is two canvases: the ground (drawn once) and the arrow and markers (drawn when they move).
+ * The background is two canvases: the ground (drawn once) and the arrow and markers (drawn when they move). The
+ * painted frame lies over them.
  */
 export function createMiniMap(doc: Document, root: HTMLElement, area: MapArea, paint: MapPainter): MiniMap {
+  const holder = doc.createElement('div');
+  holder.id = 'hud-minimap';
+  holder.style.cssText = `position:absolute;top:4px;right:6px;width:${(ART.width * SCALE).toFixed(1)}px;height:${(ART.height * SCALE).toFixed(1)}px;pointer-events:none;filter:${HUD_PALE} drop-shadow(0 3px 6px rgba(0,0,0,0.45));`;
   const frame = doc.createElement('div');
-  frame.id = 'hud-minimap';
-  frame.style.cssText = `position:absolute;top:8px;right:8px;width:${SIZE_PX}px;height:${SIZE_PX}px;border:2px solid rgba(255,255,255,0.35);border-radius:6px;overflow:hidden;background:#12203a;box-shadow:0 2px 10px rgba(0,0,0,0.5);pointer-events:none;`;
+  frame.style.cssText = `position:absolute;left:${(ART.mapX * SCALE).toFixed(1)}px;top:${(ART.mapY * SCALE).toFixed(1)}px;width:${(ART.mapWidth * SCALE).toFixed(1)}px;height:${(ART.mapHeight * SCALE).toFixed(1)}px;overflow:hidden;background:#12203a;`;
+  const art = doc.createElement('img');
+  art.src = MAP_FRAME_URL;
+  art.alt = '';
+  art.draggable = false;
+  art.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;';
   const ground = doc.createElement('canvas');
   const overlay = doc.createElement('canvas');
   for (const canvas of [ground, overlay]) {
     canvas.width = SIZE_PX;
     canvas.height = SIZE_PX;
-    canvas.style.cssText = `position:absolute;inset:0;width:${SIZE_PX}px;height:${SIZE_PX}px;`;
+    canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;';
   }
   const north = doc.createElement('div');
   north.textContent = 'N';
-  north.style.cssText = 'position:absolute;top:2px;left:50%;transform:translateX(-50%);font:700 11px system-ui,sans-serif;color:#ff6b5e;text-shadow:0 1px 2px #000;';
+  north.style.cssText = 'position:absolute;top:10px;left:50%;transform:translateX(-50%);font:700 11px Georgia,"Times New Roman",serif;color:#e0c98f;text-shadow:0 1px 2px #000,0 0 3px #000;';
   frame.append(ground, overlay, north);
-  root.append(frame);
+  holder.append(frame, art);
+  root.append(holder);
 
   const width = Math.max(1e-6, area.maxX - area.minX);
   const depth = Math.max(1e-6, area.maxZ - area.minZ);
@@ -118,7 +135,7 @@ export function createMiniMap(doc: Document, root: HTMLElement, area: MapArea, p
       markers = next;
     },
     dispose() {
-      frame.remove();
+      holder.remove();
     },
   };
 }

@@ -1,17 +1,21 @@
+import { HUD_PALE } from './hud-theme.js';
+
 export interface Compass {
   /** `yaw` is the camera turn in radians, as used by the camera rig. Zero looks toward the map's north, which is the -Z direction. */
   update(yaw: number): void;
   dispose(): void;
 }
 
-const PIXELS_PER_DEGREE = 3;
-const WIDTH_PX = 360;
-const NAMES: readonly string[] = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-
-/** The letters for a heading that is a multiple of 45 degrees, or undefined for the other ticks. */
-function markName(degrees: number): string | undefined {
-  return degrees % 45 === 0 ? NAMES[degrees / 45] : undefined;
-}
+/** The painted strip (forest, mountain and a gold line with diamonds), served from `public/brand`. */
+export const COMPASS_ART_URL = '/brand/hud-compass.png';
+/** Size of the picture in pixels, the height of its gold line, and the middle of the diamond under the mountain, which marks the heading. */
+const ART = { width: 1510, height: 142, lineY: 121, markX: 806 } as const;
+const SCALE = 0.24;
+/** Half the width of the sliding scale, kept inside the gold line. */
+const HALF_SCALE_PX = 160;
+const SCALE_HEIGHT_PX = 20;
+const PIXELS_PER_DEGREE = 1.1;
+const LETTERS: Readonly<Record<number, string>> = { 0: 'N', 90: 'E', 180: 'S', 270: 'W' };
 
 function styled<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, css: string): HTMLElementTagNameMap[K] {
   const element = doc.createElement(tag);
@@ -19,46 +23,56 @@ function styled<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, cs
   return element;
 }
 
-/** A strip at the top of the screen that slides as the player turns, with letters for the main directions and ticks every 15 degrees. */
+/**
+ * Top centre: the painted forest strip, with a scale under its gold line that slides as the player turns. The diamond
+ * under the mountain marks the heading; the scale has letters for the four main directions and ticks every 15 degrees.
+ */
 export function createCompass(doc: Document, root: HTMLElement, topPx: number): Compass {
+  const artWidth = ART.width * SCALE;
+  const artHeight = ART.height * SCALE;
+  const markX = ART.markX * SCALE;
+  const lineY = ART.lineY * SCALE;
   const frame = styled(
     doc,
     'div',
-    `position:absolute;top:${topPx}px;left:50%;width:${WIDTH_PX}px;height:30px;margin-left:${-WIDTH_PX / 2}px;overflow:hidden;pointer-events:none;` +
-      'font:600 12px/1 system-ui,sans-serif;color:#fff;text-shadow:0 1px 2px #000;' +
-      '-webkit-mask-image:linear-gradient(90deg,transparent,#000 22%,#000 78%,transparent);mask-image:linear-gradient(90deg,transparent,#000 22%,#000 78%,transparent);',
+    `position:absolute;top:${topPx}px;left:50%;width:${artWidth.toFixed(1)}px;height:${(lineY + SCALE_HEIGHT_PX).toFixed(1)}px;margin-left:${(-markX).toFixed(1)}px;pointer-events:none;`,
   );
   frame.id = 'hud-compass';
-  // The strip covers three full turns, so there is always something to show on both sides of the heading.
-  const strip = styled(doc, 'div', `position:absolute;top:0;left:0;height:30px;width:${360 * 3 * PIXELS_PER_DEGREE}px;will-change:transform;`);
-  for (let degrees = -360; degrees < 720; degrees += 15) {
-    const normal = ((degrees % 360) + 360) % 360;
-    const name = markName(normal);
-    const left = (degrees + 360) * PIXELS_PER_DEGREE;
-    const tick = styled(
-      doc,
-      'div',
-      `position:absolute;left:${left}px;top:${name === undefined ? 18 : 17}px;width:${name === undefined ? 1 : 2}px;height:${name === undefined ? 6 : 9}px;background:rgba(255,255,255,${name === undefined ? 0.55 : 0.95});`,
-    );
-    strip.append(tick);
-    if (name !== undefined) {
-      const label = styled(doc, 'div', `position:absolute;left:${left - 20}px;top:2px;width:40px;text-align:center;${name === 'N' ? 'color:#ff6b5e;' : ''}${name.length > 1 ? 'font-size:10px;opacity:0.85;' : 'font-size:13px;'}`);
-      label.textContent = name;
-      strip.append(label);
-    }
-  }
-  const pointer = styled(
+  const art = styled(doc, 'img', `position:absolute;left:0;top:0;width:${artWidth.toFixed(1)}px;height:${artHeight.toFixed(1)}px;filter:${HUD_PALE} drop-shadow(0 2px 3px rgba(0,0,0,0.45));`);
+  art.src = COMPASS_ART_URL;
+  art.alt = '';
+  art.draggable = false;
+
+  const fade = 'linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent)';
+  const scale = styled(
     doc,
     'div',
-    `position:absolute;top:0;left:${WIDTH_PX / 2 - 5}px;width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:7px solid #ffd54a;`,
+    `position:absolute;left:${(markX - HALF_SCALE_PX).toFixed(1)}px;top:${(lineY + 2).toFixed(1)}px;width:${HALF_SCALE_PX * 2}px;height:${SCALE_HEIGHT_PX}px;overflow:hidden;` +
+      `-webkit-mask-image:${fade};mask-image:${fade};font:700 12px/1 Georgia,"Times New Roman",serif;color:#ddd3b8;text-shadow:0 1px 2px #000,0 0 4px rgba(0,0,0,0.7);`,
   );
-  frame.append(strip, pointer);
+  // The scale covers three full turns, so there is always something to show on both sides of the heading.
+  const strip = styled(doc, 'div', `position:absolute;top:0;left:0;height:${SCALE_HEIGHT_PX}px;width:${360 * 3 * PIXELS_PER_DEGREE}px;will-change:transform;`);
+  for (let degrees = -360; degrees < 720; degrees += 15) {
+    const normal = ((degrees % 360) + 360) % 360;
+    const letter = LETTERS[normal];
+    const left = (degrees + 360) * PIXELS_PER_DEGREE;
+    if (letter !== undefined) {
+      const label = styled(doc, 'div', `position:absolute;left:${left - 15}px;top:4px;width:30px;text-align:center;${letter === 'N' ? 'color:#e0c98f;' : ''}`);
+      label.textContent = letter;
+      strip.append(label);
+      continue;
+    }
+    const major = normal % 45 === 0;
+    strip.append(styled(doc, 'div', `position:absolute;left:${left}px;top:1px;width:${major ? 2 : 1}px;height:${major ? 6 : 4}px;background:rgba(241,230,200,${major ? 0.9 : 0.6});box-shadow:0 0 1px #000;`));
+  }
+  scale.append(strip);
+  frame.append(art, scale);
   root.append(frame);
 
   return {
     update(yaw): void {
       const bearing = ((((-yaw * 180) / Math.PI) % 360) + 360) % 360;
-      const offset = WIDTH_PX / 2 - (bearing + 360) * PIXELS_PER_DEGREE;
+      const offset = HALF_SCALE_PX - (bearing + 360) * PIXELS_PER_DEGREE;
       strip.style.transform = `translateX(${offset.toFixed(1)}px)`;
     },
     dispose(): void {

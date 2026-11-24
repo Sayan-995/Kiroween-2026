@@ -7,9 +7,11 @@ import { createAmmoPacksView } from '../view/ammo-packs.js';
 import type { AmmoPacksView } from '../view/ammo-packs.js';
 import { createNpc, loadNpcConfig } from '../actors/npc-factory.js';
 import { applyAnimalChoice } from '../forms/animal-choice.js';
-import { createLocalPlayerFeed } from '../forms/local-player-feed.js';
+import { LOCAL_HEALTH, createLocalPlayerFeed } from '../forms/local-player-feed.js';
 import { createNpcPanel } from '../hud/npc-panel.js';
 import type { NpcPanel } from '../hud/npc-panel.js';
+import { showHeldWeapon } from '../weapons/weapon-badge.js';
+import type { WeaponDef } from '../weapons/weapon-registry.js';
 import type { GameMode, ModeContext } from './game-mode.js';
 
 /** Where the practice ammo packs lie, as offsets in metres from the player's start. A spot without ground is skipped. */
@@ -25,13 +27,21 @@ const PACK_RESPAWN_MS = DEFAULT_RULE_NUMBERS.ammoPackRespawnMs;
 const PACK_REACH = 1.1;
 const PACK_HEIGHT_REACH = 2.5;
 
-/** One player against one NPC. No network. This is how the game worked before multiplayer. */
-export function createOfflineMode(): GameMode {
+export interface OfflineModeDeps {
+  /** The weapon shown in the badge. Undefined when `config/weapons.json` could not be read: its name is shown then. */
+  readonly weapon?: WeaponDef | undefined;
+}
+
+/** One player against one NPC. No network. Animal forms have no time limit and no cooldown here, so the animal bar stays full. */
+export function createOfflineMode(deps: OfflineModeDeps = {}): GameMode {
   let ctx: ModeContext | undefined;
   let npc: NpcActor | undefined;
   let panel: NpcPanel | undefined;
   let hitsTaken = 0;
   let onKey: ((event: KeyboardEvent) => void) | undefined;
+  /** The animal T turns the player into, or undefined when none loaded. */
+  let animal: FormId | undefined;
+  let attached = false;
   /** The practice ammo packs: where each lies and from when (on the local clock) it can be picked up. */
   const packs: { readonly x: number; readonly y: number; readonly z: number; availableAt: number }[] = [];
   let ammoView: AmmoPacksView | undefined;
@@ -46,8 +56,13 @@ export function createOfflineMode(): GameMode {
 
     attach(context) {
       ctx = context;
+      attached = true;
       // The first animal that loaded is the one T turns the player into, until the wheel picks another.
-      applyAnimalChoice(context.sim, undefined);
+      animal = applyAnimalChoice(context.sim, undefined);
+      // The local player takes no damage here, so the health bar stays full.
+      context.playerPanel.setHealth(LOCAL_HEALTH, LOCAL_HEALTH);
+      if (deps.weapon === undefined) context.playerPanel.setWeapon('Rifle', undefined);
+      else showHeldWeapon(context.doc, context.playerPanel, deps.weapon, context.rifle, () => attached);
       const registry = context.registry;
       if (registry === undefined) {
         context.hud.addWarning('The NPC needs the character models, which did not load.');
@@ -106,11 +121,13 @@ export function createOfflineMode(): GameMode {
     onTransformKey() {},
 
     selectAnimal(id: FormId) {
-      return ctx?.sim.chooseAnimal(id) ?? false;
+      if (ctx === undefined || !ctx.sim.chooseAnimal(id)) return false;
+      animal = id;
+      return true;
     },
 
     onTransformResult(result: TransformResult) {
-      if (!result.ok && result.reason === 'no-room') ctx?.hud.showNotice('No room to change back here', 2);
+      if (!result.ok && result.reason === 'no-room') ctx?.hud.showNotice('No room to change back here: move into the open', 2);
     },
 
     keyHint(spec: FormSpec) {
@@ -120,6 +137,8 @@ export function createOfflineMode(): GameMode {
 
     onFrame(feet: Vec3) {
       if (ctx === undefined || panel === undefined) return;
+      // No limit and no cooldown: the bar is full and ready whenever there is an animal to turn into.
+      ctx.playerPanel.setFormMeter(animal === undefined ? { kind: 'hidden' } : { kind: 'ready', form: animal });
       const now = ctx.clock.nowMs();
       const placed = packs.map((pack, id) => ({ id, x: pack.x, y: pack.y, z: pack.z, shown: now >= pack.availableAt }));
       ammoView?.set(placed);
@@ -131,6 +150,7 @@ export function createOfflineMode(): GameMode {
     },
 
     dispose() {
+      attached = false;
       if (ctx !== undefined && onKey !== undefined) ctx.win.removeEventListener('keydown', onKey);
       ammoView?.dispose();
     },

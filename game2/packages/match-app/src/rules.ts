@@ -13,10 +13,14 @@ export interface SpawnPoint {
 /** The numbers the rules use. Every player and the server must have the same ones (see `rulesFingerprint`). */
 export interface MatchRules {
   readonly maxHealth: number;
-  /** Health taken by a body hit. */
+  /** Health taken by a head hit at close range. */
+  readonly headDamage: number;
+  /** Health taken by a chest or trunk hit at close range. */
   readonly bodyDamage: number;
-  /** A head hit does `bodyDamage * headMultiplier`. */
-  readonly headMultiplier: number;
+  /** Health taken by an arm hit at close range. */
+  readonly armDamage: number;
+  /** Health taken by a leg hit at close range. */
+  readonly legDamage: number;
   /** Up to this distance (cm) a hit does full damage; see `hitDamage`. */
   readonly falloffStartCm: number;
   /** From this distance (cm) on a hit does `falloffMinPercent` of its damage. */
@@ -90,8 +94,10 @@ export const FORM_NAME_PATTERN = /^[a-z][a-z0-9-]{0,15}$/;
 
 export const DEFAULT_RULE_NUMBERS: MatchRuleNumbers = Object.freeze({
   maxHealth: 100,
+  headDamage: 30,
   bodyDamage: 20,
-  headMultiplier: 2,
+  armDamage: 12,
+  legDamage: 10,
   falloffStartCm: 1500,
   falloffEndCm: 6000,
   falloffMinPercent: 50,
@@ -139,8 +145,10 @@ const spawnPointSchema = z.strictObject({
 
 const ruleNumbersShape = {
   maxHealth: z.number().int().min(1).max(10_000),
+  headDamage: z.number().int().min(1).max(10_000),
   bodyDamage: z.number().int().min(1).max(10_000),
-  headMultiplier: z.number().int().min(1).max(10),
+  armDamage: z.number().int().min(1).max(10_000),
+  legDamage: z.number().int().min(1).max(10_000),
   falloffStartCm: z.number().int().min(0).max(100_000),
   falloffEndCm: z.number().int().min(1).max(100_000),
   falloffMinPercent: z.number().int().min(1).max(100),
@@ -234,8 +242,10 @@ export function validateMatchRules(raw: unknown): Result<MatchRules, readonly Co
 export function rulesFingerprint(rules: MatchRules, hash: HashAlgorithm): string {
   return hashCanonicalHex(hash, {
     maxHealth: rules.maxHealth,
+    headDamage: rules.headDamage,
     bodyDamage: rules.bodyDamage,
-    headMultiplier: rules.headMultiplier,
+    armDamage: rules.armDamage,
+    legDamage: rules.legDamage,
     falloffStartCm: rules.falloffStartCm,
     falloffEndCm: rules.falloffEndCm,
     falloffMinPercent: rules.falloffMinPercent,

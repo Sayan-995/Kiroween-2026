@@ -8,7 +8,7 @@ export interface LocalPlayerFeedDeps {
 }
 
 /** Everything about the local player that other feeds read from the room: it takes no damage in offline mode. */
-const LOCAL_HEALTH = 100;
+export const LOCAL_HEALTH = 100;
 
 /**
  * Turns the local simulation into snapshots, so that the player is drawn like any other character.

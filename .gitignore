@@ -48,3 +48,5 @@ Thumbs.db
 
 # Local test screenshots
 game2/.kiro/specs/*/shots/
+
+game2/infra/.dockerhub-token

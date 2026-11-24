@@ -14,7 +14,7 @@ export const AUDIO_KBPS = 128;
  * remove, which would leave a small gap at every repeat. The walking loop is 0.3 MB, so the saving would be small. The eagle's
  * wing beats and glide wind loop the same way (0.9 MB and 0.75 MB).
  */
-export const KEEP_AS_WAV: readonly string[] = ['walking2.wav', 'eagle-wings.wav', 'eagle-glide.wav'];
+export const KEEP_AS_WAV: readonly string[] = ['walking2.wav', 'eagle-wings.wav', 'eagle-glide.wav', 'eagle-water.wav'];
 /** Longest side of the ground-colour picture the client reads on the CPU (the client shrank the full picture to this size itself before). */
 export const GROUND_COLOR_SIZE = 1024;
 /** The client builds the same name in `environment.ts`. */

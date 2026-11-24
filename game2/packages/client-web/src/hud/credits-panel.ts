@@ -14,7 +14,8 @@ export interface LicenseSource {
 export function createCreditsPanel(doc: Document, root: HTMLElement, sources: readonly LicenseSource[]): PanelHandle {
   installEntranceStyles(doc);
   const button = doc.createElement('button');
-  button.className = 'corner-button';
+  // Credits are on Home; in a game this plain button is for the debug view (F3).
+  button.className = 'corner-button hud-debug-only';
   button.textContent = 'Credits';
   button.style.cssText = 'position:absolute;bottom:8px;right:8px;font:12px system-ui,sans-serif;padding:4px 10px;';
 

@@ -81,7 +81,7 @@ export type MatchAction =
       readonly payload: { readonly session: string; readonly fingerprint: string; readonly mode: JoinMode; readonly name: string };
     }
   | { readonly type: 'leave'; readonly payload: { readonly session: string } }
-  | { readonly type: 'hit'; readonly payload: { readonly target: string; readonly part: 'head' | 'body'; readonly distanceCm: number } }
+  | { readonly type: 'hit'; readonly payload: { readonly target: string; readonly part: 'head' | 'body' | 'arm' | 'leg'; readonly distanceCm: number } }
   | { readonly type: 'respawn'; readonly payload: Record<string, never> }
   | { readonly type: 'transform'; readonly payload: { readonly to: string } }
   /** Picks up the player's own health kit number `kit` (an index into `kitsReadyAt`). */

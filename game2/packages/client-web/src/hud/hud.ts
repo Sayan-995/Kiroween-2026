@@ -1,12 +1,10 @@
 import type { PlayerState } from '@game2/contracts';
 import type { WeaponState } from '@game2/sim';
+import { DEBUG_OFF_CLASS, DEBUG_ONLY_CLASS, installHudStyles } from './hud-theme.js';
 
 export interface HudData {
   readonly state: PlayerState;
   readonly weapon: WeaponState;
-  /** Reload progress from 0 to 1 while reloading. */
-  readonly reloadProgress: number;
-  readonly sprinting: boolean;
   /** 0 at the hip, 1 aiming down the sights. The crosshair fades out as the sights come up. */
   readonly aimAmount: number;
   readonly reserveCapacity: number;
@@ -19,7 +17,7 @@ export interface HudData {
 
 export interface Hud {
   update(data: HudData): void;
-  /** Shows or hides the debug panel (position, speed, ...). The ammo counter and the crosshair stay. */
+  /** Shows or hides the debug view (F3): the debug panel, the key hints, the hint line and every other element marked debug-only. Off at first. */
   toggle(): void;
   /** Persistent hint, for example "Click the game to look around". Empty text hides it. */
   setHint(text: string): void;
@@ -31,7 +29,7 @@ export interface Hud {
   setStatsOffset(topPx: number): void;
   /** Extra lines at the end of the debug panel, for example the positions of other players. */
   setDebugLines(lines: readonly string[]): void;
-  /** Replaces the line of key hints at the bottom right. */
+  /** Replaces the line of key hints at the bottom left (debug view only). */
   setKeyHint(text: string): void;
   /** Flashes an X at the crosshair for a shot that hit a character (red for a head shot). */
   flashHit(head: boolean): void;
@@ -50,8 +48,12 @@ function styled<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, cs
 }
 
 export function createHud(doc: Document, root: HTMLElement): Hud {
+  installHudStyles(doc);
+  // The debug pieces stay hidden until F3.
+  root.classList.add(DEBUG_OFF_CLASS);
   const stats = styled(doc, 'pre', 'position:absolute;top:8px;left:8px;margin:0;font:12px/1.4 monospace;background:rgba(0,0,0,0.45);padding:6px 8px;border-radius:4px;');
   stats.id = 'hud-stats';
+  stats.classList.add(DEBUG_ONLY_CLASS);
 
   // Crosshair: four short bars around the centre.
   const crosshair = styled(doc, 'div', 'position:absolute;left:50%;top:50%;width:0;height:0;');
@@ -59,22 +61,23 @@ export function createHud(doc: Document, root: HTMLElement): Hud {
   const bar = (css: string): HTMLDivElement => styled(doc, 'div', `position:absolute;background:#fff;box-shadow:0 0 2px #000;${css}`);
   crosshair.append(bar('left:-1px;top:-14px;width:2px;height:8px;'), bar('left:-1px;top:6px;width:2px;height:8px;'), bar('left:-14px;top:-1px;width:8px;height:2px;'), bar('left:6px;top:-1px;width:8px;height:2px;'));
 
-  // Ammo panel.
-  const ammo = styled(doc, 'div', 'position:absolute;right:16px;bottom:52px;text-align:right;font:700 36px/1 system-ui,sans-serif;');
+  // Ammo count, bottom right beside the Settings gear. The count turns red when the magazine is empty.
+  const ammo = doc.createElement('div');
   ammo.id = 'hud-ammo';
   const ammoCount = doc.createElement('div');
-  const ammoStatus = styled(doc, 'div', 'font:600 14px/1.6 system-ui,sans-serif;min-height:22px;');
-  const reloadBar = styled(doc, 'div', 'height:4px;width:140px;margin-left:auto;background:rgba(255,255,255,0.25);display:none;');
-  const reloadFill = styled(doc, 'div', 'height:100%;width:0;background:#fff;');
-  reloadBar.append(reloadFill);
-  const keys = styled(doc, 'div', 'font:12px/1.4 system-ui,sans-serif;opacity:0.8;');
-  keys.textContent = 'LMB fire  RMB aim  R reload  Shift sprint  N respawn NPC';
-  ammo.append(ammoCount, ammoStatus, reloadBar, keys);
+  ammoCount.className = 'hud-ammo-count';
+  ammo.append(ammoCount);
 
-  const hint = styled(doc, 'div', 'position:absolute;bottom:24px;left:0;right:0;text-align:center;font:16px system-ui,sans-serif;');
+  const keys = doc.createElement('div');
+  keys.id = 'hud-keys';
+  keys.className = DEBUG_ONLY_CLASS;
+  keys.textContent = 'LMB fire  RMB aim  R reload  Shift sprint';
+
+  const hint = styled(doc, 'div', 'position:absolute;bottom:120px;left:0;right:0;text-align:center;font:16px system-ui,sans-serif;text-shadow:0 1px 3px #000;pointer-events:none;');
   hint.id = 'hud-hint';
+  hint.className = DEBUG_ONLY_CLASS;
   // Under the mini map, which takes the top right corner.
-  const warnings = styled(doc, 'div', 'position:absolute;top:200px;right:8px;max-width:40vw;font:12px monospace;color:#ffd27a;text-align:right;');
+  const warnings = styled(doc, 'div', 'position:absolute;top:205px;right:8px;max-width:40vw;font:12px monospace;color:#ffd27a;text-align:right;');
   warnings.id = 'hud-warnings';
   const fatalBox = styled(doc, 'div', 'position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(20,0,0,0.85);font:18px system-ui,sans-serif;padding:24px;text-align:center;');
   fatalBox.id = 'hud-fatal';
@@ -87,26 +90,15 @@ export function createHud(doc: Document, root: HTMLElement): Hud {
   const notice = styled(doc, 'div', 'position:absolute;left:0;right:0;top:62%;text-align:center;font:600 18px system-ui,sans-serif;text-shadow:0 1px 3px #000;opacity:0;transition:opacity 0.2s;');
   notice.id = 'hud-notice';
   let noticeTimer: number | undefined;
-  root.append(stats, crosshair, hitMarker, ammo, hint, notice, warnings, fatalBox);
-  let statsVisible = true;
+  root.append(stats, crosshair, hitMarker, ammo, keys, hint, notice, warnings, fatalBox);
+  let statsVisible = false;
   let debugLines: readonly string[] = [];
 
   return {
-    update({ state, weapon, reloadProgress, sprinting, aimAmount, reserveCapacity, infiniteReserve, fps, triangles, renderStats }): void {
+    update({ state, weapon, aimAmount, reserveCapacity, infiniteReserve, fps, triangles, renderStats }): void {
       crosshair.style.opacity = String(Math.max(0, 1 - aimAmount * 2));
       ammoCount.textContent = `${weapon.magazine} / ${infiniteReserve ? '\u221e' : weapon.reserve}`;
-      ammoCount.style.color = weapon.magazine === 0 ? '#ff6b6b' : '#fff';
-      if (weapon.phase === 'reloading') {
-        ammoStatus.textContent = 'RELOADING';
-        reloadBar.style.display = 'block';
-        reloadFill.style.width = `${Math.round(reloadProgress * 100)}%`;
-      } else {
-        reloadBar.style.display = 'none';
-        if (weapon.magazine === 0 && weapon.reserve === 0 && !infiniteReserve) ammoStatus.textContent = 'NO AMMO';
-        else if (weapon.magazine === 0) ammoStatus.textContent = 'EMPTY, PRESS R';
-        else if (sprinting) ammoStatus.textContent = 'SPRINTING';
-        else ammoStatus.textContent = '';
-      }
+      ammoCount.className = weapon.magazine === 0 ? 'hud-ammo-count hud-empty' : 'hud-ammo-count';
       if (!statsVisible) return;
       const speed = Math.hypot(state.velocity.x, state.velocity.z);
       stats.textContent = [
@@ -126,7 +118,7 @@ export function createHud(doc: Document, root: HTMLElement): Hud {
     },
     toggle(): void {
       statsVisible = !statsVisible;
-      stats.style.display = statsVisible ? 'block' : 'none';
+      root.classList.toggle(DEBUG_OFF_CLASS, !statsVisible);
     },
     setHint(text: string): void {
       hint.textContent = text;
@@ -150,10 +142,8 @@ export function createHud(doc: Document, root: HTMLElement): Hud {
       crosshair.style.display = visible ? '' : 'none';
     },
     setAmmoVisible(visible: boolean): void {
-      // The key hints below the counter stay: they belong to every form.
-      ammoCount.style.display = visible ? '' : 'none';
-      ammoStatus.style.display = visible ? '' : 'none';
-      if (!visible) reloadBar.style.display = 'none';
+      // The whole plate goes: only the forms that can fire have ammunition.
+      ammo.style.display = visible ? '' : 'none';
     },
     showNotice(text: string, seconds: number): void {
       const view = doc.defaultView;

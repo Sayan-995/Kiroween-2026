@@ -40,7 +40,7 @@ Create a Docker Hub access token (Account settings, Personal access token, read-
 
 ```powershell
 $env:TF_VAR_dockerhub_token = Read-Host "Docker Hub token"
-terraform -chdir=infra/envs/azure-prod init -backend-config=backend.hcl
+terraform -chdir=infra/envs/azure-prod init "-backend-config=backend.hcl"
 terraform -chdir=infra/envs/azure-prod plan -var image_tag=1.0.0
 terraform -chdir=infra/envs/azure-prod apply -var image_tag=1.0.0
 ```
@@ -59,10 +59,10 @@ pnpm --filter @game2/client-web build
 Remove-Item Env:VITE_MATCH_SERVER
 ```
 
-Upload the build folder to Cloudflare Pages, project `kiroween-game2`. Run `npx --yes wrangler@4.48.0 login` once on a new PC; it opens the browser to sign in to Cloudflare.
+Upload the build folder to Cloudflare Pages, project `kiroween-game2`. Run `npx --yes wrangler@4.166.0 login` once on a new PC; it opens the browser to sign in to Cloudflare.
 
 ```powershell
-npx --yes wrangler@4.48.0 pages deploy packages/client-web/dist --project-name kiroween-game2 --branch main --commit-dirty=true
+npx --yes wrangler@4.166.0 pages deploy packages/client-web/dist --project-name kiroween-game2 --branch main "--commit-dirty=true"
 ```
 
 The game is at https://kiroween-game2.pages.dev. Cloudflare reads the cache and file-type rules from `packages/client-web/public/_headers`. Pages Free allows 20,000 files of up to 25 MiB each; the largest file is about 8 MB. A `?server=wss://...` parameter in the page address still overrides the built-in server address.
@@ -86,7 +86,7 @@ The same lines are kept for 30 days in the Log Analytics workspace `game2-server
 ## Costs and behaviour
 
 - The server keeps one replica running at all times (min_replicas = 1), so there is no cold start. It is billed while idle, at a lower rate; check the pricing pages.
-- The server runs at most one copy (0.25 vCPU, 0.5 Gi), because rooms live in its memory. A restart or a new image ends all rooms. The client and server must be released together, because the rules version (now 4) must match.
+- The server runs at most one copy (0.25 vCPU, 0.5 Gi), because rooms live in its memory. A restart or a new image ends all rooms. The client and server must be released together when the rules version (`MATCH_APP_VERSION` in `packages/match-app/src/app.ts`) changes, because it must match. `RELEASE.md` lists which changes need which steps.
 - Container Apps Consumption has a monthly free grant of vCPU seconds, memory seconds and requests. A small game stays inside it or close to it. Log Analytics charges per GB ingested after its own free allowance; the server logs a few lines per player.
 - Cloudflare Pages Free and Static Web Apps Free have no monthly charge. The storage account for the state costs a few cents a month.
 - Prices change. Check the Azure pricing pages before relying on these numbers.
