@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { anchorPoint, connectorEnds, MIN_SHAPE_SIZE, PALETTE, RESIZE_HANDLES, colorFor, copyShapes, dragBox, fromClipboard, isClick, shapesInBox, styleOf, toClipboard, connectorStep, inviteLink, newCanvasKeys, passesThrottle, resizeBox, roleFromKey } from "../src/ui/types.js";
+import { anchorPoint, connectorEnds, MIN_SHAPE_SIZE, PALETTE, RESIZE_HANDLES, colorFor, copyShapes, dragBox, fromClipboard, isClick, shapesInBox, styleOf, toClipboard, connectorStep, inviteLink, newCanvasKeys, passesThrottle, resizeBox, roleFromKey, distToSegmentSquared, hitTestShape } from "../src/ui/types.js";
+import { TOOLS } from "../src/ui/components/Toolbar.js";
 import type { Shape } from "../src/domain/types.js";
 
 describe("Whiteboard UI Canvas & Coordinates", () => {
@@ -178,5 +179,67 @@ describe("Whiteboard UI Canvas & Coordinates", () => {
     // Named sides win; the open end still faces the named one.
     expect(connectorEnds(a, b, "top", "top")).toEqual({ from: { x: 50, y: 0 }, to: { x: 350, y: 0 } });
     expect(connectorEnds(a, b, "bottom").from).toEqual({ x: 50, y: 50 });
+  });
+
+  it("registers eraser tool in TOOLS with keyboard shortcuts", () => {
+    const eraser = TOOLS.find((t) => t.id === "eraser");
+    expect(eraser).toBeDefined();
+    expect(eraser?.keys).toContain("e");
+    expect(eraser?.keys).toContain("0");
+    expect(eraser?.edit).toBe(true);
+    expect(eraser?.icon).toBe("🧹");
+  });
+
+  it("calculates distance squared to a segment accurately", () => {
+    // Point on segment
+    expect(distToSegmentSquared(5, 0, 0, 0, 10, 0)).toBe(0);
+    // Point perpendicular to segment at distance 3
+    expect(distToSegmentSquared(5, 3, 0, 0, 10, 0)).toBe(9);
+    // Point beyond segment end (15, 0) -> distance to (10, 0) is 5 -> 25
+    expect(distToSegmentSquared(15, 0, 0, 0, 10, 0)).toBe(25);
+  });
+
+  it("hit-tests shapes with hit radius for the eraser tool", () => {
+    const r = rect("r1", 100, 100); // 100x50 at (100, 100)
+    expect(hitTestShape(r, { x: 120, y: 120 }, 10)).toBe(true);
+    expect(hitTestShape(r, { x: 95, y: 100 }, 10)).toBe(true); // within 10px margin
+    expect(hitTestShape(r, { x: 50, y: 50 }, 10)).toBe(false); // far outside
+
+    // Ellipse hit test
+    const el: Shape = {
+      id: "el1",
+      kind: "ellipse",
+      x: 100,
+      y: 100,
+      width: 100,
+      height: 100,
+      color: "#3b82f6",
+      createdAt: 1,
+      createdBy: "u1",
+    };
+    expect(hitTestShape(el, { x: 150, y: 150 }, 10)).toBe(true); // Center
+    expect(hitTestShape(el, { x: 100, y: 100 }, 5)).toBe(false); // Corner outside circle
+
+    // Freedraw hit test
+    const fd: Shape = {
+      id: "fd1",
+      kind: "freedraw",
+      x: 0,
+      y: 0,
+      width: 100,
+      height: 100,
+      points: [
+        { x: 10, y: 10 },
+        { x: 50, y: 50 },
+        { x: 90, y: 90 },
+      ],
+      color: "transparent",
+      strokeColor: "#000000",
+      strokeWidth: 2,
+      createdAt: 1,
+      createdBy: "u1",
+    };
+    expect(hitTestShape(fd, { x: 52, y: 50 }, 8)).toBe(true); // near line
+    expect(hitTestShape(fd, { x: 10, y: 80 }, 8)).toBe(false); // far from line
   });
 });

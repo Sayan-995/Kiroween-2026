@@ -10,6 +10,7 @@ import {
   isTypingInField,
   dashArray,
   dragBox,
+  hitTestShape,
   isClick,
   passesThrottle,
   resizeBox,
@@ -22,6 +23,7 @@ import { isClaimActive } from "../../domain/app.js";
 import { ShapeItem, TEXT_FONT_FAMILY, TEXT_FONT_SIZE, TEXT_LINE_HEIGHT } from "./ShapeItem.js";
 import { GhostPreview } from "./GhostPreview.js";
 import { Cursors } from "./Cursors.js";
+import { pointsToSvgPath } from "../air/air-math.js";
 
 export interface CanvasProps {
   readonly client: WhiteboardClient;
@@ -102,6 +104,14 @@ export const Canvas: React.FC<CanvasProps> = ({
   // Drawing a rectangle or ellipse by dragging out its box
   const [creating, setCreating] = useState<{ kind: "rectangle" | "ellipse"; start: Point; current: Point; square: boolean } | null>(null);
 
+  // Freehand sketchpen stroke points
+  const [penStroke, setPenStroke] = useState<Point[] | null>(null);
+
+  // Eraser wiping stroke state
+  const [erasingTrail, setErasingTrail] = useState<Point[] | null>(null);
+  const isErasingRef = useRef(false);
+  const erasedIdsInStroke = useRef<Set<string>>(new Set());
+
   // Selection box on empty canvas; `base` is the selection kept when Shift adds to it
   const [marquee, setMarquee] = useState<{ start: Point; current: Point; base: readonly string[] } | null>(null);
 
@@ -168,6 +178,10 @@ export const Canvas: React.FC<CanvasProps> = ({
         setConnecting(null);
         setCreating(null);
         setMarquee(null);
+        setPenStroke(null);
+        setErasingTrail(null);
+        isErasingRef.current = false;
+        erasedIdsInStroke.current.clear();
       }
     };
     const onKeyUp = (e: KeyboardEvent) => {
@@ -233,6 +247,40 @@ export const Canvas: React.FC<CanvasProps> = ({
     setPanStart({ x: e.clientX - pan.x, y: e.clientY - pan.y });
   };
 
+  // ---- Eraser handling ----------------------------------------------------------------------------------------
+
+  const eraseAtPoint = useCallback(
+    (pos: Point) => {
+      if (readOnly) return;
+      const hitRadius = Math.max(14, 16 / zoom);
+      const shapesToDelete: string[] = [];
+
+      for (const shape of Object.values(state.shapes)) {
+        if (erasedIdsInStroke.current.has(shape.id)) continue;
+        if (hitTestShape(shape, pos, hitRadius, state.shapes)) {
+          shapesToDelete.push(shape.id);
+        }
+      }
+
+      if (shapesToDelete.length === 0) return;
+
+      const allGone = new Set(shapesToDelete);
+      // Clean up connectors whose ends are deleted
+      for (const s of Object.values(state.shapes)) {
+        if (s.kind === "connector" && (allGone.has(s.fromShapeId) || allGone.has(s.toShapeId))) {
+          allGone.add(s.id);
+        }
+      }
+
+      for (const id of allGone) {
+        erasedIdsInStroke.current.add(id);
+        void client.deleteShape(id);
+      }
+      onSelect(selectedIds.filter((id) => !allGone.has(id)));
+    },
+    [client, onSelect, readOnly, selectedIds, state.shapes, zoom],
+  );
+
   // ---- Text editing -------------------------------------------------------------------------------------------
 
   const openText = (edit: TextEdit) => {
@@ -296,6 +344,10 @@ export const Canvas: React.FC<CanvasProps> = ({
       openText({ mode: "edit", id: onShape.id });
       return true;
     }
+    if (activeTool === "pen") {
+      setPenStroke([pos]);
+      return true;
+    }
     if (activeTool === "rectangle" || activeTool === "ellipse") {
       setCreating({ kind: activeTool, start: pos, current: pos, square: false });
       return true;
@@ -326,6 +378,13 @@ export const Canvas: React.FC<CanvasProps> = ({
     if (e.button !== 0) return;
 
     const pos = screenToCanvas(e.clientX, e.clientY);
+    if (activeTool === "eraser") {
+      isErasingRef.current = true;
+      setErasingTrail([pos]);
+      erasedIdsInStroke.current.clear();
+      eraseAtPoint(pos);
+      return;
+    }
     if (activeTool === "select") {
       setMarquee({ start: pos, current: pos, base: e.shiftKey ? selectedIds : [] });
       if (!e.shiftKey) onSelect([]);
@@ -345,6 +404,20 @@ export const Canvas: React.FC<CanvasProps> = ({
     }
 
     const pos = screenToCanvas(e.clientX, e.clientY);
+
+    if (activeTool === "eraser" && isErasingRef.current) {
+      setErasingTrail((prev) => (prev ? [...prev.slice(-25), pos] : [pos]));
+      eraseAtPoint(pos);
+      return;
+    }
+
+    if (penStroke) {
+      const last = penStroke[penStroke.length - 1];
+      if (!last || Math.hypot(pos.x - last.x, pos.y - last.y) >= 2) {
+        setPenStroke((prev) => (prev ? [...prev, pos] : null));
+      }
+      return;
+    }
 
     if (resizing) {
       const next = resizeBox(
@@ -395,6 +468,52 @@ export const Canvas: React.FC<CanvasProps> = ({
   const handlePointerUp = async (e: React.PointerEvent<SVGSVGElement>) => {
     if (isPanning) {
       setIsPanning(false);
+      return;
+    }
+
+    if (isErasingRef.current) {
+      isErasingRef.current = false;
+      setErasingTrail(null);
+      erasedIdsInStroke.current.clear();
+      return;
+    }
+
+    if (penStroke) {
+      const pts = penStroke;
+      setPenStroke(null);
+      if (pts.length > 0) {
+        let minX = pts[0]!.x;
+        let minY = pts[0]!.y;
+        let maxX = pts[0]!.x;
+        let maxY = pts[0]!.y;
+        for (const p of pts) {
+          if (p.x < minX) minX = p.x;
+          if (p.y < minY) minY = p.y;
+          if (p.x > maxX) maxX = p.x;
+          if (p.y > maxY) maxY = p.y;
+        }
+        const width = Math.max(2, maxX - minX);
+        const height = Math.max(2, maxY - minY);
+        const relativePoints = pts.map((p) => ({ x: p.x - minX, y: p.y - minY }));
+        const id = `pen-${globalThis.crypto.randomUUID()}`;
+        create({
+          id,
+          kind: "freedraw",
+          x: minX,
+          y: minY,
+          width,
+          height,
+          points: relativePoints,
+          color: "transparent",
+          strokeColor: drawStyle.strokeColor,
+          strokeWidth: drawStyle.strokeWidth,
+          strokeStyle: drawStyle.strokeStyle,
+          opacity: drawStyle.opacity,
+          createdAt: Date.now(),
+          createdBy: client.actor,
+        });
+        onSelect([id]);
+      }
       return;
     }
 
@@ -484,6 +603,13 @@ export const Canvas: React.FC<CanvasProps> = ({
     if (e.button !== 0) return;
 
     const pos = screenToCanvas(e.clientX, e.clientY);
+    if (activeTool === "eraser") {
+      isErasingRef.current = true;
+      setErasingTrail([pos]);
+      erasedIdsInStroke.current.clear();
+      eraseAtPoint(pos);
+      return;
+    }
     // Drawing tools draw on top of shapes, as on empty canvas.
     if (activeTool !== "select") {
       startToolAction(pos, shape);
@@ -625,9 +751,11 @@ export const Canvas: React.FC<CanvasProps> = ({
       ? "grab"
       : activeTool === "text"
         ? "text"
-        : activeTool === "select"
-          ? "default"
-          : "crosshair";
+        : activeTool === "eraser"
+          ? "crosshair"
+          : activeTool === "select"
+            ? "default"
+            : "crosshair";
 
   // Text editor geometry: free text grows with its content; text in a shape fills the shape and is centred.
   const editorShape = editingId ? renderedById.get(editingId) : undefined;
@@ -683,6 +811,11 @@ export const Canvas: React.FC<CanvasProps> = ({
       onPointerUp={handlePointerUp}
       // Leaving the canvas (window edge, toolbar, panel) ends a drag, but an arrow waiting for its second click stays.
       onPointerLeave={(e) => {
+        if (isErasingRef.current) {
+          isErasingRef.current = false;
+          setErasingTrail(null);
+          erasedIdsInStroke.current.clear();
+        }
         if (!connecting) void handlePointerUp(e);
       }}
       onDoubleClick={handleDoubleClick}
@@ -705,6 +838,7 @@ export const Canvas: React.FC<CanvasProps> = ({
               isSelected={selectedIds.includes(shape.id)}
               showHandles={false}
               isConnectorMode={activeTool === "connector"}
+              isEraserMode={activeTool === "eraser"}
               readOnly={readOnly}
               isEditingText={false}
               isClaimedByPeer={false}
@@ -735,6 +869,7 @@ export const Canvas: React.FC<CanvasProps> = ({
                 // Text sizes itself to its content, so it gets no resize handles.
                 showHandles={singleSelected === shape.id && shape.kind !== "text" && activeTool === "select" && !editingId}
                 isConnectorMode={activeTool === "connector"}
+                isEraserMode={activeTool === "eraser"}
                 readOnly={readOnly}
                 isEditingText={editingId === shape.id}
                 isClaimedByPeer={isClaimedByPeer}
@@ -808,6 +943,43 @@ export const Canvas: React.FC<CanvasProps> = ({
             markerEnd="url(#arrowhead)"
             style={{ pointerEvents: "none" }}
           />
+        )}
+
+        {/* 7b. Live Preview of Active Freehand Sketchpen Stroke */}
+        {penStroke && penStroke.length > 0 && (
+          <path
+            d={pointsToSvgPath(penStroke, 0, 0)}
+            fill="none"
+            stroke={drawStyle.strokeColor}
+            strokeWidth={drawStyle.strokeWidth}
+            strokeDasharray={dashArray(drawStyle.strokeStyle, drawStyle.strokeWidth)}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            opacity={drawStyle.opacity / 100}
+            style={{ pointerEvents: "none" }}
+          />
+        )}
+
+        {/* 7c. Live Preview of Eraser Wiping Trail & Head */}
+        {erasingTrail && erasingTrail.length > 0 && (
+          <g style={{ pointerEvents: "none" }}>
+            <path
+              d={pointsToSvgPath(erasingTrail, 0, 0)}
+              fill="none"
+              stroke="rgba(239, 68, 68, 0.35)"
+              strokeWidth={Math.max(16, 20 / zoom)}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <circle
+              cx={erasingTrail[erasingTrail.length - 1]!.x}
+              cy={erasingTrail[erasingTrail.length - 1]!.y}
+              r={Math.max(8, 10 / zoom)}
+              fill="rgba(239, 68, 68, 0.25)"
+              stroke="#ef4444"
+              strokeWidth={Math.max(1.5, 2 / zoom)}
+            />
+          </g>
         )}
 
         {/* 8. Text editor: plain text typed in place, no box around it */}

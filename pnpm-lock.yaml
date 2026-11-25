@@ -188,6 +188,103 @@ importers:
         specifier: 2.1.8
         version: 2.1.8(@types/node@20.17.10)(lightningcss@1.33.0)(supports-color@7.2.0)
 
+  examples/basic-app:
+    dependencies:
+      '@syncengine/client':
+        specifier: workspace:*
+        version: link:../../packages/client
+      '@syncengine/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@syncengine/engine':
+        specifier: workspace:*
+        version: link:../../packages/engine
+      '@syncengine/rooms':
+        specifier: workspace:*
+        version: link:../../packages/rooms
+      '@syncengine/transport':
+        specifier: workspace:*
+        version: link:../../packages/transport
+    devDependencies:
+      '@syncengine/canonical':
+        specifier: workspace:*
+        version: link:../../packages/canonical
+      '@syncengine/datatypes':
+        specifier: workspace:*
+        version: link:../../packages/datatypes
+      '@syncengine/gateway':
+        specifier: workspace:*
+        version: link:../../packages/gateway
+      '@syncengine/log':
+        specifier: workspace:*
+        version: link:../../packages/log
+      '@syncengine/replay':
+        specifier: workspace:*
+        version: link:../../packages/replay
+      '@syncengine/store':
+        specifier: workspace:*
+        version: link:../../packages/store
+      '@syncengine/test-kit':
+        specifier: workspace:*
+        version: link:../../packages/test-kit
+      '@syncengine/verify':
+        specifier: workspace:*
+        version: link:../../packages/verify
+      '@syncengine/verify-cli':
+        specifier: workspace:*
+        version: link:../../tools/verify-cli
+
+  examples/module-removal:
+    devDependencies:
+      '@syncengine/anchor':
+        specifier: workspace:*
+        version: link:../../modules/anchor
+      '@syncengine/canonical':
+        specifier: workspace:*
+        version: link:../../packages/canonical
+      '@syncengine/client':
+        specifier: workspace:*
+        version: link:../../packages/client
+      '@syncengine/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@syncengine/example-basic-app':
+        specifier: workspace:*
+        version: link:../basic-app
+      '@syncengine/gateway':
+        specifier: workspace:*
+        version: link:../../packages/gateway
+      '@syncengine/log':
+        specifier: workspace:*
+        version: link:../../packages/log
+      '@syncengine/persistence-sqlite':
+        specifier: workspace:*
+        version: link:../../modules/persistence-sqlite
+      '@syncengine/replay':
+        specifier: workspace:*
+        version: link:../../packages/replay
+      '@syncengine/rooms':
+        specifier: workspace:*
+        version: link:../../packages/rooms
+      '@syncengine/seed-commit':
+        specifier: workspace:*
+        version: link:../../modules/seed-commit
+      '@syncengine/signing':
+        specifier: workspace:*
+        version: link:../../modules/signing
+      '@syncengine/store':
+        specifier: workspace:*
+        version: link:../../packages/store
+      '@syncengine/summary':
+        specifier: workspace:*
+        version: link:../../modules/summary
+      '@syncengine/test-kit':
+        specifier: workspace:*
+        version: link:../../packages/test-kit
+      '@syncengine/verify':
+        specifier: workspace:*
+        version: link:../../packages/verify
+
   modules/anchor:
     dependencies:
       '@syncengine/contracts':
@@ -595,6 +692,9 @@ importers:
 
   whiteboard:
     dependencies:
+      '@mediapipe/tasks-vision':
+        specifier: ^1.2.3
+        version: 1.2.3
       '@syncengine/blame':
         specifier: workspace:*
         version: link:../packages/blame
@@ -872,6 +972,9 @@ packages:
 
   '@jridgewell/sourcemap-codec@1.6.0':
     resolution: {integrity: sha512-T7jf+5zgsZHwNJ4lvQ7/aezbyk0nNX+zJVWpmHA7VYsEx7a7qr5Rg5IbtJFqkgze5Y2sruq1RUY8Q837Od7iFw==}
+
+  '@mediapipe/tasks-vision@1.2.3':
+    resolution: {integrity: sha512-sxJyfhbN+EamexhaaCmUlw7v8vWWMum7VDsORe6d4c8Dk/xlI4qiIgoSw9cE9hpvYhVRRVLIA8y605FbqWkNeQ==}
 
   '@napi-rs/wasm-runtime@1.2.6':
     resolution: {integrity: sha512-mRyDmEw9/fCDXCGfL1sbgIw/GUK0PVxRW4YwgPN61F3LQ+fSyoBFarJVzgGyhF6kRzEQZ0FejDqm4WLXSeqQmw==}
@@ -2248,6 +2351,8 @@ snapshots:
   '@humanwhocodes/retry@0.4.3': {}
 
   '@jridgewell/sourcemap-codec@1.6.0': {}
+
+  '@mediapipe/tasks-vision@1.2.3': {}
 
   '@napi-rs/wasm-runtime@1.2.6(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)':
     dependencies:

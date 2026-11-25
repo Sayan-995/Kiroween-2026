@@ -24,6 +24,7 @@ import { Canvas } from "./components/Canvas.js";
 import { PresenceBar } from "./components/PresenceBar.js";
 import { Scrubber } from "./components/Scrubber.js";
 import { SummaryModal } from "./components/SummaryModal.js";
+import { AirModeOverlay } from "./components/AirModeOverlay.js";
 
 interface Access {
   readonly roomId: RoomId;
@@ -134,6 +135,7 @@ const Board: React.FC<{
   const [selection, setSelection] = useState<string[]>([]);
   const [zoom, setZoom] = useState<number>(1.0);
   const [isShareOpen, setIsShareOpen] = useState(false);
+  const [isAirModeOpen, setIsAirModeOpen] = useState(false);
 
   // History scrubber & summary
   const [isScrubberOpen, setIsScrubberOpen] = useState(false);
@@ -315,6 +317,11 @@ const Board: React.FC<{
       for (const s of selectedShapes) if (s.kind !== "connector") void client.moveShape(s.id, dx, dy);
       return;
     }
+    if (e.altKey && key === "a") {
+      e.preventDefault();
+      setIsAirModeOpen((o) => !o);
+      return;
+    }
     const tool = TOOLS.find((t) => t.keys.includes(key) && (!t.edit || !readOnly));
     if (tool) setActiveTool(tool.id);
   };
@@ -361,7 +368,7 @@ const Board: React.FC<{
   }, []);
 
   // Properties panel: for the selection, or for the drawing tool about to be used
-  const drawingTool = activeTool === "rectangle" || activeTool === "ellipse" || activeTool === "connector" || activeTool === "text";
+  const drawingTool = activeTool === "rectangle" || activeTool === "ellipse" || activeTool === "connector" || activeTool === "text" || activeTool === "pen";
   const panelKinds = selectedShapes.length > 0 ? selectedShapes.map((s) => s.kind) : drawingTool ? [activeTool] : [];
   const panel =
     !readOnly && panelKinds.length > 0
@@ -369,7 +376,7 @@ const Board: React.FC<{
           style: selectedShapes[0] ? styleOf(selectedShapes[0]) : drawStyle,
           show: {
             background: panelKinds.some((k) => k === "rectangle" || k === "ellipse" || k === "sticky_note"),
-            lines: panelKinds.some((k) => k === "rectangle" || k === "ellipse" || k === "sticky_note" || k === "connector"),
+            lines: panelKinds.some((k) => k === "rectangle" || k === "ellipse" || k === "sticky_note" || k === "connector" || k === "freedraw" || k === "pen"),
           },
         }
       : undefined;
@@ -395,6 +402,8 @@ const Board: React.FC<{
         isScrubberOpen={isScrubberOpen}
         onToggleScrubber={() => setIsScrubberOpen((o) => !o)}
         onOpenSummary={() => setIsSummaryOpen(true)}
+        isAirModeOpen={isAirModeOpen}
+        onToggleAirMode={() => setIsAirModeOpen((o) => !o)}
         canEdit={!isViewer}
       />
 
@@ -462,6 +471,8 @@ const Board: React.FC<{
       )}
 
       {isSummaryOpen && <SummaryModal state={shownState} onClose={() => setIsSummaryOpen(false)} />}
+
+      <AirModeOverlay active={isAirModeOpen} onClose={() => setIsAirModeOpen(false)} />
     </div>
   );
 };

@@ -1,6 +1,6 @@
 import type { ActorId, LogicalTime, Seq } from "@syncengine/contracts";
 
-export type GeometricShapeKind = "rectangle" | "ellipse" | "sticky_note" | "text";
+export type GeometricShapeKind = "rectangle" | "ellipse" | "sticky_note" | "text" | "freedraw";
 export type StrokeStyle = "solid" | "dashed" | "dotted";
 
 /** Optional look of a shape (app version 3). `color` stays the fill; absent fields render with the old defaults. */
@@ -22,6 +22,7 @@ export interface BaseShape extends ShapeStyle {
   readonly height: number;
   readonly color: string;
   readonly label?: string;
+  readonly points?: ReadonlyArray<{ readonly x: number; readonly y: number }>;
   readonly createdAt: LogicalTime;
   readonly createdBy: ActorId;
 }

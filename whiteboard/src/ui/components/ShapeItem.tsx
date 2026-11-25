@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import type { AnchorSide, Shape } from "../../domain/types.js";
 import { ANCHOR_SIDES, RESIZE_HANDLES, anchorPoint, connectorEnds, dashArray, styleOf, type ResizeHandle } from "../types.js";
+import { pointsToSvgPath } from "../air/air-math.js";
 
 const HANDLE_CURSOR: Record<ResizeHandle, string> = {
   nw: "nwse-resize",
@@ -24,6 +25,7 @@ export interface ShapeItemProps {
   /** Resize handles: only when this is the one selected shape and the user may edit. */
   readonly showHandles: boolean;
   readonly isConnectorMode: boolean;
+  readonly isEraserMode?: boolean;
   readonly isClaimedByPeer: boolean;
   readonly readOnly: boolean;
   /** True while the Canvas text editor is open on this shape, so its own text is hidden. */
@@ -56,6 +58,7 @@ export const ShapeItem: React.FC<ShapeItemProps> = ({
   isSelected,
   showHandles,
   isConnectorMode,
+  isEraserMode,
   isClaimedByPeer,
   readOnly,
   isEditingText,
@@ -99,7 +102,7 @@ export const ShapeItem: React.FC<ShapeItemProps> = ({
     const { x: x1, y: y1 } = ends.from;
     const { x: x2, y: y2 } = ends.to;
     return (
-      <g onPointerDown={onPointerDown} style={{ cursor: "pointer" }} opacity={opacity} className="whiteboard-shape">
+      <g onPointerDown={onPointerDown} style={{ cursor: isEraserMode ? "crosshair" : "pointer" }} opacity={opacity} className="whiteboard-shape">
         {isSelected && (
           <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#a5c8ff" strokeWidth={style.strokeWidth + 6 / zoom} strokeLinecap="round" />
         )}
@@ -174,7 +177,7 @@ export const ShapeItem: React.FC<ShapeItemProps> = ({
         if (!readOnly) onDoubleClick?.();
       }}
       style={{
-        cursor: isConnectorMode ? "crosshair" : isClaimedByPeer ? "not-allowed" : "move",
+        cursor: isConnectorMode || isEraserMode ? "crosshair" : isClaimedByPeer ? "not-allowed" : "move",
       }}
       className="whiteboard-shape"
     >
@@ -205,6 +208,18 @@ export const ShapeItem: React.FC<ShapeItemProps> = ({
             strokeWidth={style.strokeWidth}
             strokeDasharray={dash}
             strokeLinecap="round"
+          />
+        )}
+
+        {shape.kind === "freedraw" && shape.points && (
+          <path
+            d={pointsToSvgPath(shape.points, x, y)}
+            fill="none"
+            stroke={stroke}
+            strokeWidth={style.strokeWidth}
+            strokeDasharray={dash}
+            strokeLinecap="round"
+            strokeLinejoin="round"
           />
         )}
 

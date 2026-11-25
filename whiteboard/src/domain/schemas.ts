@@ -17,7 +17,7 @@ function isNonEmptyString(val: unknown): val is string {
 }
 
 function isValidKind(kind: unknown): kind is ShapeKind {
-  return kind === "rectangle" || kind === "ellipse" || kind === "sticky_note" || kind === "text" || kind === "connector";
+  return kind === "rectangle" || kind === "ellipse" || kind === "sticky_note" || kind === "text" || kind === "connector" || kind === "freedraw";
 }
 
 const COLOR = /^#[0-9a-fA-F]{6}$/;
@@ -45,7 +45,7 @@ export const createShapeSchema: Schema = {
     const shape = val.shape;
     if (!isRecord(shape)) return fail("shape must be an object");
     if (!isNonEmptyString(shape.id)) return fail("shape.id must be a non-empty string");
-    if (!isValidKind(shape.kind)) return fail("shape.kind must be rectangle, ellipse, sticky_note, text, or connector");
+    if (!isValidKind(shape.kind)) return fail("shape.kind must be rectangle, ellipse, sticky_note, text, connector, or freedraw");
     if (!isSafeInteger(shape.x) || !isSafeInteger(shape.y)) return fail("shape.x and shape.y must be safe integers");
     if (!isSafeInteger(shape.width) || shape.width <= 0) return fail("shape.width must be a positive integer");
     if (!isSafeInteger(shape.height) || shape.height <= 0) return fail("shape.height must be a positive integer");
@@ -64,6 +64,15 @@ export const createShapeSchema: Schema = {
       const sides = ["top", "right", "bottom", "left"];
       if (shape.fromAnchor !== undefined && !sides.includes(shape.fromAnchor as string)) return fail("fromAnchor must be top, right, bottom or left");
       if (shape.toAnchor !== undefined && !sides.includes(shape.toAnchor as string)) return fail("toAnchor must be top, right, bottom or left");
+    }
+
+    if (shape.kind === "freedraw" && shape.points !== undefined) {
+      if (!Array.isArray(shape.points)) return fail("freedraw points must be an array");
+      for (const pt of shape.points) {
+        if (!isRecord(pt) || !isSafeInteger(pt.x) || !isSafeInteger(pt.y)) {
+          return fail("freedraw points must have safe integer x and y");
+        }
+      }
     }
 
     return ok;
