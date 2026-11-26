@@ -40,6 +40,8 @@ export interface CanvasProps {
   readonly onZoomChange: (zoom: number) => void;
   /** Viewers and history view: the canvas submits no actions. */
   readonly readOnly: boolean;
+  /** When true, canvas has transparent background so full-screen camera feed shows through. */
+  readonly isAirMode?: boolean | undefined;
 }
 
 type Point = { x: number; y: number };
@@ -70,6 +72,7 @@ export const Canvas: React.FC<CanvasProps> = ({
   zoom,
   onZoomChange,
   readOnly,
+  isAirMode,
 }) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
 
@@ -802,9 +805,12 @@ export const Canvas: React.FC<CanvasProps> = ({
         width: "100%",
         height: "100%",
         display: "block",
-        backgroundColor: "#ffffff",
+        position: "relative",
+        zIndex: 1,
+        backgroundColor: isAirMode ? "transparent" : "#ffffff",
         cursor,
         touchAction: "none",
+        pointerEvents: "all",
       }}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}

@@ -126,6 +126,14 @@ export function useAirTracking(
     ) => {
       const canvas = canvasRef.current;
       if (!canvas) return;
+      if (
+        canvas.clientWidth > 0 &&
+        canvas.clientHeight > 0 &&
+        (canvas.width !== canvas.clientWidth || canvas.height !== canvas.clientHeight)
+      ) {
+        canvas.width = canvas.clientWidth;
+        canvas.height = canvas.clientHeight;
+      }
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
 
