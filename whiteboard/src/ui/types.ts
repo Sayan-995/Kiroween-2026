@@ -1,7 +1,7 @@
 import type { AnchorSide, Shape, StrokeStyle } from "../domain/types.js";
 import { createShapeSchema } from "../domain/schemas.js";
 
-export type ToolMode = "select" | "hand" | "rectangle" | "ellipse" | "connector" | "text";
+export type ToolMode = "select" | "hand" | "pen" | "eraser" | "rectangle" | "ellipse" | "connector" | "text";
 
 export interface PanZoom {
   readonly x: number;
@@ -302,4 +302,94 @@ export function connectorEnds(
     }
   }
   return { from: best.from, to: best.to };
+}
+
+/**
+ * Distance squared from point (px, py) to line segment (x1, y1)-(x2, y2).
+ */
+export function distToSegmentSquared(
+  px: number,
+  py: number,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+): number {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const l2 = dx * dx + dy * dy;
+  if (l2 === 0) return (px - x1) ** 2 + (py - y1) ** 2;
+  const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / l2));
+  const projX = x1 + t * dx;
+  const projY = y1 + t * dy;
+  return (px - projX) ** 2 + (py - projY) ** 2;
+}
+
+/**
+ * Checks whether an eraser point (with radius) intersects a whiteboard shape.
+ */
+export function hitTestShape(
+  shape: Shape,
+  pos: { readonly x: number; readonly y: number },
+  hitRadius = 12,
+  allShapes: Readonly<Record<string, Shape>> = {},
+): boolean {
+  const { x, y } = pos;
+  const r = hitRadius;
+
+  // 1. Connector line
+  if (shape.kind === "connector") {
+    const fromShape = allShapes[shape.fromShapeId];
+    const toShape = allShapes[shape.toShapeId];
+    if (!fromShape || !toShape) return false;
+    const ends = connectorEnds(fromShape, toShape, shape.fromAnchor, shape.toAnchor);
+    const d2 = distToSegmentSquared(x, y, ends.from.x, ends.from.y, ends.to.x, ends.to.y);
+    return d2 <= (r + 4) ** 2;
+  }
+
+  // 2. Quick bounding box check for all geometric shapes
+  const minX = shape.x - r;
+  const maxX = shape.x + shape.width + r;
+  const minY = shape.y - r;
+  const maxY = shape.y + shape.height + r;
+  if (x < minX || x > maxX || y < minY || y > maxY) {
+    return false;
+  }
+
+  // 3. Freehand sketchpen stroke
+  if (shape.kind === "freedraw") {
+    if (!shape.points || shape.points.length === 0) return true;
+    const threshold2 = (r + (shape.strokeWidth ?? 2) / 2) ** 2;
+    for (let i = 0; i < shape.points.length; i++) {
+      const p1 = shape.points[i]!;
+      const sx1 = shape.x + p1.x;
+      const sy1 = shape.y + p1.y;
+      if (i === 0) {
+        const d2 = (x - sx1) ** 2 + (y - sy1) ** 2;
+        if (d2 <= threshold2) return true;
+      } else {
+        const p0 = shape.points[i - 1]!;
+        const sx0 = shape.x + p0.x;
+        const sy0 = shape.y + p0.y;
+        if (distToSegmentSquared(x, y, sx0, sy0, sx1, sy1) <= threshold2) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  // 4. Ellipse
+  if (shape.kind === "ellipse") {
+    const cx = shape.x + shape.width / 2;
+    const cy = shape.y + shape.height / 2;
+    const rx = shape.width / 2 + r;
+    const ry = shape.height / 2 + r;
+    if (rx <= 0 || ry <= 0) return false;
+    const norm = ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2;
+    return norm <= 1;
+  }
+
+  // 5. Rectangle, sticky note, text
+  return true;
 }

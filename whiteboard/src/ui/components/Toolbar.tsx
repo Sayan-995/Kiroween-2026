@@ -13,6 +13,8 @@ export interface ToolbarProps {
   readonly isScrubberOpen: boolean;
   readonly onToggleScrubber: () => void;
   readonly onOpenSummary: () => void;
+  readonly isAirModeOpen?: boolean;
+  readonly onToggleAirMode?: () => void;
   /** False for viewers: only the select and hand tools are offered. */
   readonly canEdit: boolean;
 }
@@ -21,6 +23,8 @@ export interface ToolbarProps {
 export const TOOLS: ReadonlyArray<{ id: ToolMode; label: string; icon: string; keys: readonly string[]; edit: boolean }> = [
   { id: "hand", label: "Hand (H)", icon: "✋", keys: ["h"], edit: false },
   { id: "select", label: "Selection (V or 1)", icon: "↖", keys: ["v", "1"], edit: false },
+  { id: "pen", label: "Sketchpen (P or 3)", icon: "✏️", keys: ["p", "3"], edit: true },
+  { id: "eraser", label: "Eraser (E or 0)", icon: "🧹", keys: ["e", "0"], edit: true },
   { id: "rectangle", label: "Rectangle (R or 2)", icon: "▭", keys: ["r", "2"], edit: true },
   { id: "ellipse", label: "Ellipse (O or 4)", icon: "◯", keys: ["o", "4"], edit: true },
   { id: "connector", label: "Arrow (A or 5)", icon: "➔", keys: ["a", "5", "c"], edit: true },
@@ -64,6 +68,8 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   isScrubberOpen,
   onToggleScrubber,
   onOpenSummary,
+  isAirModeOpen,
+  onToggleAirMode,
   canEdit,
 }) => (
   <div
@@ -140,6 +146,21 @@ export const Toolbar: React.FC<ToolbarProps> = ({
     {divider}
 
     <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+      {onToggleAirMode && (
+        <button
+          onClick={onToggleAirMode}
+          title="Air Mode: Mid-air gesture tracking via webcam (Alt+A)"
+          aria-pressed={Boolean(isAirModeOpen)}
+          style={{
+            ...pillButton(Boolean(isAirModeOpen)),
+            backgroundColor: isAirModeOpen ? "#e0dfff" : "#f1f5f9",
+            borderColor: isAirModeOpen ? "#6965db" : "#cbd5e1",
+            color: isAirModeOpen ? "#4338ca" : "#1e293b",
+          }}
+        >
+          🖐️ Air Mode
+        </button>
+      )}
       <button onClick={onOpenSummary} title="Export diagram outline and summary" style={pillButton(false)}>
         📋 Outline
       </button>

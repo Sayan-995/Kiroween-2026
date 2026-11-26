@@ -5,6 +5,7 @@ import type { Shape, StyleShapePayload, WhiteboardState } from "../domain/types.
 import type { BoardRole, CanvasKeys, DrawStyle, ToolMode } from "./types.js";
 import {
   DEFAULT_STYLE,
+  PALETTE,
   colorFor,
   copyShapes,
   fromClipboard,
@@ -24,6 +25,7 @@ import { Canvas } from "./components/Canvas.js";
 import { PresenceBar } from "./components/PresenceBar.js";
 import { Scrubber } from "./components/Scrubber.js";
 import { SummaryModal } from "./components/SummaryModal.js";
+import { AirModeOverlay } from "./components/AirModeOverlay.js";
 
 interface Access {
   readonly roomId: RoomId;
@@ -114,11 +116,17 @@ const Board: React.FC<{
       key: access.key,
       ...(access.create ? { create: access.create } : {}),
     };
+    const defaultWsUrl =
+      import.meta.env.VITE_WS_URL ||
+      (typeof window !== "undefined" && window.location.protocol === "https:"
+        ? `wss://${window.location.host}`
+        : `ws://${window.location.hostname || "127.0.0.1"}:8080`);
+
     return createWhiteboardClient({
       roomId,
       actor,
       credentials: JSON.stringify(credentials),
-      url: params.get("ws") || `ws://${window.location.hostname || "127.0.0.1"}:8080`,
+      url: params.get("ws") || defaultWsUrl,
     });
   }, [roomId, actor, access]);
 
@@ -134,6 +142,7 @@ const Board: React.FC<{
   const [selection, setSelection] = useState<string[]>([]);
   const [zoom, setZoom] = useState<number>(1.0);
   const [isShareOpen, setIsShareOpen] = useState(false);
+  const [isAirModeOpen, setIsAirModeOpen] = useState(false);
 
   // History scrubber & summary
   const [isScrubberOpen, setIsScrubberOpen] = useState(false);
@@ -315,6 +324,14 @@ const Board: React.FC<{
       for (const s of selectedShapes) if (s.kind !== "connector") void client.moveShape(s.id, dx, dy);
       return;
     }
+    if (e.altKey && key === "a") {
+      e.preventDefault();
+      setIsAirModeOpen((o) => {
+        if (!o && activeTool !== "eraser") setActiveTool("pen");
+        return !o;
+      });
+      return;
+    }
     const tool = TOOLS.find((t) => t.keys.includes(key) && (!t.edit || !readOnly));
     if (tool) setActiveTool(tool.id);
   };
@@ -361,7 +378,7 @@ const Board: React.FC<{
   }, []);
 
   // Properties panel: for the selection, or for the drawing tool about to be used
-  const drawingTool = activeTool === "rectangle" || activeTool === "ellipse" || activeTool === "connector" || activeTool === "text";
+  const drawingTool = activeTool === "rectangle" || activeTool === "ellipse" || activeTool === "connector" || activeTool === "text" || activeTool === "pen";
   const panelKinds = selectedShapes.length > 0 ? selectedShapes.map((s) => s.kind) : drawingTool ? [activeTool] : [];
   const panel =
     !readOnly && panelKinds.length > 0
@@ -369,10 +386,34 @@ const Board: React.FC<{
           style: selectedShapes[0] ? styleOf(selectedShapes[0]) : drawStyle,
           show: {
             background: panelKinds.some((k) => k === "rectangle" || k === "ellipse" || k === "sticky_note"),
-            lines: panelKinds.some((k) => k === "rectangle" || k === "ellipse" || k === "sticky_note" || k === "connector"),
+            lines: panelKinds.some((k) => k === "rectangle" || k === "ellipse" || k === "sticky_note" || k === "connector" || k === "freedraw" || k === "pen"),
           },
         }
       : undefined;
+
+  // Holo-Board Gesture Handlers: Fist cycles color through PALETTE
+  const handleCycleColor = useCallback(() => {
+    setDrawStyle((prev) => {
+      const idx = PALETTE.indexOf(prev.strokeColor as (typeof PALETTE)[number]);
+      const nextColor = PALETTE[(idx + 1) % PALETTE.length]!;
+      return { ...prev, strokeColor: nextColor };
+    });
+  }, []);
+
+  // Holo-Board Gesture Handlers: Rock sign clears selected or latest user drawing
+  const handleClearRecentOrSelected = useCallback(() => {
+    if (readOnly) return;
+    if (selectedIds.length > 0) {
+      deleteSelected();
+      return;
+    }
+    const shapes = Object.values(state.shapes);
+    const myDrawings = shapes.filter((s) => s.kind === "freedraw" && s.createdBy === actor);
+    if (myDrawings.length > 0) {
+      const latest = myDrawings[myDrawings.length - 1]!;
+      void client.deleteShape(latest.id);
+    }
+  }, [actor, client, deleteSelected, readOnly, selectedIds.length, state.shapes]);
 
   return (
     <div
@@ -395,6 +436,11 @@ const Board: React.FC<{
         isScrubberOpen={isScrubberOpen}
         onToggleScrubber={() => setIsScrubberOpen((o) => !o)}
         onOpenSummary={() => setIsSummaryOpen(true)}
+        isAirModeOpen={isAirModeOpen}
+        onToggleAirMode={() => setIsAirModeOpen((o) => {
+          if (!o && activeTool !== "eraser") setActiveTool("pen");
+          return !o;
+        })}
         canEdit={!isViewer}
       />
 
@@ -462,6 +508,13 @@ const Board: React.FC<{
       )}
 
       {isSummaryOpen && <SummaryModal state={shownState} onClose={() => setIsSummaryOpen(false)} />}
+
+      <AirModeOverlay
+        active={isAirModeOpen}
+        onClose={() => setIsAirModeOpen(false)}
+        onCycleColor={handleCycleColor}
+        onClearCanvas={handleClearRecentOrSelected}
+      />
     </div>
   );
 };

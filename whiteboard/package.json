@@ -12,6 +12,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@mediapipe/tasks-vision": "^1.2.3",
     "@syncengine/blame": "workspace:*",
     "@syncengine/canonical": "workspace:*",
     "@syncengine/client": "workspace:*",
