@@ -116,11 +116,17 @@ const Board: React.FC<{
       key: access.key,
       ...(access.create ? { create: access.create } : {}),
     };
+    const defaultWsUrl =
+      import.meta.env.VITE_WS_URL ||
+      (typeof window !== "undefined" && window.location.protocol === "https:"
+        ? `wss://${window.location.host}`
+        : `ws://${window.location.hostname || "127.0.0.1"}:8080`);
+
     return createWhiteboardClient({
       roomId,
       actor,
       credentials: JSON.stringify(credentials),
-      url: params.get("ws") || `ws://${window.location.hostname || "127.0.0.1"}:8080`,
+      url: params.get("ws") || defaultWsUrl,
     });
   }, [roomId, actor, access]);
 
