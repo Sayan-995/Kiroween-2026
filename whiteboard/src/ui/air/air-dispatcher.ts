@@ -23,10 +23,14 @@ export interface AirDispatcherOptions {
   readonly dwellRadius?: number | undefined;
   /** Custom document / element resolver (for testing or shadow DOM) */
   readonly doc?: { elementFromPoint: (x: number, y: number) => Element | null } | undefined;
+  /** Holo-board callback when fist is held to cycle drawing color */
+  readonly onCycleColor?: (() => void) | undefined;
+  /** Holo-board callback when rock sign (🤘) is held to clear canvas / erase */
+  readonly onClearCanvas?: (() => void) | undefined;
 }
 
 export class AirPointerDispatcher {
-  // Pinch (Press & Draw / Tap) state
+  // Pinch & Point (Press & Draw / Tap) state
   private isPinchingDown = false;
   private pinchDownPos: { x: number; y: number } | null = null;
   private pinchActiveTarget: Element | null = null;
@@ -43,6 +47,14 @@ export class AirPointerDispatcher {
   private thumbsUpElapsedMs = 0;
   private thumbsUpCooldownMs = 0;
 
+  // Holo-board Fist Color Cycle state
+  private fistElapsedMs = 0;
+  private fistCooldownMs = 0;
+
+  // Holo-board Rock Sign (🤘) Clear Canvas state
+  private rockSignElapsedMs = 0;
+  private rockSignCooldownMs = 0;
+
   // Dwell click state (on buttons)
   private dwellTarget: Element | null = null;
   private dwellStartPos: { x: number; y: number } | null = null;
@@ -55,8 +67,10 @@ export class AirPointerDispatcher {
   private readonly dwellThresholdMs: number;
   private readonly dwellRadius: number;
   private readonly doc?: { elementFromPoint: (x: number, y: number) => Element | null } | undefined;
+  private readonly options?: AirDispatcherOptions | undefined;
 
   constructor(options?: AirDispatcherOptions) {
+    this.options = options;
     this.clickSlop = options?.clickSlop ?? 14;
     this.pointerId = options?.pointerId ?? 1;
     this.dwellThresholdMs = options?.dwellThresholdMs ?? 650;
@@ -76,6 +90,8 @@ export class AirPointerDispatcher {
     isThumbsUp = false,
     isFist = false,
     deltaMs = 33,
+    isPointing = false,
+    isRockSign = false,
   ): void {
     const doc = this.doc ?? (typeof document !== "undefined" ? document : undefined);
     if (!doc) return;
@@ -88,75 +104,19 @@ export class AirPointerDispatcher {
     if (this.thumbsUpCooldownMs > 0) {
       this.thumbsUpCooldownMs -= deltaMs;
     }
-
-    // 0. Fist / Standby -> Halt all interactions
-    if (isFist) {
-      this.reset();
-      return;
+    if (this.fistCooldownMs > 0) {
+      this.fistCooldownMs -= deltaMs;
+    }
+    if (this.rockSignCooldownMs > 0) {
+      this.rockSignCooldownMs -= deltaMs;
     }
 
-    // 1. Thumbs Up -> Undo Action (Ctrl+Z)
-    if (isThumbsUp && !isPinching && !isDragging) {
-      this.thumbsUpElapsedMs += deltaMs;
-      if (this.thumbsUpElapsedMs >= 350 && this.thumbsUpCooldownMs <= 0) {
-        this.dispatchUndo();
-        this.thumbsUpCooldownMs = 1200; // 1.2s cooldown
-        this.thumbsUpElapsedMs = 0;
-      }
-      return;
-    } else {
-      this.thumbsUpElapsedMs = 0;
-    }
+    const isDrawing = isPointing || isPinching;
 
-    // 2. Open Palm -> Pan Canvas (Middle Mouse button: 1, buttons: 4)
-    if (isOpenPalm && !isPinching && !isDragging) {
-      this.resetDwell();
-      if (!this.isPanning) {
-        this.isPanning = true;
-        this.panTarget = currentElement;
-        if (this.panTarget) {
-          this.dispatchPointer(this.panTarget, "pointerdown", roundX, roundY, 4, 1);
-        }
-      } else {
-        const target = this.panTarget ?? currentElement;
-        if (target) {
-          this.dispatchPointer(target, "pointermove", roundX, roundY, 4, 1);
-        }
-      }
-      return;
-    } else if (this.isPanning) {
-      // Released pan
-      const target = this.panTarget ?? currentElement;
-      if (target) {
-        this.dispatchPointer(target, "pointerup", roundX, roundY, 0, 1);
-      }
-      this.isPanning = false;
-      this.panTarget = null;
-      return;
-    }
+    let didReleaseActiveGesture = false;
 
-    // 3. Pinch (Index + Thumb) -> Press / Draw / Tap
-    if (isPinching) {
-      this.resetDwell();
-      if (!this.isPinchingDown) {
-        // Pinch started -> POINTERDOWN
-        this.isPinchingDown = true;
-        this.pinchDownPos = { x: roundX, y: roundY };
-        this.pinchActiveTarget = currentElement;
-
-        if (this.pinchActiveTarget) {
-          this.dispatchPointer(this.pinchActiveTarget, "pointerdown", roundX, roundY, 1, 0);
-        }
-      } else {
-        // Pinch held and moved -> POINTERMOVE (buttons: 1)
-        const target = this.pinchActiveTarget ?? currentElement;
-        if (target) {
-          this.dispatchPointer(target, "pointermove", roundX, roundY, 1, 0);
-        }
-      }
-      return;
-    } else if (this.isPinchingDown) {
-      // Pinch released -> POINTERUP and Tap/Click
+    // Release any active states that are no longer engaged
+    if (!isDrawing && this.isPinchingDown) {
       const target = this.pinchActiveTarget ?? currentElement;
       if (target) {
         this.dispatchPointer(target, "pointerup", roundX, roundY, 0, 0);
@@ -172,6 +132,112 @@ export class AirPointerDispatcher {
       this.isPinchingDown = false;
       this.pinchDownPos = null;
       this.pinchActiveTarget = null;
+      didReleaseActiveGesture = true;
+    }
+
+    if (!isDragging && this.isDraggingDown) {
+      const target = this.dragActiveTarget ?? currentElement;
+      if (target) {
+        this.dispatchPointer(target, "pointerup", roundX, roundY, 0, 0);
+      }
+      this.isDraggingDown = false;
+      this.dragActiveTarget = null;
+      didReleaseActiveGesture = true;
+    }
+
+    if (!isOpenPalm && this.isPanning) {
+      const target = this.panTarget ?? currentElement;
+      if (target) {
+        this.dispatchPointer(target, "pointerup", roundX, roundY, 0, 1);
+      }
+      this.isPanning = false;
+      this.panTarget = null;
+      didReleaseActiveGesture = true;
+    }
+
+    if (didReleaseActiveGesture) {
+      this.resetDwell();
+      return;
+    }
+
+    // 0. Fist -> Holo-Board Color Cycle / Pause
+    if (isFist && !isDrawing) {
+      this.reset();
+      this.fistElapsedMs += deltaMs;
+      if (this.fistElapsedMs >= 400 && this.fistCooldownMs <= 0) {
+        this.options?.onCycleColor?.();
+        this.fistCooldownMs = 800; // 800ms cooldown
+        this.fistElapsedMs = 0;
+      }
+      return;
+    } else {
+      this.fistElapsedMs = 0;
+    }
+
+    // Holo-Board Rock Sign (🤘) -> Clear Canvas
+    if (isRockSign && !isDrawing) {
+      this.resetDwell();
+      this.rockSignElapsedMs += deltaMs;
+      if (this.rockSignElapsedMs >= 400 && this.rockSignCooldownMs <= 0) {
+        this.options?.onClearCanvas?.();
+        this.rockSignCooldownMs = 1500; // 1.5s cooldown
+        this.rockSignElapsedMs = 0;
+      }
+      return;
+    } else {
+      this.rockSignElapsedMs = 0;
+    }
+
+    // 1. Thumbs Up -> Undo Action (Ctrl+Z)
+    if (isThumbsUp && !isDrawing && !isDragging) {
+      this.thumbsUpElapsedMs += deltaMs;
+      if (this.thumbsUpElapsedMs >= 350 && this.thumbsUpCooldownMs <= 0) {
+        this.dispatchUndo();
+        this.thumbsUpCooldownMs = 1200; // 1.2s cooldown
+        this.thumbsUpElapsedMs = 0;
+      }
+      return;
+    } else {
+      this.thumbsUpElapsedMs = 0;
+    }
+
+    // 2. Open Palm -> Pan Canvas (Middle Mouse button: 1, buttons: 4)
+    if (isOpenPalm && !isDrawing && !isDragging) {
+      this.resetDwell();
+      if (!this.isPanning) {
+        this.isPanning = true;
+        this.panTarget = currentElement;
+        if (this.panTarget) {
+          this.dispatchPointer(this.panTarget, "pointerdown", roundX, roundY, 4, 1);
+        }
+      } else {
+        const target = this.panTarget ?? currentElement;
+        if (target) {
+          this.dispatchPointer(target, "pointermove", roundX, roundY, 4, 1);
+        }
+      }
+      return;
+    }
+
+    // 3. Holo-Board Point (Index alone) or Pinch (Index + Thumb) -> Press / Draw / Tap
+    if (isDrawing) {
+      this.resetDwell();
+      if (!this.isPinchingDown) {
+        // Drawing started -> POINTERDOWN
+        this.isPinchingDown = true;
+        this.pinchDownPos = { x: roundX, y: roundY };
+        this.pinchActiveTarget = currentElement;
+
+        if (this.pinchActiveTarget) {
+          this.dispatchPointer(this.pinchActiveTarget, "pointerdown", roundX, roundY, 1, 0);
+        }
+      } else {
+        // Drawing held and moved -> POINTERMOVE (buttons: 1)
+        const target = this.pinchActiveTarget ?? currentElement;
+        if (target) {
+          this.dispatchPointer(target, "pointermove", roundX, roundY, 1, 0);
+        }
+      }
       return;
     }
 
@@ -190,14 +256,6 @@ export class AirPointerDispatcher {
           this.dispatchPointer(target, "pointermove", roundX, roundY, 1, 0);
         }
       }
-      return;
-    } else if (this.isDraggingDown) {
-      const target = this.dragActiveTarget ?? currentElement;
-      if (target) {
-        this.dispatchPointer(target, "pointerup", roundX, roundY, 0, 0);
-      }
-      this.isDraggingDown = false;
-      this.dragActiveTarget = null;
       return;
     }
 
@@ -307,6 +365,8 @@ export class AirPointerDispatcher {
     this.panTarget = null;
 
     this.thumbsUpElapsedMs = 0;
+    this.fistElapsedMs = 0;
+    this.rockSignElapsedMs = 0;
     this.resetDwell();
   }
 

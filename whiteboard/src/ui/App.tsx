@@ -5,6 +5,7 @@ import type { Shape, StyleShapePayload, WhiteboardState } from "../domain/types.
 import type { BoardRole, CanvasKeys, DrawStyle, ToolMode } from "./types.js";
 import {
   DEFAULT_STYLE,
+  PALETTE,
   colorFor,
   copyShapes,
   fromClipboard,
@@ -319,7 +320,10 @@ const Board: React.FC<{
     }
     if (e.altKey && key === "a") {
       e.preventDefault();
-      setIsAirModeOpen((o) => !o);
+      setIsAirModeOpen((o) => {
+        if (!o && activeTool !== "eraser") setActiveTool("pen");
+        return !o;
+      });
       return;
     }
     const tool = TOOLS.find((t) => t.keys.includes(key) && (!t.edit || !readOnly));
@@ -381,6 +385,30 @@ const Board: React.FC<{
         }
       : undefined;
 
+  // Holo-Board Gesture Handlers: Fist cycles color through PALETTE
+  const handleCycleColor = useCallback(() => {
+    setDrawStyle((prev) => {
+      const idx = PALETTE.indexOf(prev.strokeColor as (typeof PALETTE)[number]);
+      const nextColor = PALETTE[(idx + 1) % PALETTE.length]!;
+      return { ...prev, strokeColor: nextColor };
+    });
+  }, []);
+
+  // Holo-Board Gesture Handlers: Rock sign clears selected or latest user drawing
+  const handleClearRecentOrSelected = useCallback(() => {
+    if (readOnly) return;
+    if (selectedIds.length > 0) {
+      deleteSelected();
+      return;
+    }
+    const shapes = Object.values(state.shapes);
+    const myDrawings = shapes.filter((s) => s.kind === "freedraw" && s.createdBy === actor);
+    if (myDrawings.length > 0) {
+      const latest = myDrawings[myDrawings.length - 1]!;
+      void client.deleteShape(latest.id);
+    }
+  }, [actor, client, deleteSelected, readOnly, selectedIds.length, state.shapes]);
+
   return (
     <div
       style={{
@@ -403,7 +431,10 @@ const Board: React.FC<{
         onToggleScrubber={() => setIsScrubberOpen((o) => !o)}
         onOpenSummary={() => setIsSummaryOpen(true)}
         isAirModeOpen={isAirModeOpen}
-        onToggleAirMode={() => setIsAirModeOpen((o) => !o)}
+        onToggleAirMode={() => setIsAirModeOpen((o) => {
+          if (!o && activeTool !== "eraser") setActiveTool("pen");
+          return !o;
+        })}
         canEdit={!isViewer}
       />
 
@@ -472,7 +503,12 @@ const Board: React.FC<{
 
       {isSummaryOpen && <SummaryModal state={shownState} onClose={() => setIsSummaryOpen(false)} />}
 
-      <AirModeOverlay active={isAirModeOpen} onClose={() => setIsAirModeOpen(false)} />
+      <AirModeOverlay
+        active={isAirModeOpen}
+        onClose={() => setIsAirModeOpen(false)}
+        onCycleColor={handleCycleColor}
+        onClearCanvas={handleClearRecentOrSelected}
+      />
     </div>
   );
 };

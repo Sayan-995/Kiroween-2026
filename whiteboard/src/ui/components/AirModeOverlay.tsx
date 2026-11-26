@@ -4,11 +4,15 @@ import { useAirTracking } from "../air/useAirTracking.js";
 export interface AirModeOverlayProps {
   readonly active: boolean;
   readonly onClose: () => void;
+  readonly onCycleColor?: (() => void) | undefined;
+  readonly onClearCanvas?: (() => void) | undefined;
 }
 
 export const AirModeOverlay: React.FC<AirModeOverlayProps> = ({
   active,
   onClose,
+  onCycleColor,
+  onClearCanvas,
 }) => {
   const {
     status,
@@ -16,18 +20,22 @@ export const AirModeOverlay: React.FC<AirModeOverlayProps> = ({
     cursor,
     videoRef,
     canvasRef,
-  } = useAirTracking(active);
+    stream,
+  } = useAirTracking(active, { onCycleColor, onClearCanvas });
 
   const [isMinimized, setIsMinimized] = useState(false);
+  const [isGlassboard, setIsGlassboard] = useState(false);
 
   if (!active) return null;
 
   const isTracking = status === "tracking" && cursor.isHandDetected;
+  const isPointing = cursor.isPointing;
   const isPinched = cursor.isPinched;
   const isDragging = cursor.isDragging;
   const isOpenPalm = cursor.isOpenPalm;
   const isThumbsUp = cursor.isThumbsUp;
   const isFist = cursor.isFist;
+  const isRockSign = cursor.isRockSign;
   const isDwelling = cursor.dwellProgress > 0;
 
   // Visual gesture color & label
@@ -37,7 +45,19 @@ export const AirModeOverlay: React.FC<AirModeOverlayProps> = ({
   let labelText = "HOVER";
   let labelBg = "rgba(15, 23, 42, 0.75)";
 
-  if (isPinched) {
+  if (isPointing) {
+    cursorColor = "#f59e0b";
+    cursorBg = "rgba(245, 158, 11, 0.35)";
+    cursorShadow = "0 0 20px rgba(245, 158, 11, 0.8), inset 0 0 8px rgba(245, 158, 11, 0.4)";
+    labelText = "POINT / DRAW ✏️";
+    labelBg = "#d97706";
+  } else if (isRockSign) {
+    cursorColor = "#ef4444";
+    cursorBg = "rgba(239, 68, 68, 0.32)";
+    cursorShadow = "0 0 18px rgba(239, 68, 68, 0.75)";
+    labelText = "CLEAR 🤘";
+    labelBg = "#dc2626";
+  } else if (isPinched) {
     cursorColor = "#f43f5e";
     cursorBg = "rgba(244, 63, 94, 0.32)";
     cursorShadow = "0 0 18px rgba(244, 63, 94, 0.75), inset 0 0 8px rgba(244, 63, 94, 0.4)";
@@ -62,11 +82,11 @@ export const AirModeOverlay: React.FC<AirModeOverlayProps> = ({
     labelText = "UNDO 👍";
     labelBg = "#059669";
   } else if (isFist) {
-    cursorColor = "#64748b";
-    cursorBg = "rgba(100, 116, 139, 0.2)";
-    cursorShadow = "0 0 10px rgba(100, 116, 139, 0.4)";
-    labelText = "PAUSED ✊";
-    labelBg = "#475569";
+    cursorColor = "#f59e0b";
+    cursorBg = "rgba(245, 158, 11, 0.25)";
+    cursorShadow = "0 0 14px rgba(245, 158, 11, 0.6)";
+    labelText = "CYCLE COLOR ✊";
+    labelBg = "#d97706";
   } else if (isDwelling) {
     cursorColor = "#f59e0b";
     cursorBg = "rgba(245, 158, 11, 0.18)";
@@ -80,6 +100,33 @@ export const AirModeOverlay: React.FC<AirModeOverlayProps> = ({
 
   return (
     <>
+      {/* 0. Holo-Board Glassboard Full-screen Mirrored Camera Background */}
+      {isGlassboard && stream && (
+        <video
+          ref={(el) => {
+            if (el && el.srcObject !== stream) {
+              el.srcObject = stream;
+              void el.play().catch(() => {});
+            }
+          }}
+          autoPlay
+          playsInline
+          muted
+          style={{
+            position: "fixed",
+            inset: 0,
+            width: "100vw",
+            height: "100vh",
+            objectFit: "cover",
+            transform: "scaleX(-1)",
+            opacity: 0.22,
+            pointerEvents: "none",
+            zIndex: 0,
+            filter: "contrast(1.15) brightness(0.95)",
+          }}
+        />
+      )}
+
       {/* 1. Floating Air Cursor */}
       {status !== "error" && (
         <div
@@ -220,6 +267,29 @@ export const AirModeOverlay: React.FC<AirModeOverlayProps> = ({
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
             <button
               type="button"
+              title={isGlassboard ? "Disable Glassboard background" : "Enable Holo-Board Glassboard camera background"}
+              onClick={() => setIsGlassboard((g) => !g)}
+              style={{
+                background: isGlassboard ? "#4f46e5" : "#f1f5f9",
+                color: isGlassboard ? "#ffffff" : "#475569",
+                border: "1px solid",
+                borderColor: isGlassboard ? "#4338ca" : "#cbd5e1",
+                cursor: "pointer",
+                fontSize: 10.5,
+                fontWeight: 600,
+                padding: "2px 7px",
+                borderRadius: 4,
+                display: "flex",
+                alignItems: "center",
+                gap: 3,
+                transition: "all 0.15s ease",
+              }}
+            >
+              <span>🪞</span>
+              <span>{isGlassboard ? "Glass ON" : "Glass"}</span>
+            </button>
+            <button
+              type="button"
               title={isMinimized ? "Expand view" : "Minimize view"}
               onClick={() => setIsMinimized((m) => !m)}
               style={{
@@ -321,35 +391,43 @@ export const AirModeOverlay: React.FC<AirModeOverlayProps> = ({
                 <span>Gesture:</span>
                 <span
                   style={{
-                    color: isPinched
-                      ? "#f43f5e"
-                      : isDragging
-                        ? "#c084fc"
-                        : isOpenPalm
-                          ? "#38bdf8"
-                          : isThumbsUp
-                            ? "#34d399"
-                            : isFist
-                              ? "#94a3b8"
-                              : isDwelling
-                                ? "#fbbf24"
-                                : "#93c5fd",
+                    color: isPointing
+                      ? "#fbbf24"
+                      : isRockSign
+                        ? "#f87171"
+                        : isPinched
+                          ? "#f43f5e"
+                          : isDragging
+                            ? "#c084fc"
+                            : isOpenPalm
+                              ? "#38bdf8"
+                              : isThumbsUp
+                                ? "#34d399"
+                                : isFist
+                                  ? "#fbbf24"
+                                  : isDwelling
+                                    ? "#fbbf24"
+                                    : "#93c5fd",
                     fontWeight: 700,
                   }}
                 >
-                  {isPinched
-                    ? "🤏 PINCH / DRAW"
-                    : isDragging
-                      ? "✌️ DRAGGING"
-                      : isOpenPalm
-                        ? "🖐️ PANNING"
-                        : isThumbsUp
-                          ? "👍 UNDO"
-                          : isFist
-                            ? "✊ RESTING"
-                            : isDwelling
-                              ? "⏱️ SELECTING..."
-                              : "☝️ MOVING"}
+                  {isPointing
+                    ? "☝️ POINT / DRAW"
+                    : isRockSign
+                      ? "🤘 CLEAR"
+                      : isPinched
+                        ? "🤏 PINCH"
+                        : isDragging
+                          ? "✌️ DRAGGING"
+                          : isOpenPalm
+                            ? "🖐️ PANNING"
+                            : isThumbsUp
+                              ? "👍 UNDO"
+                              : isFist
+                                ? "✊ COLOR CYCLE"
+                                : isDwelling
+                                  ? "⏱️ SELECTING..."
+                                  : "☝️ MOVING"}
                 </span>
               </div>
             )}
@@ -370,12 +448,12 @@ export const AirModeOverlay: React.FC<AirModeOverlayProps> = ({
               gap: 3,
             }}
           >
-            <div><strong>☝️ Index finger:</strong> Move cursor</div>
-            <div><strong>🤏 Pinch (Index + Thumb):</strong> Press / Draw / Tap</div>
-            <div><strong>✌️ Index + Middle together:</strong> Drag</div>
-            <div><strong>🖐️ Open Palm:</strong> Pan Canvas</div>
+            <div><strong>☝️ Point (Index alone):</strong> Draw ink (Holo-Board)</div>
+            <div><strong>🖐️ Open Hand:</strong> Stop drawing / Pan canvas</div>
+            <div><strong>✊ Fist (Hold):</strong> Cycle ink color</div>
+            <div><strong>🤘 Rock Sign:</strong> Clear drawing</div>
             <div><strong>👍 Thumbs Up:</strong> Undo (Ctrl+Z)</div>
-            <div><strong>✊ Fist:</strong> Standby / Rest</div>
+            <div><strong>✌️ 2-Fingers / Pinch:</strong> Drag / Tap UI</div>
           </div>
         )}
 

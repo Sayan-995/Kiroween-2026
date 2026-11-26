@@ -13,6 +13,8 @@ import {
   getStableCursorPoint,
   isFistGesture,
   isOpenPalmGesture,
+  isPointingGesture,
+  isRockSignGesture,
   isThumbsUpGesture,
   mapLandmarkToScreen,
 } from "./air-math.js";
@@ -26,6 +28,11 @@ export type AirTrackingStatus =
   | "tracking"
   | "error";
 
+export interface UseAirTrackingOptions {
+  readonly onCycleColor?: (() => void) | undefined;
+  readonly onClearCanvas?: (() => void) | undefined;
+}
+
 export interface UseAirTrackingResult {
   readonly status: AirTrackingStatus;
   readonly error: string | null;
@@ -34,6 +41,7 @@ export interface UseAirTrackingResult {
   readonly canvasRef: React.RefObject<HTMLCanvasElement | null>;
   readonly isMutedPreview: boolean;
   readonly toggleMutePreview: () => void;
+  readonly stream: MediaStream | null;
 }
 
 // Local self-hosted paths (with fallback to CDN for robustness)
@@ -52,10 +60,12 @@ const INITIAL_CURSOR_STATE: AirCursorState = {
   y: typeof window !== "undefined" ? window.innerHeight / 2 : 300,
   targetX: typeof window !== "undefined" ? window.innerWidth / 2 : 500,
   targetY: typeof window !== "undefined" ? window.innerHeight / 2 : 300,
+  isPointing: false,
   isPinched: false,
   isDragging: false,
   isOpenPalm: false,
   isFist: false,
+  isRockSign: false,
   isThumbsUp: false,
   pinchDistance: 1.0,
   indexMiddleDistance: 1.0,
@@ -65,11 +75,15 @@ const INITIAL_CURSOR_STATE: AirCursorState = {
   landmarks: null,
 };
 
-export function useAirTracking(enabled: boolean): UseAirTrackingResult {
+export function useAirTracking(
+  enabled: boolean,
+  options?: UseAirTrackingOptions,
+): UseAirTrackingResult {
   const [status, setStatus] = useState<AirTrackingStatus>("off");
   const [error, setError] = useState<string | null>(null);
   const [cursor, setCursor] = useState<AirCursorState>(INITIAL_CURSOR_STATE);
   const [isMutedPreview, setIsMutedPreview] = useState(false);
+  const [mediaStream, setMediaStream] = useState<MediaStream | null>(null);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -79,7 +93,16 @@ export function useAirTracking(enabled: boolean): UseAirTrackingResult {
   const animationFrameId = useRef<number | null>(null);
   const lastInferenceTime = useRef<number>(0);
   const lastTimestampMs = useRef<number>(0);
-  const dispatcherRef = useRef<AirPointerDispatcher>(new AirPointerDispatcher());
+
+  const optionsRef = useRef(options);
+  optionsRef.current = options;
+
+  const dispatcherRef = useRef<AirPointerDispatcher>(
+    new AirPointerDispatcher({
+      onCycleColor: () => optionsRef.current?.onCycleColor?.(),
+      onClearCanvas: () => optionsRef.current?.onClearCanvas?.(),
+    }),
+  );
 
   // Cursor position & gesture state refs
   const stabilizerRef = useRef<CursorStabilizer>(new CursorStabilizer(3.5));
@@ -94,10 +117,12 @@ export function useAirTracking(enabled: boolean): UseAirTrackingResult {
   const renderPreview = useCallback(
     (
       landmarks: readonly Landmark[],
+      isPointing: boolean,
       isPinched: boolean,
       isDragging: boolean,
       isOpenPalm: boolean,
       isThumbsUp: boolean,
+      isRockSign: boolean,
     ) => {
       const canvas = canvasRef.current;
       if (!canvas) return;
@@ -110,15 +135,17 @@ export function useAirTracking(enabled: boolean): UseAirTrackingResult {
 
       // Draw skeleton lines
       ctx.lineWidth = 2.5;
-      ctx.strokeStyle = isPinched
-        ? "#ec4899" // Pink/Magenta for Pinch (Draw/Press)
+      ctx.strokeStyle = isPointing || isPinched
+        ? "#f59e0b" // Amber/Gold for Holo-Board Point / Press
         : isDragging
           ? "#8b5cf6" // Purple for Drag
-          : isOpenPalm
-            ? "#06b6d4" // Cyan for Pan
-            : isThumbsUp
-              ? "#10b981" // Green for Undo
-              : "rgba(255, 255, 255, 0.75)";
+          : isRockSign
+            ? "#ef4444" // Red for Clear
+            : isOpenPalm
+              ? "#06b6d4" // Cyan for Pan
+              : isThumbsUp
+                ? "#10b981" // Green for Undo
+                : "rgba(255, 255, 255, 0.75)";
       ctx.beginPath();
       for (const [from, to] of HAND_CONNECTIONS) {
         const p1 = landmarks[from];
@@ -140,39 +167,26 @@ export function useAirTracking(enabled: boolean): UseAirTrackingResult {
         ctx.beginPath();
         ctx.arc(p.x * w, p.y * h, isTip ? 5 : 3, 0, 2 * Math.PI);
         if (isTip) {
-          ctx.fillStyle = isPinched
-            ? "#f43f5e"
+          ctx.fillStyle = isPointing || isPinched
+            ? "#f59e0b"
             : isDragging
               ? "#a855f7"
-              : "#3b82f6";
+              : isRockSign
+                ? "#ef4444"
+                : "#3b82f6";
         } else {
           ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
         }
         ctx.fill();
       }
 
-      // Highlight Pinch: Index Tip to Thumb Tip
+      // Highlight Pointing / Index Tip
       const indexTip = landmarks[LANDMARK_INDEX.INDEX_TIP];
-      const thumbTip = landmarks[LANDMARK_INDEX.THUMB_TIP];
-      const middleTip = landmarks[LANDMARK_INDEX.MIDDLE_TIP];
-
-      if (indexTip && thumbTip) {
+      if (indexTip && (isPointing || isPinched)) {
         ctx.beginPath();
-        ctx.lineWidth = isPinched ? 4 : 2;
-        ctx.strokeStyle = isPinched ? "#f43f5e" : "rgba(244, 63, 94, 0.35)";
-        ctx.moveTo(indexTip.x * w, indexTip.y * h);
-        ctx.lineTo(thumbTip.x * w, thumbTip.y * h);
-        ctx.stroke();
-      }
-
-      // Highlight Drag: Index Tip to Middle Tip
-      if (indexTip && middleTip) {
-        ctx.beginPath();
-        ctx.lineWidth = isDragging ? 4 : 2;
-        ctx.strokeStyle = isDragging ? "#8b5cf6" : "rgba(139, 92, 246, 0.3)";
-        ctx.moveTo(indexTip.x * w, indexTip.y * h);
-        ctx.lineTo(middleTip.x * w, middleTip.y * h);
-        ctx.stroke();
+        ctx.arc(indexTip.x * w, indexTip.y * h, 8, 0, 2 * Math.PI);
+        ctx.fillStyle = "rgba(245, 158, 11, 0.6)";
+        ctx.fill();
       }
     },
     [],
@@ -271,6 +285,7 @@ export function useAirTracking(enabled: boolean): UseAirTrackingResult {
         }
 
         streamRef.current = stream;
+        setMediaStream(stream);
         const video = videoRef.current;
         if (!video) throw new Error("Video element is not available");
 
@@ -343,8 +358,10 @@ export function useAirTracking(enabled: boolean): UseAirTrackingResult {
 
                 // Extract finger extension states
                 const fingers = getExtendedFingers(landmarks);
+                const isPointing = isPointingGesture(fingers);
                 const isOpenPalm = isOpenPalmGesture(fingers);
                 const isFist = isFistGesture(fingers);
+                const isRockSign = isRockSignGesture(fingers);
                 const isThumbsUp = isThumbsUpGesture(fingers, landmarks);
 
                 // 1. Pinch Gesture: Index + Thumb (Press / Draw / Tap)
@@ -359,6 +376,7 @@ export function useAirTracking(enabled: boolean): UseAirTrackingResult {
                 const indexMiddleDist = calculateIndexMiddleDistance(landmarks);
                 const isDragging =
                   !isPinched &&
+                  !isPointing &&
                   evaluateDragHysteresis(
                     indexMiddleDist,
                     isDraggingRef.current,
@@ -377,7 +395,7 @@ export function useAirTracking(enabled: boolean): UseAirTrackingResult {
                   targetX,
                   targetY,
                   deltaMs / 1000,
-                  isPinched,
+                  isPointing || isPinched,
                 );
 
                 // 3. Dispatch synthetic events
@@ -390,22 +408,28 @@ export function useAirTracking(enabled: boolean): UseAirTrackingResult {
                   isThumbsUp,
                   isFist,
                   deltaMs,
+                  isPointing,
+                  isRockSign,
                 );
 
                 const dwellProgress = dispatcherRef.current.dwellProgress;
-                const activeGesture: AirGesture = isPinched
-                  ? "pinch"
-                  : isDragging
-                    ? "drag"
-                    : isOpenPalm
-                      ? "pan"
-                      : isThumbsUp
-                        ? "thumbs_up"
-                        : isFist
-                          ? "fist"
-                          : dwellProgress > 0.05
-                            ? "dwell"
-                            : "hover";
+                const activeGesture: AirGesture = isPointing
+                  ? "point"
+                  : isPinched
+                    ? "pinch"
+                    : isDragging
+                      ? "drag"
+                      : isRockSign
+                        ? "rock"
+                        : isOpenPalm
+                          ? "pan"
+                          : isThumbsUp
+                            ? "thumbs_up"
+                            : isFist
+                              ? "fist"
+                              : dwellProgress > 0.05
+                                ? "dwell"
+                                : "hover";
 
                 // Update state
                 setCursor({
@@ -413,10 +437,12 @@ export function useAirTracking(enabled: boolean): UseAirTrackingResult {
                   y: smoothY,
                   targetX,
                   targetY,
+                  isPointing,
                   isPinched,
                   isDragging,
                   isOpenPalm,
                   isFist,
+                  isRockSign,
                   isThumbsUp,
                   pinchDistance,
                   indexMiddleDistance: indexMiddleDist,
@@ -430,10 +456,12 @@ export function useAirTracking(enabled: boolean): UseAirTrackingResult {
                 // Render PIP preview
                 renderPreview(
                   landmarks,
+                  isPointing,
                   isPinched,
                   isDragging,
                   isOpenPalm,
                   isThumbsUp,
+                  isRockSign,
                 );
               } else {
                 // No hand detected in frame
@@ -444,10 +472,12 @@ export function useAirTracking(enabled: boolean): UseAirTrackingResult {
                 setCursor((prev) => ({
                   ...prev,
                   isHandDetected: false,
+                  isPointing: false,
                   isPinched: false,
                   isDragging: false,
                   isOpenPalm: false,
                   isFist: false,
+                  isRockSign: false,
                   isThumbsUp: false,
                   dwellProgress: 0,
                   activeGesture: "idle",
@@ -514,5 +544,6 @@ export function useAirTracking(enabled: boolean): UseAirTrackingResult {
     canvasRef,
     isMutedPreview,
     toggleMutePreview,
+    stream: mediaStream,
   };
 }

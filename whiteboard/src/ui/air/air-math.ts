@@ -8,10 +8,12 @@ export type AirGesture =
   | "idle"
   | "hover"
   | "dwell"
+  | "point"
   | "pinch"
   | "drag"
   | "pan"
   | "fist"
+  | "rock"
   | "thumbs_up";
 
 export interface AirCursorState {
@@ -19,10 +21,12 @@ export interface AirCursorState {
   readonly y: number;
   readonly targetX: number;
   readonly targetY: number;
+  readonly isPointing: boolean; // Holo-board Point (Index alone -> Draw)
   readonly isPinched: boolean; // Index + Thumb pinch (Press / Draw / Tap)
   readonly isDragging: boolean; // Index + Middle fingers together (Drag)
   readonly isOpenPalm: boolean; // All 5 fingers extended (Pan Canvas)
-  readonly isFist: boolean; // All fingers curled (Pause / Standby)
+  readonly isFist: boolean; // All fingers curled (Color cycle / Pause)
+  readonly isRockSign: boolean; // Rock sign 🤘 (Clear / Eraser)
   readonly isThumbsUp: boolean; // Thumbs up (Undo)
   readonly pinchDistance: number;
   readonly indexMiddleDistance: number;
@@ -231,8 +235,24 @@ export function isOpenPalmGesture(fingers: ExtendedFingers): boolean {
 }
 
 /**
+ * Holo-Board Point gesture: Index finger extended alone (middle, ring, pinky curled).
+ * Used for smooth, continuous freehand drawing / press.
+ */
+export function isPointingGesture(fingers: ExtendedFingers): boolean {
+  return fingers.index && !fingers.middle && !fingers.ring && !fingers.pinky;
+}
+
+/**
+ * Holo-Board Rock Sign gesture: Index and pinky extended, middle and ring curled (🤘).
+ * Used for clearing canvas / quick erase.
+ */
+export function isRockSignGesture(fingers: ExtendedFingers): boolean {
+  return fingers.index && fingers.pinky && !fingers.middle && !fingers.ring;
+}
+
+/**
  * Fist gesture: All fingers curled into a fist.
- * Used for resting / pausing tracking.
+ * Used for Holo-Board color cycling and pause.
  */
 export function isFistGesture(fingers: ExtendedFingers): boolean {
   return fingers.extendedCount === 0 || (!fingers.index && !fingers.middle && !fingers.ring && !fingers.pinky);

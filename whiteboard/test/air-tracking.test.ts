@@ -12,6 +12,8 @@ import {
   evaluatePinchHysteresis,
   getExtendedFingers,
   isOpenPalmGesture,
+  isPointingGesture,
+  isRockSignGesture,
   isFistGesture,
   isThumbsUpGesture,
   mapLandmarkToScreen,
@@ -323,5 +325,92 @@ describe("AirPointerDispatcher", () => {
     // Hover for another 120ms -> progress reaches 1.0 -> triggers click!
     dispatcher.update(200, 200, false, false, false, false, false, 120);
     expect(eventsFired).toEqual(["pointerdown", "pointerup", "click"]);
+  });
+
+  it("detects Holo-Board Point gesture and Rock sign gesture accurately", () => {
+    // Point: index extended, others curled
+    const pointingFingers = {
+      thumb: false,
+      index: true,
+      middle: false,
+      ring: false,
+      pinky: false,
+      extendedCount: 1,
+    };
+    expect(isPointingGesture(pointingFingers)).toBe(true);
+    expect(isRockSignGesture(pointingFingers)).toBe(false);
+
+    // Rock sign: index and pinky extended, middle and ring curled
+    const rockFingers = {
+      thumb: false,
+      index: true,
+      middle: false,
+      ring: false,
+      pinky: true,
+      extendedCount: 2,
+    };
+    expect(isRockSignGesture(rockFingers)).toBe(true);
+    expect(isPointingGesture(rockFingers)).toBe(false);
+
+    // Open hand: all extended -> neither point nor rock sign
+    const openHand = {
+      thumb: true,
+      index: true,
+      middle: true,
+      ring: true,
+      pinky: true,
+      extendedCount: 5,
+    };
+    expect(isPointingGesture(openHand)).toBe(false);
+    expect(isRockSignGesture(openHand)).toBe(false);
+  });
+
+  it("supports Holo-Board Point gesture for continuous drawing", () => {
+    const eventsFired: string[] = [];
+    const mockCanvas = new EventTarget() as unknown as Element;
+    (mockCanvas as any).closest = vi.fn().mockReturnValue(null);
+    mockCanvas.addEventListener("pointerdown", () => eventsFired.push("pointerdown"));
+    mockCanvas.addEventListener("pointermove", () => eventsFired.push("pointermove"));
+    mockCanvas.addEventListener("pointerup", () => eventsFired.push("pointerup"));
+
+    const mockDoc = { elementFromPoint: vi.fn().mockReturnValue(mockCanvas) };
+    const dispatcher = new AirPointerDispatcher({ doc: mockDoc });
+
+    // Point gesture begins (isPointing = true) -> pointerdown
+    dispatcher.update(100, 100, false, false, false, false, false, 33, true);
+    expect(eventsFired).toEqual(["pointerdown"]);
+
+    // Move while pointing -> pointermove
+    eventsFired.length = 0;
+    dispatcher.update(110, 115, false, false, false, false, false, 33, true);
+    expect(eventsFired).toEqual(["pointermove"]);
+
+    // Un-point (e.g. open hand or rest) -> pointerup
+    eventsFired.length = 0;
+    dispatcher.update(110, 115, false, false, true, false, false, 33, false);
+    expect(eventsFired).toEqual(["pointerup"]);
+  });
+
+  it("triggers Holo-Board fist color cycle and rock sign clear canvas callbacks", () => {
+    const onCycleColor = vi.fn();
+    const onClearCanvas = vi.fn();
+
+    const mockElement = new EventTarget() as unknown as Element;
+    (mockElement as any).closest = vi.fn().mockReturnValue(null);
+    const mockDoc = { elementFromPoint: vi.fn().mockReturnValue(mockElement) };
+
+    const dispatcher = new AirPointerDispatcher({
+      doc: mockDoc,
+      onCycleColor,
+      onClearCanvas,
+    });
+
+    // Hold fist for 450ms -> triggers onCycleColor
+    dispatcher.update(100, 100, false, false, false, false, true, 450);
+    expect(onCycleColor).toHaveBeenCalledTimes(1);
+
+    // Hold rock sign for 450ms -> triggers onClearCanvas
+    dispatcher.update(100, 100, false, false, false, false, false, 450, false, true);
+    expect(onClearCanvas).toHaveBeenCalledTimes(1);
   });
 });
