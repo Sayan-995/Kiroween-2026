@@ -416,7 +416,6 @@ const Board: React.FC<{
         width: "100vw",
         height: "100vh",
         overflow: "hidden",
-        backgroundColor: isAirModeOpen ? "#0f172a" : "#ffffff",
       }}
     >
       <Toolbar
@@ -483,7 +482,6 @@ const Board: React.FC<{
         zoom={zoom}
         onZoomChange={setZoom}
         readOnly={readOnly}
-        isAirMode={isAirModeOpen}
       />
 
       {isShareOpen && access.shareLinks && <ShareDialog links={access.shareLinks} onClose={() => setIsShareOpen(false)} />}
@@ -510,9 +508,6 @@ const Board: React.FC<{
         onClose={() => setIsAirModeOpen(false)}
         onCycleColor={handleCycleColor}
         onClearCanvas={handleClearRecentOrSelected}
-        currentColor={drawStyle.strokeColor}
-        activeTool={activeTool}
-        onSelectTool={setActiveTool}
       />
     </div>
   );

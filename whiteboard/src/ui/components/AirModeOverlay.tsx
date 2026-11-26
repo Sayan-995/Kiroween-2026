@@ -6,9 +6,6 @@ export interface AirModeOverlayProps {
   readonly onClose: () => void;
   readonly onCycleColor?: (() => void) | undefined;
   readonly onClearCanvas?: (() => void) | undefined;
-  readonly currentColor?: string | undefined;
-  readonly activeTool?: string | undefined;
-  readonly onSelectTool?: ((tool: "pen" | "eraser") => void) | undefined;
 }
 
 export const AirModeOverlay: React.FC<AirModeOverlayProps> = ({
@@ -16,9 +13,6 @@ export const AirModeOverlay: React.FC<AirModeOverlayProps> = ({
   onClose,
   onCycleColor,
   onClearCanvas,
-  currentColor = "#3b82f6",
-  activeTool = "pen",
-  onSelectTool,
 }) => {
   const {
     status,
@@ -26,10 +20,11 @@ export const AirModeOverlay: React.FC<AirModeOverlayProps> = ({
     cursor,
     videoRef,
     canvasRef,
+    stream,
   } = useAirTracking(active, { onCycleColor, onClearCanvas });
 
-  const [showSkeleton, setShowSkeleton] = useState(false);
-  const [showHelp, setShowHelp] = useState(false);
+  const [isMinimized, setIsMinimized] = useState(false);
+  const [isGlassboard, setIsGlassboard] = useState(false);
 
   if (!active) return null;
 
@@ -43,59 +38,59 @@ export const AirModeOverlay: React.FC<AirModeOverlayProps> = ({
   const isRockSign = cursor.isRockSign;
   const isDwelling = cursor.dwellProgress > 0;
 
-  // Visual gesture color & label for cursor
+  // Visual gesture color & label
   let cursorColor = "#3b82f6";
-  let cursorBg = "rgba(59, 130, 246, 0.15)";
-  let cursorShadow = "0 0 12px rgba(59, 130, 246, 0.4)";
+  let cursorBg = "rgba(59, 130, 246, 0.12)";
+  let cursorShadow = "0 0 12px rgba(59, 130, 246, 0.35)";
   let labelText = "HOVER";
-  let labelBg = "rgba(15, 23, 42, 0.85)";
+  let labelBg = "rgba(15, 23, 42, 0.75)";
 
   if (isPointing) {
     cursorColor = "#f59e0b";
     cursorBg = "rgba(245, 158, 11, 0.35)";
-    cursorShadow = "0 0 20px rgba(245, 158, 11, 0.85), inset 0 0 8px rgba(245, 158, 11, 0.5)";
+    cursorShadow = "0 0 20px rgba(245, 158, 11, 0.8), inset 0 0 8px rgba(245, 158, 11, 0.4)";
     labelText = "POINT / DRAW ✏️";
     labelBg = "#d97706";
   } else if (isRockSign) {
     cursorColor = "#ef4444";
-    cursorBg = "rgba(239, 68, 68, 0.35)";
-    cursorShadow = "0 0 18px rgba(239, 68, 68, 0.8)";
+    cursorBg = "rgba(239, 68, 68, 0.32)";
+    cursorShadow = "0 0 18px rgba(239, 68, 68, 0.75)";
     labelText = "CLEAR 🤘";
     labelBg = "#dc2626";
   } else if (isPinched) {
     cursorColor = "#f43f5e";
-    cursorBg = "rgba(244, 63, 94, 0.35)";
-    cursorShadow = "0 0 18px rgba(244, 63, 94, 0.8), inset 0 0 8px rgba(244, 63, 94, 0.45)";
+    cursorBg = "rgba(244, 63, 94, 0.32)";
+    cursorShadow = "0 0 18px rgba(244, 63, 94, 0.75), inset 0 0 8px rgba(244, 63, 94, 0.4)";
     labelText = "PINCH / DRAW";
     labelBg = "#e11d48";
   } else if (isDragging) {
     cursorColor = "#8b5cf6";
-    cursorBg = "rgba(139, 92, 246, 0.3)";
-    cursorShadow = "0 0 18px rgba(139, 92, 246, 0.75)";
+    cursorBg = "rgba(139, 92, 246, 0.28)";
+    cursorShadow = "0 0 18px rgba(139, 92, 246, 0.7)";
     labelText = "DRAG";
     labelBg = "#7c3aed";
   } else if (isOpenPalm) {
     cursorColor = "#06b6d4";
-    cursorBg = "rgba(6, 182, 212, 0.25)";
-    cursorShadow = "0 0 16px rgba(6, 182, 212, 0.7)";
+    cursorBg = "rgba(6, 182, 212, 0.22)";
+    cursorShadow = "0 0 16px rgba(6, 182, 212, 0.6)";
     labelText = "PAN CANVAS 🖐️";
     labelBg = "#0891b2";
   } else if (isThumbsUp) {
     cursorColor = "#10b981";
-    cursorBg = "rgba(16, 185, 129, 0.28)";
-    cursorShadow = "0 0 16px rgba(16, 185, 129, 0.65)";
+    cursorBg = "rgba(16, 185, 129, 0.25)";
+    cursorShadow = "0 0 16px rgba(16, 185, 129, 0.6)";
     labelText = "UNDO 👍";
     labelBg = "#059669";
   } else if (isFist) {
     cursorColor = "#f59e0b";
-    cursorBg = "rgba(245, 158, 11, 0.28)";
-    cursorShadow = "0 0 14px rgba(245, 158, 11, 0.65)";
+    cursorBg = "rgba(245, 158, 11, 0.25)";
+    cursorShadow = "0 0 14px rgba(245, 158, 11, 0.6)";
     labelText = "CYCLE COLOR ✊";
     labelBg = "#d97706";
   } else if (isDwelling) {
     cursorColor = "#f59e0b";
-    cursorBg = "rgba(245, 158, 11, 0.2)";
-    cursorShadow = "0 0 14px rgba(245, 158, 11, 0.55)";
+    cursorBg = "rgba(245, 158, 11, 0.18)";
+    cursorShadow = "0 0 14px rgba(245, 158, 11, 0.5)";
     labelText = `HOLD (${Math.round(cursor.dwellProgress * 100)}%)`;
     labelBg = "#d97706";
   }
@@ -105,43 +100,34 @@ export const AirModeOverlay: React.FC<AirModeOverlayProps> = ({
 
   return (
     <>
-      {/* 1. Full-Screen Mirrored Camera Feed Background (Holo-Board Style) */}
-      <video
-        ref={videoRef}
-        autoPlay
-        playsInline
-        muted
-        style={{
-          position: "fixed",
-          inset: 0,
-          width: "100vw",
-          height: "100vh",
-          objectFit: "cover",
-          transform: "scaleX(-1)", // Horizontal mirror for natural reflection
-          zIndex: 0,
-          pointerEvents: "none",
-          backgroundColor: "#0f172a",
-          filter: "contrast(1.08) brightness(0.96)",
-        }}
-      />
-
-      {/* 2. Optional Full-Screen Hand Skeleton Canvas Overlay */}
-      {showSkeleton && (
-        <canvas
-          ref={canvasRef}
+      {/* 0. Holo-Board Glassboard Full-screen Mirrored Camera Background */}
+      {isGlassboard && stream && (
+        <video
+          ref={(el) => {
+            if (el && el.srcObject !== stream) {
+              el.srcObject = stream;
+              void el.play().catch(() => {});
+            }
+          }}
+          autoPlay
+          playsInline
+          muted
           style={{
             position: "fixed",
             inset: 0,
             width: "100vw",
             height: "100vh",
+            objectFit: "cover",
             transform: "scaleX(-1)",
-            zIndex: 2,
+            opacity: 0.22,
             pointerEvents: "none",
+            zIndex: 0,
+            filter: "contrast(1.15) brightness(0.95)",
           }}
         />
       )}
 
-      {/* 3. Floating Air Cursor & Drawing Indicator */}
+      {/* 1. Floating Air Cursor */}
       {status !== "error" && (
         <div
           id="air-cursor"
@@ -214,7 +200,7 @@ export const AirModeOverlay: React.FC<AirModeOverlayProps> = ({
               height: isPinched || isDragging ? 10 : 8,
               borderRadius: "50%",
               backgroundColor: isPinched ? "#f43f5e" : isDragging ? "#8b5cf6" : cursorColor,
-              boxShadow: "0 0 8px rgba(0, 0, 0, 0.4)",
+              boxShadow: "0 0 6px rgba(0, 0, 0, 0.3)",
               pointerEvents: "none",
               transition: "background-color 0.12s ease",
             }}
@@ -234,7 +220,7 @@ export const AirModeOverlay: React.FC<AirModeOverlayProps> = ({
                 fontWeight: 700,
                 letterSpacing: 0.5,
                 whiteSpace: "nowrap",
-                boxShadow: "0 2px 6px rgba(0, 0, 0, 0.35)",
+                boxShadow: "0 2px 6px rgba(0, 0, 0, 0.25)",
                 pointerEvents: "none",
                 transition: "background-color 0.12s ease",
               }}
@@ -245,306 +231,278 @@ export const AirModeOverlay: React.FC<AirModeOverlayProps> = ({
         </div>
       )}
 
-      {/* 4. Camera Startup / Status Banner */}
-      {status !== "tracking" && (
+      {/* 2. Floating Picture-in-Picture (PIP) Camera Card */}
+      <div
+        style={{
+          position: "fixed",
+          bottom: 24,
+          right: 24,
+          zIndex: 9998,
+          backgroundColor: "#ffffff",
+          borderRadius: 16,
+          boxShadow: "0 10px 25px -5px rgba(0, 0, 0, 0.15), 0 8px 10px -6px rgba(0, 0, 0, 0.1)",
+          border: "1px solid #e2e8f0",
+          overflow: "hidden",
+          width: isMinimized ? 220 : 270,
+          transition: "width 0.2s ease, box-shadow 0.2s ease",
+          userSelect: "none",
+        }}
+      >
+        {/* Header */}
         <div
           style={{
-            position: "fixed",
-            top: 76,
-            left: "50%",
-            transform: "translateX(-50%)",
-            zIndex: 9998,
-            backgroundColor: "rgba(15, 23, 42, 0.88)",
-            backdropFilter: "blur(10px)",
-            border: "1px solid rgba(255, 255, 255, 0.18)",
-            borderRadius: 30,
-            padding: "8px 20px",
             display: "flex",
             alignItems: "center",
-            gap: 10,
-            color: "#f8fafc",
-            fontSize: 12.5,
-            fontWeight: 500,
-            boxShadow: "0 8px 24px rgba(0, 0, 0, 0.35)",
+            justifyContent: "space-between",
+            padding: "10px 14px",
+            backgroundColor: "#f8fafc",
+            borderBottom: "1px solid #f1f5f9",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <span style={{ fontSize: 16 }}>🖐️</span>
+            <span style={{ fontSize: 13, fontWeight: 700, color: "#1e293b" }}>Air Mode</span>
+          </div>
+
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <button
+              type="button"
+              title={isGlassboard ? "Disable Glassboard background" : "Enable Holo-Board Glassboard camera background"}
+              onClick={() => setIsGlassboard((g) => !g)}
+              style={{
+                background: isGlassboard ? "#4f46e5" : "#f1f5f9",
+                color: isGlassboard ? "#ffffff" : "#475569",
+                border: "1px solid",
+                borderColor: isGlassboard ? "#4338ca" : "#cbd5e1",
+                cursor: "pointer",
+                fontSize: 10.5,
+                fontWeight: 600,
+                padding: "2px 7px",
+                borderRadius: 4,
+                display: "flex",
+                alignItems: "center",
+                gap: 3,
+                transition: "all 0.15s ease",
+              }}
+            >
+              <span>🪞</span>
+              <span>{isGlassboard ? "Glass ON" : "Glass"}</span>
+            </button>
+            <button
+              type="button"
+              title={isMinimized ? "Expand view" : "Minimize view"}
+              onClick={() => setIsMinimized((m) => !m)}
+              style={{
+                background: "none",
+                border: "none",
+                cursor: "pointer",
+                color: "#64748b",
+                fontSize: 13,
+                padding: "2px 6px",
+                borderRadius: 4,
+              }}
+            >
+              {isMinimized ? "▲" : "▼"}
+            </button>
+            <button
+              type="button"
+              title="Close Air Mode"
+              onClick={onClose}
+              style={{
+                background: "none",
+                border: "none",
+                cursor: "pointer",
+                color: "#94a3b8",
+                fontSize: 16,
+                lineHeight: 1,
+                padding: "2px 4px",
+                borderRadius: 4,
+              }}
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+
+        {/* Video & Skeleton View (height collapsed when minimized to keep camera active) */}
+        <div
+          style={{
+            position: "relative",
+            width: "100%",
+            height: isMinimized ? 0 : 180,
+            backgroundColor: "#0f172a",
+            overflow: "hidden",
+            transition: "height 0.2s ease",
+          }}
+        >
+          {/* Active webcam video display & tracking source */}
+          <video
+            ref={videoRef}
+            autoPlay
+            playsInline
+            muted
+            width={640}
+            height={480}
+            style={{
+              width: "100%",
+              height: "100%",
+              objectFit: "cover",
+              transform: "scaleX(-1)", // Mirror horizontal
+              opacity: 0.88,
+            }}
+          />
+
+          {/* Landmark Skeleton Canvas Overlay */}
+          <canvas
+            ref={canvasRef}
+            width={270}
+            height={180}
+            style={{
+              position: "absolute",
+              top: 0,
+              left: 0,
+              width: "100%",
+              height: "100%",
+              transform: "scaleX(-1)", // Mirror to match video
+              pointerEvents: "none",
+            }}
+          />
+
+            {/* Live Gesture Status Badge on video */}
+            {isTracking && (
+              <div
+                style={{
+                  position: "absolute",
+                  bottom: 8,
+                  left: 8,
+                  right: 8,
+                  backgroundColor: "rgba(15, 23, 42, 0.8)",
+                  backdropFilter: "blur(4px)",
+                  borderRadius: 6,
+                  padding: "5px 10px",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  color: "#e2e8f0",
+                  fontSize: 10,
+                  fontWeight: 600,
+                }}
+              >
+                <span>Gesture:</span>
+                <span
+                  style={{
+                    color: isPointing
+                      ? "#fbbf24"
+                      : isRockSign
+                        ? "#f87171"
+                        : isPinched
+                          ? "#f43f5e"
+                          : isDragging
+                            ? "#c084fc"
+                            : isOpenPalm
+                              ? "#38bdf8"
+                              : isThumbsUp
+                                ? "#34d399"
+                                : isFist
+                                  ? "#fbbf24"
+                                  : isDwelling
+                                    ? "#fbbf24"
+                                    : "#93c5fd",
+                    fontWeight: 700,
+                  }}
+                >
+                  {isPointing
+                    ? "☝️ POINT / DRAW"
+                    : isRockSign
+                      ? "🤘 CLEAR"
+                      : isPinched
+                        ? "🤏 PINCH"
+                        : isDragging
+                          ? "✌️ DRAGGING"
+                          : isOpenPalm
+                            ? "🖐️ PANNING"
+                            : isThumbsUp
+                              ? "👍 UNDO"
+                              : isFist
+                                ? "✊ COLOR CYCLE"
+                                : isDwelling
+                                  ? "⏱️ SELECTING..."
+                                  : "☝️ MOVING"}
+                </span>
+              </div>
+            )}
+          </div>
+
+        {/* Gesture Cheat Sheet */}
+        {!isMinimized && (
+          <div
+            style={{
+              padding: "8px 12px",
+              backgroundColor: "#f8fafc",
+              borderTop: "1px solid #f1f5f9",
+              borderBottom: "1px solid #f1f5f9",
+              fontSize: 10.5,
+              color: "#475569",
+              display: "flex",
+              flexDirection: "column",
+              gap: 3,
+            }}
+          >
+            <div><strong>☝️ Point (Index alone):</strong> Draw ink (Holo-Board)</div>
+            <div><strong>🖐️ Open Hand:</strong> Stop drawing / Pan canvas</div>
+            <div><strong>✊ Fist (Hold):</strong> Cycle ink color</div>
+            <div><strong>🤘 Rock Sign:</strong> Clear drawing</div>
+            <div><strong>👍 Thumbs Up:</strong> Undo (Ctrl+Z)</div>
+            <div><strong>✌️ 2-Fingers / Pinch:</strong> Drag / Tap UI</div>
+          </div>
+        )}
+
+        {/* Status Footer */}
+        <div
+          style={{
+            padding: "8px 12px",
+            fontSize: 11,
+            display: "flex",
+            alignItems: "center",
+            gap: 6,
+            color: "#475569",
+            backgroundColor: "#ffffff",
           }}
         >
           {status === "loading_model" && (
             <>
-              <span>⏳</span>
-              <span>Loading AI Vision Engine...</span>
+              <span style={{ color: "#f59e0b" }}>⏳</span>
+              <span>Loading MediaPipe AI model...</span>
             </>
           )}
           {status === "requesting_camera" && (
             <>
-              <span>📷</span>
-              <span>Starting Full-Screen Webcam Feed...</span>
+              <span style={{ color: "#3b82f6" }}>📷</span>
+              <span>Starting webcam stream...</span>
             </>
           )}
           {status === "ready" && (
             <>
-              <span>✋</span>
-              <span>Bring your hand into view to start drawing</span>
+              <span style={{ color: "#f59e0b" }}>✋</span>
+              <span>Bring your hand into camera view</span>
+            </>
+          )}
+          {status === "tracking" && (
+            <>
+              <span style={{ color: "#10b981" }}>🟢</span>
+              <span style={{ fontWeight: 600, color: "#15803d" }}>
+                Hand tracking active
+              </span>
             </>
           )}
           {status === "error" && (
             <>
               <span style={{ color: "#ef4444" }}>⚠️</span>
-              <span style={{ color: "#fca5a5" }}>{error || "Hand tracking error"}</span>
+              <span style={{ color: "#b91c1c" }}>{error || "Tracking error"}</span>
             </>
           )}
         </div>
-      )}
-
-      {/* 5. Floating Holo-Board HUD Controls (Bottom-Center Glass Pill) */}
-      <div
-        style={{
-          position: "fixed",
-          bottom: 24,
-          left: "50%",
-          transform: "translateX(-50%)",
-          zIndex: 9998,
-          backgroundColor: "rgba(15, 23, 42, 0.85)",
-          backdropFilter: "blur(12px)",
-          border: "1px solid rgba(255, 255, 255, 0.16)",
-          borderRadius: 36,
-          padding: "6px 14px",
-          display: "flex",
-          alignItems: "center",
-          gap: 10,
-          boxShadow: "0 12px 32px rgba(0, 0, 0, 0.45)",
-          userSelect: "none",
-          color: "#f8fafc",
-        }}
-      >
-        {/* Live Status */}
-        <div style={{ display: "flex", alignItems: "center", gap: 6, paddingRight: 4 }}>
-          <span style={{ fontSize: 15 }}>🖐️</span>
-          <span style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: 0.3 }}>Holo-Board</span>
-          <span
-            style={{
-              width: 8,
-              height: 8,
-              borderRadius: "50%",
-              backgroundColor: isTracking ? "#10b981" : "#f59e0b",
-              boxShadow: isTracking ? "0 0 8px #10b981" : "none",
-            }}
-            title={isTracking ? "Hand tracking active" : "Searching for hand"}
-          />
-        </div>
-
-        <div style={{ width: 1, height: 22, backgroundColor: "rgba(255, 255, 255, 0.18)" }} />
-
-        {/* Current Gesture Badge */}
-        <div
-          style={{
-            backgroundColor: isTracking ? labelBg : "rgba(255, 255, 255, 0.08)",
-            color: "#ffffff",
-            padding: "4px 10px",
-            borderRadius: 20,
-            fontSize: 11,
-            fontWeight: 700,
-            minWidth: 105,
-            textAlign: "center",
-            transition: "background-color 0.15s ease",
-          }}
-        >
-          {isTracking ? labelText : "LOOKING..."}
-        </div>
-
-        {/* Ink Color Indicator & Cycle Button */}
-        {onCycleColor && (
-          <button
-            type="button"
-            onClick={onCycleColor}
-            title="Current ink color (Fist gesture ✊ to cycle)"
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 5,
-              background: "rgba(255, 255, 255, 0.1)",
-              border: "1px solid rgba(255, 255, 255, 0.2)",
-              color: "#f8fafc",
-              padding: "4px 9px",
-              borderRadius: 16,
-              cursor: "pointer",
-              fontSize: 11,
-              fontWeight: 600,
-            }}
-          >
-            <span
-              style={{
-                width: 12,
-                height: 12,
-                borderRadius: "50%",
-                backgroundColor: currentColor,
-                boxShadow: `0 0 6px ${currentColor}`,
-                border: "1px solid rgba(255, 255, 255, 0.6)",
-              }}
-            />
-            <span>Ink ✊</span>
-          </button>
-        )}
-
-        {/* Tool Selector: Pen vs Eraser */}
-        {onSelectTool && (
-          <div style={{ display: "flex", gap: 3, background: "rgba(255, 255, 255, 0.08)", padding: 2, borderRadius: 16 }}>
-            <button
-              type="button"
-              onClick={() => onSelectTool("pen")}
-              title="Sketchpen (P)"
-              style={{
-                background: activeTool === "pen" ? "rgba(255, 255, 255, 0.22)" : "transparent",
-                border: "none",
-                color: "#ffffff",
-                padding: "3px 8px",
-                borderRadius: 14,
-                cursor: "pointer",
-                fontSize: 11,
-                fontWeight: activeTool === "pen" ? 700 : 500,
-              }}
-            >
-              ✏️ Pen
-            </button>
-            <button
-              type="button"
-              onClick={() => onSelectTool("eraser")}
-              title="Eraser (E)"
-              style={{
-                background: activeTool === "eraser" ? "rgba(239, 68, 68, 0.4)" : "transparent",
-                border: "none",
-                color: "#ffffff",
-                padding: "3px 8px",
-                borderRadius: 14,
-                cursor: "pointer",
-                fontSize: 11,
-                fontWeight: activeTool === "eraser" ? 700 : 500,
-              }}
-            >
-              🧹 Eraser
-            </button>
-          </div>
-        )}
-
-        {/* Clear Action Button */}
-        {onClearCanvas && (
-          <button
-            type="button"
-            onClick={onClearCanvas}
-            title="Clear canvas / delete drawing (Rock sign 🤘)"
-            style={{
-              background: "rgba(239, 68, 68, 0.2)",
-              border: "1px solid rgba(239, 68, 68, 0.4)",
-              color: "#fca5a5",
-              padding: "4px 8px",
-              borderRadius: 16,
-              cursor: "pointer",
-              fontSize: 11,
-              fontWeight: 600,
-            }}
-          >
-            🤘 Clear
-          </button>
-        )}
-
-        {/* Skeleton Toggle */}
-        <button
-          type="button"
-          onClick={() => setShowSkeleton((s) => !s)}
-          title="Toggle hand skeleton overlay"
-          style={{
-            background: showSkeleton ? "rgba(99, 102, 241, 0.4)" : "rgba(255, 255, 255, 0.08)",
-            border: "1px solid",
-            borderColor: showSkeleton ? "#818cf8" : "rgba(255, 255, 255, 0.16)",
-            color: showSkeleton ? "#c7d2fe" : "#94a3b8",
-            padding: "4px 8px",
-            borderRadius: 16,
-            cursor: "pointer",
-            fontSize: 11,
-            fontWeight: 600,
-          }}
-        >
-          🦴 Skeleton
-        </button>
-
-        {/* Help Toggle */}
-        <button
-          type="button"
-          onClick={() => setShowHelp((h) => !h)}
-          title="Toggle gesture guide"
-          style={{
-            background: showHelp ? "rgba(245, 158, 11, 0.3)" : "rgba(255, 255, 255, 0.08)",
-            border: "1px solid",
-            borderColor: showHelp ? "#fbbf24" : "rgba(255, 255, 255, 0.16)",
-            color: showHelp ? "#fde68a" : "#94a3b8",
-            padding: "4px 8px",
-            borderRadius: 16,
-            cursor: "pointer",
-            fontSize: 11,
-            fontWeight: 600,
-          }}
-        >
-          ❓ Guide
-        </button>
-
-        <div style={{ width: 1, height: 22, backgroundColor: "rgba(255, 255, 255, 0.18)" }} />
-
-        {/* Close / Exit Button */}
-        <button
-          type="button"
-          onClick={onClose}
-          title="Exit Holo-Board Air Mode (Alt+A)"
-          style={{
-            background: "rgba(239, 68, 68, 0.25)",
-            border: "1px solid rgba(239, 68, 68, 0.45)",
-            color: "#ffffff",
-            padding: "4px 10px",
-            borderRadius: 16,
-            cursor: "pointer",
-            fontSize: 11,
-            fontWeight: 700,
-            display: "flex",
-            alignItems: "center",
-            gap: 4,
-          }}
-        >
-          ✕ Exit
-        </button>
       </div>
-
-      {/* 6. Gesture Cheat Sheet Card (Floating above HUD when toggled) */}
-      {showHelp && (
-        <div
-          style={{
-            position: "fixed",
-            bottom: 78,
-            left: "50%",
-            transform: "translateX(-50%)",
-            zIndex: 9998,
-            backgroundColor: "rgba(15, 23, 42, 0.92)",
-            backdropFilter: "blur(14px)",
-            border: "1px solid rgba(255, 255, 255, 0.2)",
-            borderRadius: 18,
-            padding: "14px 18px",
-            boxShadow: "0 16px 40px rgba(0, 0, 0, 0.5)",
-            fontSize: 11.5,
-            color: "#e2e8f0",
-            display: "flex",
-            flexDirection: "column",
-            gap: 6,
-            minWidth: 290,
-          }}
-        >
-          <div style={{ fontWeight: 700, color: "#f8fafc", fontSize: 13, borderBottom: "1px solid rgba(255, 255, 255, 0.15)", paddingBottom: 6, marginBottom: 2 }}>
-            🖐️ Holo-Board Gesture Controls
-          </div>
-          <div><strong style={{ color: "#fbbf24" }}>☝️ Point (Index alone):</strong> Draw ink / write in mid-air</div>
-          <div><strong style={{ color: "#38bdf8" }}>🖐️ Open Hand:</strong> Stop drawing / Pan canvas</div>
-          <div><strong style={{ color: "#f59e0b" }}>✊ Fist (Hold ~400ms):</strong> Cycle ink color through palette</div>
-          <div><strong style={{ color: "#f87171" }}>🤘 Rock Sign:</strong> Clear canvas / delete drawings</div>
-          <div><strong style={{ color: "#34d399" }}>👍 Thumbs Up:</strong> Undo (`Ctrl+Z`)</div>
-          <div><strong style={{ color: "#c084fc" }}>✌️ 2-Fingers / Pinch:</strong> Drag objects / Tap buttons</div>
-        </div>
-      )}
     </>
   );
 };
