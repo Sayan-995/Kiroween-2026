@@ -215,7 +215,7 @@ The numbers are `maxFormMs`, `formCooldownMs` and `animalForms` in `config/match
 | Mouse | Look. W moves along the look direction, so looking up and pressing W climbs |
 | Space (on the ground) | Take off |
 | Shift (in the air) | Glide: spread wings, forward momentum, a slow sink. W adds speed and S brakes. (On the ground Shift sprints) |
-| Left mouse button (in the air) | Dive attack along the aim: 50 damage to the first character hit, once every 10 s. Needs 4 m of height |
+| Left mouse button (in the air) | Hold to aim a dive: a marker appears on the ground (or on water) 15 m ahead; the mouse turns the view and the marker with it, and up and down move it from 8 m to 40 m ahead instead of tilting the camera (pulled closer when the eagle is too low to reach it at 15° or steeper). The eagle keeps flying meanwhile at the pitch it had. Letting go dives straight at the marker and pulls up there: 50 damage to every living character within 2.5 m of where it ends (`dive.radius`), and a splash on water. A quick click dives at the first spot. Once every 10 s (the wait starts with the dive); needs 4 m of height, and dropping lower or landing while aiming dives nothing. The numbers are `dive` in the eagle's `forms.json` entry |
 | Fly down to the ground | Lands by itself |
 
 | Snake control | Action |

@@ -1,7 +1,7 @@
 import type { ActorEvent, Bounds3, ByteSource, Clock, FormId, InputFrame, MovementConfig, PhysicsWorld, PhysicsWorldFactory, PlayerState, RayHit, Vec3 } from '@game2/contracts';
 import { SOLDIER_FORM } from '@game2/contracts';
 import { DEFAULT_RULE_NUMBERS, hitDamage } from '@game2/match-app';
-import { DEFAULT_WEAPON_CONFIG, chargedLaunch, createFormedPlayerSim, createStepAccumulator, createWeaponSim, findActorHit, flatJumpDistance, isSprinting, predictLanding, resolveSpawn } from '@game2/sim';
+import { DEFAULT_WEAPON_CONFIG, chargedLaunch, createFormedPlayerSim, createStepAccumulator, createWeaponSim, findActorHit, flatJumpDistance, isSprinting, predictLanding, reachableDiveTarget, resolveSpawn } from '@game2/sim';
 import type { FormedPlayerSim, TransformResult, WeaponEvent, WeaponState } from '@game2/sim';
 import { readCollisionFile } from '@game2/terrain-assets';
 import {
@@ -783,6 +783,13 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     /** 0 to 1: how far the chase camera has risen to look over Kong at the ground ahead while a jump charges. */
     let chargeLift = 0;
     const CHARGE_LIFT_SECONDS = 0.25;
+    /** 0 to 1: how far the chase camera has risen and pulled back to look over the eagle at its dive marker. */
+    let diveLift = 0;
+    /** The pitch that looks at the marker, kept after the dive so the view eases back from it. */
+    let diveMarkPitch = 0;
+    /** While a dive is aimed or runs, the camera rises this far above the eagle and pulls back this much more, and looks at the marker. */
+    const DIVE_VIEW_RISE = 2.5;
+    const DIVE_VIEW_BACK = 3.5;
     // The snake's bite on Space: its hit test, its cooldown and the ring on the ground where it would land.
     const biteAttack = createBiteAttack({
       sim,
@@ -807,14 +814,18 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       const bite = spec.bite;
       if (bite === undefined) return undefined;
       const reach = (sim.biteAim ?? spec.ground.sprintSpeed * bite.lungeSeconds) + bite.reach;
-      markerFrom.x = feet.x - Math.sin(heading) * reach;
-      markerFrom.y = feet.y + 1.5;
-      markerFrom.z = feet.z - Math.cos(heading) * reach;
-      const ground = world.raycast(markerFrom, markerDown, GROUND_PROBE_DEPTH);
-      const y = ground?.point.y ?? feet.y;
-      // Under see-through water the ground is the bed: the ring floats on the surface instead.
-      const surface = scenery?.waterSurfaceAt(markerFrom.x, markerFrom.z);
-      return { x: markerFrom.x, y: surface !== undefined && surface > y ? surface : y, z: markerFrom.z };
+      return surfaceBelow(feet.x - Math.sin(heading) * reach, feet.z - Math.cos(heading) * reach, feet.y + 1.5, feet.y);
+    };
+    /** The ground under (x, z), looking down from `fromY` as far as `depth`; `fallbackY` when there is none. */
+    const surfaceBelow = (x: number, z: number, fromY: number, fallbackY: number, depth = GROUND_PROBE_DEPTH): Vec3 => {
+      markerFrom.x = x;
+      markerFrom.y = fromY;
+      markerFrom.z = z;
+      const ground = world.raycast(markerFrom, markerDown, depth);
+      const y = ground?.point.y ?? fallbackY;
+      // Under see-through water the ground is the bed: markers float on the surface instead.
+      const surface = scenery?.waterSurfaceAt(x, z);
+      return { x, y: surface !== undefined && surface > y ? surface : y, z };
     };
     /**
      * Aiming with the fire button held (the snake's bite, Kong's leap): left and right still turn the view, and the ring or
@@ -830,13 +841,40 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     let leapAimDistance: number | undefined;
     /** Heading of the leap being aimed or under way: the view's, as the walker takes it at the release. */
     let leapYaw = 0;
+    /** Metres the mouse moves the dive's marker per pixel of up and down. */
+    const DIVE_AIM_METRES_PER_PIXEL = 0.06;
+    /** How far down from the bird the dive's marker looks for the ground: more than the highest it flies. */
+    const DIVE_PROBE_DEPTH = 120;
+    /** Distance ahead along the ground of the dive being aimed, and the marker's point there; undefined when none is. */
+    let diveAimDistance: number | undefined;
+    let diveAimPoint: Vec3 | undefined;
+    /** The dive's marker `metres` ahead of the bird along the view, pulled closer when the bird is too low to reach it. */
+    const diveMarker = (metres: number): Vec3 => {
+      const from = current.position;
+      const at = (m: number): Vec3 => surfaceBelow(from.x - Math.sin(rig.yaw) * m, from.z - Math.cos(rig.yaw) * m, from.y, from.y - m, DIVE_PROBE_DEPTH);
+      const first = at(metres);
+      const reachable = reachableDiveTarget(from, first, forms.spec(sim.form).dive?.maxMeters ?? metres);
+      const ahead = Math.hypot(reachable.x - from.x, reachable.z - from.z);
+      return ahead < metres - 0.05 ? at(ahead) : first;
+    };
     let wheelOpen = false;
     const aimWithMouse = (): void => {
       const spec = forms.spec(sim.form);
       const bite = spec.bite;
       const aiming = bite !== undefined && sim.biteAim !== undefined;
       const aimingLeap = spec.jumpCharge !== undefined && sim.jumpCharge !== undefined && current.grounded && sim.motion !== 'leapWindup';
-      rig.setPitchFrozen((aiming || aimingLeap) && !wheelOpen);
+      const dive = spec.dive;
+      const aimingDive = dive !== undefined && sim.diveAiming;
+      rig.setPitchFrozen((aiming || aimingLeap || aimingDive) && !wheelOpen);
+      if (!aimingDive) {
+        diveAimDistance = undefined;
+        diveAimPoint = undefined;
+      } else {
+        const moved = rig.takeFrozenMovement();
+        // A new aim starts at the first spot; what the mouse did before belongs to the view. Up pushes it farther.
+        diveAimDistance = diveAimDistance === undefined ? dive.startMeters : Math.max(dive.minMeters, Math.min(dive.maxMeters, diveAimDistance - moved.y * DIVE_AIM_METRES_PER_PIXEL));
+        diveAimPoint = diveMarker(diveAimDistance);
+      }
       if (!aimingLeap) {
         leapAimDistance = undefined;
       } else {
@@ -1007,6 +1045,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
           fire: raw.fire && !wheel.isOpen,
           ...(biteAimTravel === undefined ? {} : { biteAim: biteAimTravel }),
           ...(leapAimDistance === undefined ? {} : { jumpAim: leapAimDistance }),
+          ...(diveAimPoint === undefined ? {} : { diveTarget: diveAimPoint }),
         };
         pickedTransform = false;
         // In a match the T key is a request to the room; the form changes when the mode says so.
@@ -1036,7 +1075,12 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
         for (const event of weaponStep.events) handleWeaponEvent(event, current);
         const actorEvents = actors.step();
         handleActorEvents(actorEvents);
-        diveAttack.step(previous, current);
+        const diveEnd = diveAttack.step(current);
+        if (diveEnd !== undefined) {
+          // The dive strikes the ground: a splash where it is water, and a small shake.
+          scenery?.slamAt(diveEnd.x, diveEnd.y, diveEnd.z, forms.dive()?.radius ?? 1);
+          shake(BITE_SHAKE_SECONDS * 2, BITE_SHAKE_METRES * 2);
+        }
         biteAttack.step(previous, current);
         if (slamAttack.step(current)) shake(SHAKE_SECONDS, SHAKE_METRES);
         const modeStep = mode.onFixedStep(current);
@@ -1079,7 +1123,18 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
           chargeLift < 0.001
             ? chase
             : { ...chase, groundHeight: chase.groundHeight + 2.2 * chargeLift, groundDistance: chase.groundDistance + 1.5 * chargeLift, groundMaxPitchDeg: chase.groundMaxPitchDeg - 15 * chargeLift };
-        chaseCamera.update(camera, feet, rig.yaw, rig.pitch, deltaSeconds, lifted, !current.grounded);
+        // While a dive is aimed or runs, the camera rises above the eagle and looks at the marker: the bird sits low in the
+        // view, out of the way, and the marker stays in sight however high it flies.
+        const diveMark = diveAimPoint ?? sim.diveTarget;
+        diveLift += ((diveMark !== undefined ? 1 : 0) - diveLift) * (1 - Math.exp(-deltaSeconds / CHARGE_LIFT_SECONDS));
+        let viewPitch = rig.pitch;
+        let viewed = lifted;
+        if (diveLift > 0.001) {
+          viewed = { ...lifted, height: lifted.height + DIVE_VIEW_RISE * diveLift, distance: lifted.distance + DIVE_VIEW_BACK * diveLift };
+          if (diveMark !== undefined) diveMarkPitch = Math.atan2(diveMark.y - (feet.y + viewed.height), Math.max(0.5, Math.hypot(diveMark.x - feet.x, diveMark.z - feet.z)));
+          viewPitch = rig.pitch + (diveMarkPitch - rig.pitch) * diveLift;
+        }
+        chaseCamera.update(camera, feet, rig.yaw, viewPitch, deltaSeconds, viewed, !current.grounded);
       }
       viewBlend.apply(camera, deltaSeconds);
       if (shakeLeft > 0) {
@@ -1111,8 +1166,12 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       rig.setLookScale(Math.tan((worldFov * Math.PI) / 360) / Math.tan((options.fovDeg * Math.PI) / 360));
       impacts.update(now / 1000);
       // A charged jump shows where it will land: from the launch it would get now while charging, from the real arc in the air.
+      // An aimed dive shows its marker while it is aimed and while it dives.
       const jumpCharge = sim.jumpCharge;
-      if (jumpCharge === undefined) {
+      const diveMark = diveAimPoint ?? sim.diveTarget;
+      if (diveMark !== undefined) {
+        landingMarker.show(diveMark, { x: 0, y: 1, z: 0 });
+      } else if (jumpCharge === undefined) {
         landingMarker.hide();
       } else {
         let velocity = current.velocity;

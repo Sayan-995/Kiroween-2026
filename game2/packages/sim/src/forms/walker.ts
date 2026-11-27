@@ -141,7 +141,8 @@ export function createWalker(deps: LocomotionDeps): Locomotion {
       return jumpCharge;
     },
     diveActive: false,
-    diveDirection: undefined,
+    diveAiming: false,
+    diveTarget: undefined,
     get biteActive(): boolean {
       return biting;
     },

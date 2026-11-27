@@ -59,9 +59,12 @@ export interface DiveConfig {
   readonly damage: number;
   readonly maxSeconds: number;
   readonly minHeightAboveGround: number;
-  /** Extra reach around the path of the dive when testing for a hit. */
-  readonly reach: number;
-  readonly turnRateDegPerSec: number;
+  /** The marker of an aimed dive: it starts this far ahead along the ground, and the mouse moves it between the two limits. */
+  readonly startMeters: number;
+  readonly minMeters: number;
+  readonly maxMeters: number;
+  /** Everyone within this many metres of where the dive ends is hurt. */
+  readonly radius: number;
   /** The dive ends this close to the ground. */
   readonly pullOutHeight: number;
   /** Share of the dive speed that is kept when the dive ends. */
@@ -301,14 +304,16 @@ const diveSchema = z.strictObject({
   damage: positive(100000),
   maxSeconds: positive(10),
   minHeightAboveGround: nonNegative(100),
-  reach: nonNegative(10),
-  turnRateDegPerSec: positive(720),
+  startMeters: positive(200),
+  minMeters: positive(200),
+  maxMeters: positive(200),
+  radius: positive(20),
   pullOutHeight: nonNegative(20),
   exitSpeedFactor: z.number().min(0).max(1),
   pullUpSeconds: nonNegative(10),
   pullUpDeg: z.number().min(0).max(89),
   pullUpSpeed: positive(100),
-});
+}).refine((d) => d.minMeters <= d.startMeters && d.startMeters <= d.maxMeters, { path: ['startMeters'], message: 'must lie between minMeters and maxMeters' });
 
 const biteSchema = z.strictObject({
   cooldownSeconds: nonNegative(600),

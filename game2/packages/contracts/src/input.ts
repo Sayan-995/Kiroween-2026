@@ -1,3 +1,4 @@
+import type { Vec3 } from './geometry.js';
 /** The input for one simulation step. Axes are integers so that the frame is exact data. */
 export interface InputFrame {
   /** D is +1, A is -1. */
@@ -24,6 +25,8 @@ export interface InputFrame {
   readonly biteAim?: number;
   /** Metres an aimed leap would carry on flat ground, from the client's aim. Only a form with a charged jump reads it. */
   readonly jumpAim?: number;
+  /** The point an aimed dive ends at, from the client's marker (on the ground or the water surface). Only a flier reads it. */
+  readonly diveTarget?: Vec3;
 }
 
 /** Produces one InputFrame per fixed step. `yaw` is the current camera heading and `pitch` the aim angle. */

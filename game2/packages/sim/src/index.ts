@@ -52,5 +52,6 @@ export type {
   ViewKind,
 } from './forms/form-spec.js';
 export { createFormedPlayerSim } from './forms/formed-player-sim.js';
+export { reachableDiveTarget } from './forms/flier.js';
 export type { FormedPlayerSim, FormedPlayerSimDeps, TransformRefusal, TransformResult } from './forms/formed-player-sim.js';
 export type { Facing } from './forms/locomotion.js';
