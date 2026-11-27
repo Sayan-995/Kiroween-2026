@@ -119,7 +119,8 @@ describe('walker', () => {
   });
 
   describe('aimed leap', () => {
-    const CHARGE = { jumpForwardSpeed: 8, jumpWindupSeconds: 0.45, jumpLandSeconds: 0.5, jumpCharge: { maxForwardSpeed: 16, maxJumpHeight: 11, landSeconds: 1.1 } };
+    // The plain jump (2 m/s forward) is far smaller than the nearest leap (8 m/s, 7 m high).
+    const CHARGE = { jumpForwardSpeed: 2, jumpWindupSeconds: 0.45, jumpLandSeconds: 0.5, jumpCharge: { minForwardSpeed: 8, minJumpHeight: 7, maxForwardSpeed: 16, maxJumpHeight: 11, landSeconds: 1.1 } };
     const form = spec(CHARGE);
     const nearest = flatJumpDistance(form, 0);
     const farthest = flatJumpDistance(form, 1);
@@ -144,17 +145,17 @@ describe('walker', () => {
       expect(walker.motion).toBe('leapLand');
       return { up, forward, distance: -walker.state.position.z, charge };
     };
-    it('Space is the plain jump: no charge, the plain motions, about 14 m', () => {
+    it('Space is the plain jump: no charge, the plain motions, its own small speed', () => {
       const walker = walkerOf(CHARGE);
       walker.step(frame(0, 0, true));
       expect(walker.motion).toBe('windup');
       expect(walker.jumpCharge).toBeUndefined();
       while (walker.state.grounded) walker.step(frame(0, 0));
-      expect(-walker.state.velocity.z).toBeCloseTo(8, 5);
+      expect(-walker.state.velocity.z).toBeCloseTo(2, 5);
       while (!walker.state.grounded) walker.step(frame(0, 0));
       expect(walker.motion).toBe('land');
-      expect(-walker.state.position.z).toBeGreaterThan(12);
-      expect(-walker.state.position.z).toBeLessThan(16);
+      expect(-walker.state.position.z).toBeGreaterThan(1);
+      expect(-walker.state.position.z).toBeLessThan(3);
     });
     it('holding fire aims while the body keeps walking, and Space does nothing meanwhile', () => {
       const walker = walkerOf(CHARGE);

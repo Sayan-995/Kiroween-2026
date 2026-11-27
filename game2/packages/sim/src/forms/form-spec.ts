@@ -113,12 +113,15 @@ export interface BiteChargeConfig {
 }
 
 /**
- * Holding the fire button aims a leap while the body keeps moving: its landing starts where the plain jump lands, and the
+ * Holding the fire button aims a leap while the body keeps moving: its landing starts where the nearest leap lands, and the
  * client moves it farther and closer (`InputFrame.jumpAim`) and along the view; letting go crouches, turns the body to the
- * aim and leaps. The farthest leap takes off at `maxForwardSpeed` and rises to `maxJumpHeight`. After landing the body stays
- * put for `landSeconds`. Space stays the plain jump (`jumpForwardSpeed`, `ground.jumpHeight`, `jumpLandSeconds`).
+ * aim and leaps. The nearest leap takes off at `minForwardSpeed` and rises to `minJumpHeight`, the farthest at
+ * `maxForwardSpeed` to `maxJumpHeight`. After landing the body stays put for `landSeconds`. Space stays the plain jump
+ * (`jumpForwardSpeed`, `ground.jumpHeight`, `jumpLandSeconds`), which can be much smaller.
  */
 export interface JumpChargeConfig {
+  readonly minForwardSpeed: number;
+  readonly minJumpHeight: number;
   readonly maxForwardSpeed: number;
   readonly maxJumpHeight: number;
   readonly landSeconds: number;
@@ -338,7 +341,10 @@ const formSchema = z
     jumpForwardSpeed: z.number().min(0).max(50).optional(),
     jumpLandSeconds: z.number().min(0).max(5).optional(),
     jumpWindupSeconds: z.number().min(0).max(2).optional(),
-    jumpCharge: z.strictObject({ maxForwardSpeed: nonNegative(50), maxJumpHeight: positive(50), landSeconds: z.number().min(0).max(5) }).optional(),
+    jumpCharge: z
+      .strictObject({ minForwardSpeed: nonNegative(50), minJumpHeight: positive(50), maxForwardSpeed: nonNegative(50), maxJumpHeight: positive(50), landSeconds: z.number().min(0).max(5) })
+      .refine((c) => c.maxForwardSpeed >= c.minForwardSpeed && c.maxJumpHeight >= c.minJumpHeight, { message: 'the farthest leap must not be smaller than the nearest' })
+      .optional(),
     asset: z
       .strictObject({
         folder: z.string().min(1),

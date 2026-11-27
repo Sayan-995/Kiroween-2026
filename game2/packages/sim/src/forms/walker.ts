@@ -273,7 +273,7 @@ export function createWalker(deps: LocomotionDeps): Locomotion {
       const launched = frame.jump && before.grounded && state.velocity.y > 0;
       if (launched && (jumpForward > 0 || leaping)) {
         // The jump carries the body forward, where it faces, at least at its (charged) forward speed, and a charge lifts it higher.
-        const launch = chargedLaunch(spec, leaping ? (jumpCharge ?? 0) : 0);
+        const launch = leaping ? chargedLaunch(spec, jumpCharge ?? 0) : { forwardSpeed: jumpForward, upSpeed: plainUpSpeed };
         const forward = directionOf(yaw, 0);
         const speed = Math.max(launch.forwardSpeed, forward.x * state.velocity.x + forward.z * state.velocity.z);
         state = sim.placeAt(state.position, { x: forward.x * speed, y: state.velocity.y + launch.upSpeed - plainUpSpeed, z: forward.z * speed });

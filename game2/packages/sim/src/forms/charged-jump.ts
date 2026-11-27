@@ -9,17 +9,18 @@ export interface JumpLaunch {
 }
 
 /**
- * The take-off of a jump charged to `charge` (0 a tap, 1 full). Distance grows faster than height: the forward speed and
- * the height both move from the plain jump to the form's maximum, and the time in the air grows with the square root of the height.
+ * The take-off of a leap charged to `charge` (0 the nearest, 1 the farthest). Distance grows faster than height: the
+ * forward speed and the height both move from the leap's minimum to its maximum, and the time in the air grows with the
+ * square root of the height. A form without a charged jump gets its plain jump.
  */
 export function chargedLaunch(spec: FormSpec, charge: number): JumpLaunch {
   const ground = spec.ground;
-  const plainForward = spec.jumpForwardSpeed ?? 0;
   const c = spec.jumpCharge;
-  const t = c === undefined ? 0 : Math.max(0, Math.min(1, charge));
-  const height = ground.jumpHeight + ((c?.maxJumpHeight ?? ground.jumpHeight) - ground.jumpHeight) * t;
+  if (c === undefined) return { forwardSpeed: spec.jumpForwardSpeed ?? 0, upSpeed: Math.sqrt(2 * ground.gravity * ground.jumpHeight) };
+  const t = Math.max(0, Math.min(1, charge));
+  const height = c.minJumpHeight + (c.maxJumpHeight - c.minJumpHeight) * t;
   return {
-    forwardSpeed: plainForward + ((c?.maxForwardSpeed ?? plainForward) - plainForward) * t,
+    forwardSpeed: c.minForwardSpeed + (c.maxForwardSpeed - c.minForwardSpeed) * t,
     upSpeed: Math.sqrt(2 * ground.gravity * height),
   };
 }
