@@ -1,0 +1,6 @@
+aws_region   = "us-east-1"
+service_name = "whiteboard-sync-server"
+image_tag    = "1.0.0"
+port         = 8080
+cpu          = "1024" # 1 vCPU
+memory       = "2048" # 2 GB

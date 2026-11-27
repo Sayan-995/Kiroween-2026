@@ -12,9 +12,22 @@ const RAY_LIFT = 0.3;
 /** Share of the landing at which the feet touch the ground (the landing clip touches at about this point). */
 const TOUCHDOWN_SHARE = 0.68;
 /** The weakest dive is bent down to at least this angle below the horizontal. */
-const MIN_DIVE_ANGLE = 15 * DEG;
+export const MIN_DIVE_ANGLE = 15 * DEG;
 /** A speed below this counts as hovering. */
 const HOVER_SPEED = 0.5;
+/** An aimed dive has arrived when it is this close to its marker. */
+const ARRIVED = 0.3;
+/**
+ * The point an aimed dive from `from` can reach: at most `maxMeters` ahead along the ground, and no shallower than the
+ * weakest dive angle (a marker too far for the height is pulled closer). It stays at least a metre below the body.
+ */
+export function reachableDiveTarget(from: Vec3, target: Vec3, maxMeters: number): Vec3 {
+  const drop = Math.max(1, from.y - target.y);
+  const ahead = Math.hypot(target.x - from.x, target.z - from.z);
+  const most = Math.min(maxMeters, drop / Math.tan(MIN_DIVE_ANGLE));
+  const k = ahead > most ? most / ahead : 1;
+  return vec(from.x + (target.x - from.x) * k, from.y - drop, from.z + (target.z - from.z) * k);
+}
 
 type Phase = 'ground' | 'takeoff' | 'air' | 'dive' | 'land';
 
@@ -23,6 +36,10 @@ type Phase = 'ground' | 'takeoff' | 'air' | 'dive' | 'land';
  * velocity and moves through the physics world with the same kind of capsule, with ground snapping off.
  *
  * Flapping is not an input: in the air the body flaps unless Shift is held, which makes it glide.
+ *
+ * Holding the fire button in the air aims a dive: the body keeps flying (at the pitch it had), the client moves the marker
+ * (`InputFrame.diveTarget`), and letting go dives straight at the marker and pulls up there. A quick click dives at the
+ * marker's first spot. The dive cooldown starts with the dive; dropping too low or landing while aiming dives nothing.
  */
 export function createFlier(deps: LocomotionDeps): Locomotion {
   const { world, bounds, spec, cooldown } = deps;
@@ -74,6 +91,14 @@ export function createFlier(deps: LocomotionDeps): Locomotion {
   /** Ticks left of the climb that follows a transformation, and its full length. */
   let soarTicks = 0;
   let soarTotal = 1;
+  /** True from a press of the fire button in the air while it stays held: the dive is aimed. */
+  let aiming = false;
+  /** The pitch the body flies at while aiming: the view's pitch is the marker's then. */
+  let aimPitch = 0;
+  /** The fire button was held on the last step, so a press is told from a hold. */
+  let diveFireHeld = true;
+  /** Where the running dive ends. */
+  let diveTarget: Vec3 = ZERO;
 
   /** Height of the origin above the ground below it. */
   function heightAboveGround(): number {
@@ -125,6 +150,7 @@ export function createFlier(deps: LocomotionDeps): Locomotion {
   }
 
   function startLand(height: number): void {
+    aiming = false;
     phase = 'land';
     phaseTicks = 0;
     landHeight = height;
@@ -150,14 +176,23 @@ export function createFlier(deps: LocomotionDeps): Locomotion {
     return publish(grounded);
   }
 
-  function startDive(input: InputFrame): void {
+  /** The ground (or what stands on it) `metres` ahead along `yaw`; below the body when the ray finds nothing. */
+  function groundAhead(yaw: number, metres: number): Vec3 {
+    const ahead = directionOf(yaw, 0);
+    const x = position.x + ahead.x * metres;
+    const z = position.z + ahead.z * metres;
+    const hit = world.raycast(vec(x, position.y + RAY_LIFT, z), DOWN, flight.maxHeightAboveGround + 5);
+    return vec(x, hit === null ? position.y - metres : hit.point.y, z);
+  }
+  function startDive(input: InputFrame, config: NonNullable<typeof dive>): void {
     phase = 'dive';
     diveTicks = 0;
     recoveryTicks = 0;
     flapBurstLeft = 0;
     diveSpeed = Math.max(length(velocity), 10);
-    const aim = directionOf(input.yaw, Math.min(input.pitch, -MIN_DIVE_ANGLE));
-    dir = rotateToward(dir, aim, 60 * DEG);
+    // The client's marker, or the first spot of a marker when the click was too quick for it to be sent.
+    diveTarget = reachableDiveTarget(position, input.diveTarget ?? groundAhead(input.yaw, config.startMeters), config.maxMeters);
+    dir = normalize(sub(diveTarget, position), dir);
     cooldown?.start();
   }
 
@@ -174,30 +209,42 @@ export function createFlier(deps: LocomotionDeps): Locomotion {
     recoveryTicks = ticks(dive.pullUpSeconds);
   }
 
-  function diveStep(input: InputFrame): PlayerState {
+  function diveStep(): PlayerState {
     const config = dive;
     if (config === undefined) {
       finishDive();
       return publish(false);
     }
-    const aim = directionOf(input.yaw, Math.min(input.pitch, -MIN_DIVE_ANGLE));
-    dir = rotateToward(dir, aim, config.turnRateDegPerSec * DEG * dt);
+    // Straight at the marker, speeding up; the last step stops on it.
+    const toTarget = sub(diveTarget, position);
+    dir = normalize(toTarget, dir);
     diveSpeed = Math.min(config.speed, diveSpeed + config.accel * dt);
     velocity = scale(dir, diveSpeed);
-    const desired = scale(velocity, dt);
+    const desired = scale(dir, Math.min(diveSpeed * dt, length(toTarget)));
     const result = moveBody(desired, false);
     diveTicks += 1;
-    const blocked = length(result.translation) < 0.6 * length(desired);
-    if (diveTicks >= ticks(config.maxSeconds) || heightAboveGround() < config.pullOutHeight || blocked) finishDive();
+    const arrived = length(sub(diveTarget, position)) < ARRIVED;
+    const blocked = !arrived && length(result.translation) < 0.6 * length(desired);
+    if (arrived || blocked || diveTicks >= ticks(config.maxSeconds) || heightAboveGround() < config.pullOutHeight) finishDive();
     return publish(false);
   }
 
-  function airStep(input: InputFrame): PlayerState {
+  function airStep(input: InputFrame, pressed: boolean): PlayerState {
     const height = heightAboveGround();
     if (soarTicks > 0) soarTicks -= 1;
-    if (dive !== undefined && input.fire && cooldown !== undefined && cooldown.ticksLeft === 0 && height >= dive.minHeightAboveGround) {
-      startDive(input);
-      return diveStep(input);
+    if (dive !== undefined && cooldown !== undefined) {
+      if (pressed && !aiming && cooldown.ticksLeft === 0 && height >= dive.minHeightAboveGround) {
+        aiming = true;
+        aimPitch = input.pitch;
+      }
+      if (aiming && height < dive.minHeightAboveGround) {
+        // Too low to dive: the aim ends, and the cooldown has not started.
+        aiming = false;
+      } else if (aiming && !input.fire) {
+        aiming = false;
+        startDive(input, dive);
+        return diveStep();
+      }
     }
     // A landing is a real descent toward the ground (looking down and flying): a hover, a level pass, a glide
     // along a slope or the pull-up after a dive never count.
@@ -207,7 +254,7 @@ export function createFlier(deps: LocomotionDeps): Locomotion {
     }
 
     const wantsGlide = input.sprint;
-    const aim3 = directionOf(input.yaw, clamp(input.pitch, -maxDive, maxClimb));
+    const aim3 = directionOf(input.yaw, clamp(aiming ? aimPitch : input.pitch, -maxDive, maxClimb));
     const right = vec(Math.cos(input.yaw), 0, -Math.sin(input.yaw));
     const back = vec(Math.sin(input.yaw), 0, Math.cos(input.yaw));
 
@@ -297,14 +344,20 @@ export function createFlier(deps: LocomotionDeps): Locomotion {
     get diveActive(): boolean {
       return phase === 'dive';
     },
-    get diveDirection(): Vec3 | undefined {
-      return phase === 'dive' ? dir : undefined;
+    get diveAiming(): boolean {
+      return aiming;
+    },
+    get diveTarget(): Vec3 | undefined {
+      return phase === 'dive' ? diveTarget : undefined;
     },
     biteActive: false,
     biteDirection: undefined,
     biteAim: undefined,
     endBite(): void {},
     step(input: InputFrame): PlayerState {
+      const pressed = input.fire && !diveFireHeld;
+      diveFireHeld = input.fire;
+      if (phase !== 'air') aiming = false;
       switch (phase) {
         case 'ground': {
           if (input.jump && walker.state.grounded) {
@@ -320,15 +373,18 @@ export function createFlier(deps: LocomotionDeps): Locomotion {
         case 'takeoff':
           return takeoffStep();
         case 'air':
-          return airStep(input);
+          return airStep(input, pressed);
         case 'dive':
-          return diveStep(input);
+          return diveStep();
         case 'land':
           return landStep();
       }
     },
     enter(feet: Vec3, yaw: number, carried?: Vec3): PlayerState {
       velocity = ZERO;
+      aiming = false;
+      // A button still held from before (a shot as the soldier) must be let go before it aims a dive.
+      diveFireHeld = true;
       soarTicks = 0;
       gliding = false;
       flapBurstLeft = 0;
@@ -358,11 +414,13 @@ export function createFlier(deps: LocomotionDeps): Locomotion {
       if (phase === 'dive') finishDive();
     },
     respawn(): PlayerState {
+      aiming = false;
       phase = 'ground';
       velocity = ZERO;
       return (state = Object.freeze({ ...walker.respawn(), tick }));
     },
     respawnAt(feet: Vec3): PlayerState {
+      aiming = false;
       phase = 'ground';
       velocity = ZERO;
       return (state = Object.freeze({ ...walker.respawnAt(feet), tick }));

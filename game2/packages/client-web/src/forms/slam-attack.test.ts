@@ -26,27 +26,33 @@ describe('slam attack', () => {
   it('hits the living characters within the radius once per landing', () => {
     const { sim, hits, step } = setup();
     expect(step()).toBe(false);
-    sim.motion = 'land';
+    sim.motion = 'leapLand';
     expect(step()).toBe(true);
     expect(step()).toBe(false);
     expect(hits).toEqual([{ shooter: 'me', target: 'near', part: 'body', damage: 40, distanceMeters: 0 }]);
     sim.motion = 'stand';
     step();
-    sim.motion = 'land';
+    sim.motion = 'leapLand';
     step();
     expect(hits.map((h) => h.target)).toEqual(['near', 'near']);
   });
 
+  it('the plain jump lands without a slam', () => {
+    const { sim, hits, step } = setup();
+    sim.motion = 'land';
+    expect(step()).toBe(false);
+    expect(hits).toEqual([]);
+  });
   it('does nothing for a form without a slam', () => {
     const { sim, hits, step } = setup('soldier');
-    sim.motion = 'land';
+    sim.motion = 'leapLand';
     expect(step()).toBe(false);
     expect(hits).toEqual([]);
   });
 
   it('reports the landing but hurts nobody where form attacks are off', () => {
     const { sim, hits, step } = setup('kong', false);
-    sim.motion = 'land';
+    sim.motion = 'leapLand';
     expect(step()).toBe(true);
     expect(hits).toEqual([]);
   });

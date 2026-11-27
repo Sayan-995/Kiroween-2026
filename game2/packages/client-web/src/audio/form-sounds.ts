@@ -1,3 +1,4 @@
+import { isLandingMotion } from '@game2/contracts';
 import type { FormId, PlayerState } from '@game2/contracts';
 import type { LoopId, OneShotId } from './sound-cues.js';
 import type { SoundPlayer } from './sound-player.js';
@@ -70,7 +71,7 @@ export function createFormSounds(player: SoundPlayer, waterAt?: WaterSurfaceAt):
         player.setLoop(loop, on, rate);
       }
       if (set?.attack !== undefined && motion === set.attackMotion && localMotion !== motion) player.playOneShot(set.attack);
-      if (motion === 'land' && localMotion !== 'land') {
+      if (isLandingMotion(motion) && !isLandingMotion(localMotion)) {
         const land = landingSound(set, current.position, waterAt);
         if (land !== undefined) player.playOneShot(land);
       }

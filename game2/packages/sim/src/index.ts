@@ -28,7 +28,7 @@ export type {
   WeaponStep,
 } from './weapon-sim.js';
 export type { NpcTarget } from './npc-actor.js';
-export { chargedLaunch, flatJumpDistance, predictLanding } from './forms/charged-jump.js';
+export { chargeForDistance, chargedLaunch, flatJumpDistance, predictLanding } from './forms/charged-jump.js';
 export type { JumpLaunch, PredictedLanding } from './forms/charged-jump.js';
 export { createFormRegistry } from './forms/form-registry.js';
 export type { FormRegistry } from './forms/form-registry.js';
@@ -52,5 +52,6 @@ export type {
   ViewKind,
 } from './forms/form-spec.js';
 export { createFormedPlayerSim } from './forms/formed-player-sim.js';
+export { MIN_DIVE_ANGLE, reachableDiveTarget } from './forms/flier.js';
 export type { FormedPlayerSim, FormedPlayerSimDeps, TransformRefusal, TransformResult } from './forms/formed-player-sim.js';
 export type { Facing } from './forms/locomotion.js';

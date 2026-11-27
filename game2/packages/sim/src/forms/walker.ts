@@ -1,6 +1,6 @@
 import type { InputFrame, PlayerState, Vec3 } from '@game2/contracts';
 import { createPlayerSim } from '../player-sim.js';
-import { chargedLaunch, flatJumpDistance } from './charged-jump.js';
+import { chargeForDistance, chargedLaunch, flatJumpDistance } from './charged-jump.js';
 import type { Locomotion, LocomotionDeps } from './locomotion.js';
 import { directionOf } from './vec.js';
 
@@ -10,7 +10,7 @@ const WALK_TURN_RATE_DEG = 540;
 const WALK_SPEED = 0.15;
 /** Above this share of the walking speed the body counts as running (it is sprinting). */
 const RUN_SHARE = 1.2;
-/** Holding the jump key longer than this is a charge; a shorter press is a tap, the plain jump. */
+/** Holding the fire button longer than this aims the bite; a shorter press is a tap, the plain bite. */
 const TAP_SECONDS = 0.2;
 
 function angleTo(current: number, target: number): number {
@@ -39,9 +39,12 @@ function wishYaw(input: InputFrame): number | undefined {
  * at its sprint speed whatever keys are held, and strikes; only the strike's dart tests for a target (see `biteDirection`).
  * With `turnInPlaceAboveDeg` a standing animal turns on the spot before it walks off in a new direction, and with
  * `jumpForwardSpeed` its jump carries it forward. With `jumpWindupSeconds` it crouches before
- * a jump, and with `jumpLandSeconds` it stays put after landing from one. With `jumpCharge` it stands still while the key
- * is held and the movement keys aim the jump (W and S farther and closer, A and D turn it on the spot), and the crouch
- * and jump follow once the key is let go; a tap is the plain jump.
+ * a jump, and with `jumpLandSeconds` it stays put after landing from one. With `jumpCharge` the fire button aims a leap
+ * while the body keeps moving with the keys: the client sets its distance (`jumpAim`) and the view its heading (`yaw`), and
+ * on release the body crouches (`jumpCharge.windupSeconds`), turns to that heading and leaps; Space stays the plain jump
+ * and is ignored while aiming.
+ * The leap reports `leapWindup` and `leapLand` where the plain jump reports `windup` and `land`. With `canJump` false
+ * Space does nothing.
  */
 export function createWalker(deps: LocomotionDeps): Locomotion {
   const { spec } = deps;
@@ -61,14 +64,18 @@ export function createWalker(deps: LocomotionDeps): Locomotion {
   const hz = spec.ground.fixedStepHz;
   const aim = spec.jumpCharge;
   const nearest = aim === undefined ? 0 : flatJumpDistance(spec, 0);
-  /** Metres between the plain jump's landing and the farthest one: W and S move the charge by aim speed over this. */
-  const reach = aim === undefined ? 0 : Math.max(0.1, flatJumpDistance(spec, 1) - nearest);
+  const leapLandTicks = Math.round((aim?.landSeconds ?? 0) * hz);
+  const leapWindupTicks = Math.round((aim?.windupSeconds ?? 0) * hz);
   const tapTicks = Math.round(TAP_SECONDS * hz);
-
-  /** True from a press while the key stays held: the body stands and the jump charges. */
+  /** True from a press of the fire button while it stays held: the leap is aimed, and the body keeps moving. */
   let charging = false;
-  let heldTicks = 0;
-  /** Share of the full charge of the jump under way (charging, crouching to take off, or in the air); undefined for a tap. */
+  /** The fire button was held on the last step, so a press is told from a hold (a leap form only). */
+  let leapFireHeld = false;
+  /** True from the release of an aimed leap until its landing ends: the crouch, the air and the landing are the leap's. */
+  let leaping = false;
+  /** Heading of the leap, from the view at the release. */
+  let leapYaw = 0;
+  /** Share of the full charge of the leap under way (aiming, crouching to take off, or in the air); undefined for a plain jump. */
   let jumpCharge: number | undefined;
   const plainUpSpeed = Math.sqrt(2 * spec.ground.gravity * spec.ground.jumpHeight);
   let yaw = 0;
@@ -122,8 +129,8 @@ export function createWalker(deps: LocomotionDeps): Locomotion {
     get motion(): string {
       if (biting) return strikeTick >= 0 ? 'bite' : 'run';
       if (!spec.turnsToMove) return '';
-      if (windupLeft > 0) return 'windup';
-      if (landLeft > 0) return 'land';
+      if (windupLeft > 0) return leaping ? 'leapWindup' : 'windup';
+      if (landLeft > 0) return leaping ? 'leapLand' : 'land';
       if (turning !== 0) return turning > 0 ? 'turnLeft' : 'turnRight';
       return running ? 'run' : walking ? 'walk' : 'stand';
     },
@@ -134,7 +141,8 @@ export function createWalker(deps: LocomotionDeps): Locomotion {
       return jumpCharge;
     },
     diveActive: false,
-    diveDirection: undefined,
+    diveAiming: false,
+    diveTarget: undefined,
     get biteActive(): boolean {
       return biting;
     },
@@ -148,7 +156,9 @@ export function createWalker(deps: LocomotionDeps): Locomotion {
     get biteAim(): number | undefined {
       return biteCharging ? biteAimMeters : undefined;
     },
-    step(input: InputFrame): PlayerState {
+    step(pressed: InputFrame): PlayerState {
+      // A form that cannot jump ignores Space; its own leap still leaves the ground through the crouch below.
+      const input = spec.canJump === false ? { ...pressed, jump: false } : pressed;
       if (bite !== undefined) {
         // The fire button is the bite and Space stays the jump. With a charge, holding the button aims and letting go bites.
         const ready = deps.biteCooldown === undefined || deps.biteCooldown.ticksLeft === 0;
@@ -189,7 +199,7 @@ export function createWalker(deps: LocomotionDeps): Locomotion {
           const from = sim.state.position;
           const braking = (sim.state.velocity.x ** 2 + sim.state.velocity.z ** 2) / (2 * spec.ground.groundAcceleration);
           const moving = travelLeft > braking && strikeTick < hitFromTicks;
-          const lunged = sim.step({ ...input, moveX: 0, moveZ: moving ? 1 : 0, yaw: lungeYaw, sprint: moving, aim: false, jump: false, jumpHeld: false });
+          const lunged = sim.step({ ...input, moveX: 0, moveZ: moving ? 1 : 0, yaw: lungeYaw, sprint: moving, aim: false, jump: false });
           const moved = Math.hypot(lunged.position.x - from.x, lunged.position.z - from.z);
           travelLeft -= moved;
           travelTicks += 1;
@@ -204,69 +214,72 @@ export function createWalker(deps: LocomotionDeps): Locomotion {
       }
       const before = sim.state;
       let frame = input;
-      if (windupLeft === 0 && !charging && windupTicks > 0 && input.jump && before.grounded && landLeft === 0) {
-        heldTicks = 0;
-        // A form with a charged jump stands while the key is held and crouches once it is let go; otherwise it crouches at once.
-        if (aim !== undefined && input.jumpHeld === true) charging = true;
-        else windupLeft = windupTicks + 1;
-      }
-      if (charging) {
-        if (!before.grounded) {
-          // Knocked off the ground while charging: no jump.
-          charging = false;
-          jumpCharge = undefined;
-        } else if (input.jumpHeld === true) {
-          heldTicks = Math.min(heldTicks + 1, tapTicks + 1);
-          turning = 0;
-          if (heldTicks > tapTicks && aim !== undefined) {
-            // Past a tap the landing shows where the plain jump lands; the keys move it at aim speed, and it waits for the release.
-            const charge = Math.max(0, Math.min(1, (jumpCharge ?? 0) + (input.moveZ * aim.aimSpeed) / hz / reach));
-            jumpCharge = charge;
-            // A and D swing the landing sideways at aim speed: the body turns on the spot to face it (A left, yaw grows).
-            turning = -input.moveX;
-            yaw += (turning * aim.aimSpeed) / hz / Math.max(1, nearest + charge * reach);
+      const idle = windupLeft === 0 && landLeft === 0 && !jumping && before.grounded;
+      if (aim !== undefined) {
+        // The fire button aims the leap: a press on the ground starts it, the client's aim sets the distance, letting go leaps.
+        const pressed = input.fire && !leapFireHeld;
+        leapFireHeld = input.fire;
+        if (pressed && idle && !charging) {
+          charging = true;
+          jumpCharge = 0;
+        }
+        if (charging) {
+          if (!before.grounded) {
+            // Walked or knocked off the ground while aiming: no leap.
+            charging = false;
+            jumpCharge = undefined;
+          } else if (input.fire) {
+            jumpCharge = chargeForDistance(spec, input.jumpAim ?? nearest);
+          } else {
+            // Let go: the crouch, the turn to the aim and the leap follow.
+            charging = false;
+            leaping = true;
+            leapYaw = input.yaw;
+            windupLeft = leapWindupTicks + 1;
           }
-        } else {
-          // Let go: the whole crouch and the jump follow.
-          charging = false;
-          turning = 0;
-          windupLeft = windupTicks + 1;
         }
       }
+      // Space is the plain jump; while a leap is aimed it does nothing.
+      if (idle && !charging && windupLeft === 0 && windupTicks > 0 && input.jump) windupLeft = windupTicks + 1;
       if (windupLeft > 0) {
-        // Crouching: stand still, and jump on the last step of the crouch.
+        // Crouching: stand still (a leap turns to its heading meanwhile), and jump on the last step of the crouch.
         windupLeft -= 1;
+        if (leaping) yaw = windupLeft === 0 ? leapYaw : turnToward(yaw, leapYaw, maxTurn);
+        turning = 0;
         frame = { ...input, moveX: 0, moveZ: 0, jump: windupLeft === 0 };
-      } else if (charging) {
-        frame = { ...input, moveX: 0, moveZ: 0, jump: false };
       } else if (landLeft > 0) {
         landLeft -= 1;
         frame = { ...input, moveX: 0, moveZ: 0, jump: false };
-      } else if (spec.turnsToMove && turnFirst !== undefined) {
-        const wish = wishYaw(input);
-        const standing = before.grounded && Math.hypot(before.velocity.x, before.velocity.z) < WALK_SPEED;
-        const delta = wish === undefined ? 0 : angleTo(yaw, wish);
-        if (wish !== undefined && standing && (turning !== 0 || Math.abs(delta) > turnFirst) && Math.abs(delta) > maxTurn) {
-          // Turn on the spot first: the keys do not move the body until it faces about the right way.
-          turning = Math.sign(delta);
-          yaw = turnToward(yaw, wish, maxTurn);
-          frame = { ...input, moveX: 0, moveZ: 0 };
-        } else {
-          turning = 0;
+      } else {
+        // Aiming a leap, the body still walks; only the release leaps.
+        if (charging) frame = { ...input, jump: false };
+        if (spec.turnsToMove && turnFirst !== undefined) {
+          const wish = wishYaw(frame);
+          const standing = before.grounded && Math.hypot(before.velocity.x, before.velocity.z) < WALK_SPEED;
+          const delta = wish === undefined ? 0 : angleTo(yaw, wish);
+          if (wish !== undefined && standing && (turning !== 0 || Math.abs(delta) > turnFirst) && Math.abs(delta) > maxTurn) {
+            // Turn on the spot first: the keys do not move the body until it faces about the right way.
+            turning = Math.sign(delta);
+            yaw = turnToward(yaw, wish, maxTurn);
+            frame = { ...frame, moveX: 0, moveZ: 0 };
+          } else {
+            turning = 0;
+          }
         }
       }
       let state = sim.step(frame);
       if (frame.jump && before.grounded && state.velocity.y > 0) jumping = true;
       else if (jumping && state.grounded) {
         jumping = false;
-        landLeft = landTicks;
+        landLeft = leaping ? leapLandTicks : landTicks;
       }
-      // The charge belongs to one jump: it ends with the landing, or if the crouch ended without leaving the ground.
+      // The charge belongs to one leap: it ends with the landing, or if the crouch ended without leaving the ground.
       if (!jumping && windupLeft === 0 && !charging) jumpCharge = undefined;
+      if (!jumping && windupLeft === 0 && landLeft === 0) leaping = false;
       const launched = frame.jump && before.grounded && state.velocity.y > 0;
-      if (launched && (jumpForward > 0 || jumpCharge !== undefined)) {
+      if (launched && (jumpForward > 0 || leaping)) {
         // The jump carries the body forward, where it faces, at least at its (charged) forward speed, and a charge lifts it higher.
-        const launch = chargedLaunch(spec, jumpCharge ?? 0);
+        const launch = leaping ? chargedLaunch(spec, jumpCharge ?? 0) : { forwardSpeed: jumpForward, upSpeed: plainUpSpeed };
         const forward = directionOf(yaw, 0);
         const speed = Math.max(launch.forwardSpeed, forward.x * state.velocity.x + forward.z * state.velocity.z);
         state = sim.placeAt(state.position, { x: forward.x * speed, y: state.velocity.y + launch.upSpeed - plainUpSpeed, z: forward.z * speed });
@@ -291,6 +304,9 @@ export function createWalker(deps: LocomotionDeps): Locomotion {
       landLeft = 0;
       windupLeft = 0;
       charging = false;
+      leaping = false;
+      // A button still held from before (a shot as the soldier) must be let go before it aims a leap.
+      leapFireHeld = true;
       jumpCharge = undefined;
       walking = false;
       running = false;
@@ -304,6 +320,9 @@ export function createWalker(deps: LocomotionDeps): Locomotion {
       landLeft = 0;
       windupLeft = 0;
       charging = false;
+      leaping = false;
+      // A button still held from before (a shot as the soldier) must be let go before it aims a leap.
+      leapFireHeld = true;
       jumpCharge = undefined;
       walking = false;
       running = false;
@@ -316,6 +335,9 @@ export function createWalker(deps: LocomotionDeps): Locomotion {
       landLeft = 0;
       windupLeft = 0;
       charging = false;
+      leaping = false;
+      // A button still held from before (a shot as the soldier) must be let go before it aims a leap.
+      leapFireHeld = true;
       jumpCharge = undefined;
       walking = false;
       running = false;

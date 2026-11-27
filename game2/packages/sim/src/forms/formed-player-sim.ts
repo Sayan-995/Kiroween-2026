@@ -52,7 +52,10 @@ export interface FormedPlayerSim extends PlayerSim {
   chooseAnimal(id: FormId): boolean;
   readonly diveCooldown: { readonly ticksLeft: number; readonly ticksTotal: number };
   readonly diveActive: boolean;
-  readonly diveDirection: Vec3 | undefined;
+  /** True while the fire button aims a dive. */
+  readonly diveAiming: boolean;
+  /** Where the running dive ends; undefined when none runs. */
+  readonly diveTarget: Vec3 | undefined;
   /** Share (0 to 1) of the full charge of the jump being charged or flown; undefined when there is none. */
   readonly jumpCharge: number | undefined;
   /** Ends a running dive, for example after it hit something. */
@@ -199,8 +202,11 @@ export function createFormedPlayerSim(deps: FormedPlayerSimDeps): FormedPlayerSi
     get jumpCharge(): number | undefined {
       return active.jumpCharge;
     },
-    get diveDirection(): Vec3 | undefined {
-      return active.diveDirection;
+    get diveAiming(): boolean {
+      return active.diveAiming;
+    },
+    get diveTarget(): Vec3 | undefined {
+      return active.diveTarget;
     },
     biteCooldown: {
       get ticksLeft(): number {

@@ -14,7 +14,7 @@ export interface RunOptions extends WhiteboardServerOptions {
 
 export async function startWhiteboardServer(options?: RunOptions) {
   const port = options?.port ?? Number(process.env.PORT || 8080);
-  const host = options?.host ?? "127.0.0.1";
+  const host = options?.host ?? process.env.HOST ?? "0.0.0.0";
   const authenticator = options?.authenticator ?? createRoomAuthenticator();
 
   const { server, store, snapshotStore, clock } = createWhiteboardServer(options);

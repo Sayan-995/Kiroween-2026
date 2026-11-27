@@ -32,8 +32,15 @@ const STATIC_ONLY = groups(0xffff, STATIC_GROUP);
 /** A size change smaller than this keeps the obstacle's collider. */
 const SIZE_EPSILON = 1e-4;
 const UP: Vec3 = Object.freeze({ x: 0, y: 1, z: 0 });
+const DOWN: Vec3 = Object.freeze({ x: 0, y: -1, z: 0 });
 const IDENTITY_ROTATION = Object.freeze({ x: 0, y: 0, z: 0, w: 1 });
 const DEG_TO_RAD = Math.PI / 180;
+/** A walking move that gets less than this share of its way forward is blocked, and a step up is tried. */
+const BLOCKED_SHARE = 0.5;
+/** Share of the steepest climbable contact angle's reach that the step push aims for, so the landing counts as ground. */
+const STEP_MARGIN = 0.8;
+/** Metres a step up must gain over the blocked move to be taken. */
+const STEP_GAIN = 0.001;
 
 function trimeshFlags(mode: TrimeshMode): RAPIER.TriMeshFlags | undefined {
   switch (mode) {
@@ -111,6 +118,44 @@ function createWorld(mesh: CollisionMesh, options: RapierWorldOptions): PhysicsW
     controller.enableAutostep(config.maxStepHeight, config.minStepWidth, false);
     controller.enableSnapToGround(config.snapToGroundDistance);
     let snapping = true;
+    /** Travel onto a step after which the capsule's rounded bottom meets its edge at a climbable angle, with some margin. */
+    const stepPush = config.capsuleRadius * (1 - STEP_MARGIN * Math.sin(config.maxSlopeClimbAngleDeg * DEG_TO_RAD)) + contactOffset;
+
+    /** Moves the body by `translation` as far as the geometry allows and returns what it moved. */
+    function slide(translation: Vec3): Vec3 {
+      controller.computeColliderMovement(collider, translation, RAPIER.QueryFilterFlags.EXCLUDE_KINEMATIC, undefined, notOwn);
+      const c = controller.computedMovement();
+      const t = body.translation();
+      placeBody(body, { x: t.x + c.x, y: t.y + c.y, z: t.z + c.z });
+      return { x: c.x, y: c.y, z: c.z };
+    }
+
+    /**
+     * Up by the step height, forward (at least `stepPush`), back down onto the ground. Returns the extra translation when
+     * the body lands on ground no higher than a step and gets farther than `forward`; otherwise puts it back and returns undefined.
+     */
+    function stepUp(desired: Vec3, wanted: number, forward: number): Vec3 | undefined {
+      const start = body.translation();
+      controller.disableSnapToGround();
+      const up = slide({ x: 0, y: config.maxStepHeight, z: 0 });
+      const k = Math.max(wanted, stepPush) / wanted;
+      const ahead = slide({ x: desired.x * k, y: 0, z: desired.z * k });
+      controller.enableSnapToGround(config.snapToGroundDistance);
+      slide({ x: 0, y: -up.y, z: 0 });
+      const end = body.translation();
+      const gained = ((ahead.x * desired.x + ahead.z * desired.z) / wanted) - forward;
+      // The body may still rest on the step's edge (not yet grounded), so the step itself is checked: under the front of
+      // the capsule there must be climbable ground no higher than a step, else a steep bank would be climbed step by step.
+      const feetY = end.y - centreOffset;
+      const front = { x: end.x + (desired.x / wanted) * config.capsuleRadius, y: start.y - centreOffset + config.maxStepHeight + contactOffset, z: end.z + (desired.z / wanted) * config.capsuleRadius };
+      const ground = raycast(front, DOWN, config.maxStepHeight + config.snapToGroundDistance);
+      const climbable = ground !== null && Math.abs(ground.normal.y) >= Math.cos(config.maxSlopeClimbAngleDeg * DEG_TO_RAD) && ground.point.y > feetY - config.snapToGroundDistance;
+      if (climbable && gained > STEP_GAIN && end.y - start.y <= config.maxStepHeight + contactOffset) {
+        return { x: end.x - start.x, y: end.y - start.y, z: end.z - start.z };
+      }
+      placeBody(body, start);
+      return undefined;
+    }
 
     return {
       get feet(): Vec3 {
@@ -133,7 +178,18 @@ function createWorld(mesh: CollisionMesh, options: RapierWorldOptions): PhysicsW
         const m = controller.computedMovement();
         const t = body.translation();
         placeBody(body, { x: t.x + m.x, y: t.y + m.y, z: t.z + m.z });
-        return { translation: { x: m.x, y: m.y, z: m.z }, grounded: controller.computedGrounded() };
+        const first = { translation: { x: m.x, y: m.y, z: m.z }, grounded: controller.computedGrounded() };
+        const wanted = Math.hypot(desired.x, desired.z);
+        // Rapier's own step-up fails for a slow body on the bare edge of a raised surface (a pavement laid over the
+        // ground): it rides up the edge and slides back. When a walking move is mostly blocked, try the step by hand.
+        const forward = wanted > 0 ? (m.x * desired.x + m.z * desired.z) / wanted : 0;
+        if (!snapping || wanted === 0 || config.maxStepHeight <= 0 || forward >= wanted * BLOCKED_SHARE) return first;
+        const stepped = stepUp(desired, wanted, forward);
+        if (stepped === undefined) return first;
+        // The extra push onto the step is not reported as travel, so the walker's speed (derived from it) stays as asked.
+        const total = { x: m.x + stepped.x, y: m.y + stepped.y, z: m.z + stepped.z };
+        const shown = Math.min(1, wanted / Math.max(wanted, Math.hypot(total.x, total.z)));
+        return { translation: { x: total.x * shown, y: total.y, z: total.z * shown }, grounded: true };
       },
     };
   }

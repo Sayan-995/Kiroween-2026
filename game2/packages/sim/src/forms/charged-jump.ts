@@ -9,17 +9,18 @@ export interface JumpLaunch {
 }
 
 /**
- * The take-off of a jump charged to `charge` (0 a tap, 1 full). Distance grows faster than height: the forward speed and
- * the height both move from the plain jump to the form's maximum, and the time in the air grows with the square root of the height.
+ * The take-off of a leap charged to `charge` (0 the nearest, 1 the farthest). Distance grows faster than height: the
+ * forward speed and the height both move from the leap's minimum to its maximum, and the time in the air grows with the
+ * square root of the height. A form without a charged jump gets its plain jump.
  */
 export function chargedLaunch(spec: FormSpec, charge: number): JumpLaunch {
   const ground = spec.ground;
-  const plainForward = spec.jumpForwardSpeed ?? 0;
   const c = spec.jumpCharge;
-  const t = c === undefined ? 0 : Math.max(0, Math.min(1, charge));
-  const height = ground.jumpHeight + ((c?.maxJumpHeight ?? ground.jumpHeight) - ground.jumpHeight) * t;
+  if (c === undefined) return { forwardSpeed: spec.jumpForwardSpeed ?? 0, upSpeed: Math.sqrt(2 * ground.gravity * ground.jumpHeight) };
+  const t = Math.max(0, Math.min(1, charge));
+  const height = c.minJumpHeight + (c.maxJumpHeight - c.minJumpHeight) * t;
   return {
-    forwardSpeed: plainForward + ((c?.maxForwardSpeed ?? plainForward) - plainForward) * t,
+    forwardSpeed: c.minForwardSpeed + (c.maxForwardSpeed - c.minForwardSpeed) * t,
     upSpeed: Math.sqrt(2 * ground.gravity * height),
   };
 }
@@ -35,6 +36,18 @@ export function flatJumpDistance(spec: FormSpec, charge: number): number {
   return forwardSpeed * seconds - 0.5 * slow * seconds * seconds;
 }
 
+/** The charge whose jump carries `metres` on flat ground, between the plain jump (0) and the farthest (1). */
+export function chargeForDistance(spec: FormSpec, metres: number): number {
+  // The distance grows with the charge, so halving the range finds it; 20 halvings are finer than a millimetre.
+  let low = 0;
+  let high = 1;
+  for (let i = 0; i < 20; i += 1) {
+    const middle = (low + high) / 2;
+    if (flatJumpDistance(spec, middle) < metres) low = middle;
+    else high = middle;
+  }
+  return metres <= flatJumpDistance(spec, 0) ? 0 : metres >= flatJumpDistance(spec, 1) ? 1 : (low + high) / 2;
+}
 /** Where a predicted arc meets the world, and how many seconds from now. */
 export interface PredictedLanding extends RayHit {
   readonly seconds: number;

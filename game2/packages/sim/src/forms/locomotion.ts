@@ -17,8 +17,10 @@ export interface Locomotion {
   /** Share (0 to 1) of the full charge of the jump being charged or flown; undefined when there is none. */
   readonly jumpCharge: number | undefined;
   readonly diveActive: boolean;
-  /** Unit direction of the dive while it runs. */
-  readonly diveDirection: Vec3 | undefined;
+  /** True while the fire button aims a dive (a flier in the air). */
+  readonly diveAiming: boolean;
+  /** Where the running dive ends; undefined when none runs. */
+  readonly diveTarget: Vec3 | undefined;
   /** True while the lunge of a bite runs. */
   readonly biteActive: boolean;
   /** Horizontal unit direction of the bite while its lunge runs. */
