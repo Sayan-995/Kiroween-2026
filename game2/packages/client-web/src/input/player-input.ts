@@ -112,7 +112,6 @@ export function createPlayerInput(win: Window, doc: Document, canvas: HTMLCanvas
         moveX: moveX as -1 | 0 | 1,
         moveZ: moveZ as -1 | 0 | 1,
         jump: jumpPending,
-        jumpHeld: held.has('Space'),
         yaw,
         sprint: held.has('ShiftLeft') || held.has('ShiftRight'),
         aim: aimHeld,

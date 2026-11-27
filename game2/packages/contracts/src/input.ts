@@ -6,8 +6,6 @@ export interface InputFrame {
   readonly moveZ: -1 | 0 | 1;
   /** True on the one step that consumes a jump press. */
   readonly jump: boolean;
-  /** Space is held down. A form with a charged jump keeps charging while it is; absent counts as not held. */
-  readonly jumpHeld?: boolean;
   /** Heading in radians. Yaw 0 looks along -Z. */
   readonly yaw: number;
   /** Shift held. Sprinting also needs forward movement and no aiming. */
@@ -24,6 +22,8 @@ export interface InputFrame {
   readonly transform: boolean;
   /** Metres an aimed bite would travel, from the client's aim. Only a form with a bite reads it. */
   readonly biteAim?: number;
+  /** Metres an aimed leap would carry on flat ground, from the client's aim. Only a form with a charged jump reads it. */
+  readonly jumpAim?: number;
 }
 
 /** Produces one InputFrame per fixed step. `yaw` is the current camera heading and `pitch` the aim angle. */

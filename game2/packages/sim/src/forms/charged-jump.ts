@@ -35,6 +35,18 @@ export function flatJumpDistance(spec: FormSpec, charge: number): number {
   return forwardSpeed * seconds - 0.5 * slow * seconds * seconds;
 }
 
+/** The charge whose jump carries `metres` on flat ground, between the plain jump (0) and the farthest (1). */
+export function chargeForDistance(spec: FormSpec, metres: number): number {
+  // The distance grows with the charge, so halving the range finds it; 20 halvings are finer than a millimetre.
+  let low = 0;
+  let high = 1;
+  for (let i = 0; i < 20; i += 1) {
+    const middle = (low + high) / 2;
+    if (flatJumpDistance(spec, middle) < metres) low = middle;
+    else high = middle;
+  }
+  return metres <= flatJumpDistance(spec, 0) ? 0 : metres >= flatJumpDistance(spec, 1) ? 1 : (low + high) / 2;
+}
 /** Where a predicted arc meets the world, and how many seconds from now. */
 export interface PredictedLanding extends RayHit {
   readonly seconds: number;

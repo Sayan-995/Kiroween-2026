@@ -113,14 +113,15 @@ export interface BiteChargeConfig {
 }
 
 /**
- * Holding the jump key aims the jump: its landing starts where the plain jump lands, W and S move it farther and closer
- * and A and D move it left and right, at `aimSpeed` m/s; the jump follows when the key is let go. The farthest jump takes
- * off at `maxForwardSpeed` and rises to `maxJumpHeight`. A tap gives the plain jump (`jumpForwardSpeed`, `ground.jumpHeight`).
+ * Holding the fire button aims a leap while the body keeps moving: its landing starts where the plain jump lands, and the
+ * client moves it farther and closer (`InputFrame.jumpAim`) and along the view; letting go crouches, turns the body to the
+ * aim and leaps. The farthest leap takes off at `maxForwardSpeed` and rises to `maxJumpHeight`. After landing the body stays
+ * put for `landSeconds`. Space stays the plain jump (`jumpForwardSpeed`, `ground.jumpHeight`, `jumpLandSeconds`).
  */
 export interface JumpChargeConfig {
   readonly maxForwardSpeed: number;
   readonly maxJumpHeight: number;
-  readonly aimSpeed: number;
+  readonly landSeconds: number;
 }
 
 /** The landing of a jump hurts every character within `radius` metres of the feet. */
@@ -337,7 +338,7 @@ const formSchema = z
     jumpForwardSpeed: z.number().min(0).max(50).optional(),
     jumpLandSeconds: z.number().min(0).max(5).optional(),
     jumpWindupSeconds: z.number().min(0).max(2).optional(),
-    jumpCharge: z.strictObject({ maxForwardSpeed: nonNegative(50), maxJumpHeight: positive(50), aimSpeed: positive(100) }).optional(),
+    jumpCharge: z.strictObject({ maxForwardSpeed: nonNegative(50), maxJumpHeight: positive(50), landSeconds: z.number().min(0).max(5) }).optional(),
     asset: z
       .strictObject({
         folder: z.string().min(1),
@@ -375,7 +376,8 @@ const formSchema = z
   .refine((f) => f.locomotion !== 'flier' || f.flight !== undefined, { path: ['flight'], message: 'a flier needs a flight section' })
   .refine((f) => f.view !== 'chase' || f.chase !== undefined, { path: ['chase'], message: 'a chase view needs a chase section' })
   .refine((f) => f.bite === undefined || f.locomotion === 'walker', { path: ['bite'], message: 'only a walker can bite' })
-  .refine((f) => f.jumpCharge === undefined || (f.jumpWindupSeconds ?? 0) > 0, { path: ['jumpCharge'], message: 'a charged jump needs jumpWindupSeconds: it charges in the crouch' });
+  .refine((f) => f.jumpCharge === undefined || (f.jumpWindupSeconds ?? 0) > 0, { path: ['jumpCharge'], message: 'a charged jump needs jumpWindupSeconds: it charges in the crouch' })
+  .refine((f) => f.jumpCharge === undefined || f.bite === undefined, { path: ['jumpCharge'], message: 'the fire button is either the bite or the leap, not both' });
 
 const fileSchema = z.strictObject({
   transform: z.strictObject({ lockSeconds: nonNegative(10), effectSeconds: positive(10), cameraBlendSeconds: nonNegative(10) }).optional(),

@@ -1,7 +1,7 @@
 import type { ActorEvent, Bounds3, ByteSource, Clock, FormId, InputFrame, MovementConfig, PhysicsWorld, PhysicsWorldFactory, PlayerState, RayHit, Vec3 } from '@game2/contracts';
 import { SOLDIER_FORM } from '@game2/contracts';
 import { DEFAULT_RULE_NUMBERS, hitDamage } from '@game2/match-app';
-import { DEFAULT_WEAPON_CONFIG, chargedLaunch, createFormedPlayerSim, createStepAccumulator, createWeaponSim, findActorHit, isSprinting, predictLanding, resolveSpawn } from '@game2/sim';
+import { DEFAULT_WEAPON_CONFIG, chargedLaunch, createFormedPlayerSim, createStepAccumulator, createWeaponSim, findActorHit, flatJumpDistance, isSprinting, predictLanding, resolveSpawn } from '@game2/sim';
 import type { FormedPlayerSim, TransformResult, WeaponEvent, WeaponState } from '@game2/sim';
 import { readCollisionFile } from '@game2/terrain-assets';
 import {
@@ -782,8 +782,6 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
     };
     /** 0 to 1: how far the chase camera has risen to look over Kong at the ground ahead while a jump charges. */
     let chargeLift = 0;
-    /** Kong's heading on the last frame of a charge, so the view turns with him when A or D aims the jump. */
-    let chargeYaw: number | undefined;
     const CHARGE_LIFT_SECONDS = 0.25;
     // The snake's bite on Space: its hit test, its cooldown and the ring on the ground where it would land.
     const biteAttack = createBiteAttack({
@@ -819,17 +817,35 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       return { x: markerFrom.x, y: surface !== undefined && surface > y ? surface : y, z: markerFrom.z };
     };
     /**
-     * Aiming a bite (the fire button held as the snake): left and right still turn the view, and the ring with it; up and
-     * down no longer tilt the camera but move the ring farther and closer. Space and W A S D still move the body.
+     * Aiming with the fire button held (the snake's bite, Kong's leap): left and right still turn the view, and the ring or
+     * the landing marker with it; up and down no longer tilt the camera but move it farther and closer. Space and W A S D
+     * still move the body.
      */
     let biteAimTravel: number | undefined;
     /** Metres of travel the mouse moves the ring per pixel of up and down. */
     const BITE_AIM_METRES_PER_PIXEL = 0.02;
+    /** Metres the mouse moves the leap's landing per pixel of up and down. */
+    const LEAP_AIM_METRES_PER_PIXEL = 0.06;
+    /** Flat-ground distance of the leap being aimed; undefined when none is. */
+    let leapAimDistance: number | undefined;
+    /** Heading of the leap being aimed or under way: the view's, as the walker takes it at the release. */
+    let leapYaw = 0;
     let wheelOpen = false;
-    const aimBite = (): void => {
-      const bite = forms.spec(sim.form).bite;
+    const aimWithMouse = (): void => {
+      const spec = forms.spec(sim.form);
+      const bite = spec.bite;
       const aiming = bite !== undefined && sim.biteAim !== undefined;
-      rig.setPitchFrozen(aiming && !wheelOpen);
+      const aimingLeap = spec.jumpCharge !== undefined && sim.jumpCharge !== undefined && current.grounded && sim.motion !== 'leapWindup';
+      rig.setPitchFrozen((aiming || aimingLeap) && !wheelOpen);
+      if (!aimingLeap) {
+        leapAimDistance = undefined;
+      } else {
+        const moved = rig.takeFrozenMovement();
+        leapYaw = rig.yaw;
+        // A new aim starts at the plain jump's distance; what the mouse did before belongs to the view. Up pushes it farther.
+        const nearest = flatJumpDistance(spec, 0);
+        leapAimDistance = leapAimDistance === undefined ? nearest : Math.max(nearest, Math.min(flatJumpDistance(spec, 1), leapAimDistance - moved.y * LEAP_AIM_METRES_PER_PIXEL));
+      }
       if (!aiming) {
         biteAimTravel = undefined;
         return;
@@ -973,8 +989,8 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       last = now;
       if (doc.hidden) return;
       frameTimer.beginFrame();
-      // A bite being aimed takes the mouse from the view (and gives it back once the bite is let go).
-      aimBite();
+      // A bite or a leap being aimed takes the mouse from the view (and gives it back once it is let go).
+      aimWithMouse();
       // The arrow keys turn the view as the mouse does, before this frame's steps read the heading.
       rig.steer(deltaSeconds);
 
@@ -990,6 +1006,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
           transform: (raw.transform && !openedWheel) || pickedTransform,
           fire: raw.fire && !wheel.isOpen,
           ...(biteAimTravel === undefined ? {} : { biteAim: biteAimTravel }),
+          ...(leapAimDistance === undefined ? {} : { jumpAim: leapAimDistance }),
         };
         pickedTransform = false;
         // In a match the T key is a request to the room; the form changes when the mode says so.
@@ -1005,8 +1022,9 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
         // Any move or jump gives the view back to the player.
         if (route?.current !== undefined && (stepInput.moveX !== 0 || stepInput.moveZ !== 0 || stepInput.jump)) route.release();
         previous = current;
-        // A form without a rifle uses the fire button for its attack, unless the mode forbids attacks in that form.
-        const simInput = !mode.formAttacks && !stepSpec.canFire ? { ...stepInput, fire: false } : stepInput;
+        // A form without a rifle uses the fire button for its attack, unless the mode forbids attacks in that form. Kong's
+        // leap is movement, so it stays; where attacks are forbidden its slam hurts no one.
+        const simInput = !mode.formAttacks && !stepSpec.canFire && stepSpec.jumpCharge === undefined ? { ...stepInput, fire: false } : stepInput;
         updateObstacles();
         current = sim.step(simInput);
         const transformResult = sim.takeTransformResult();
@@ -1035,14 +1053,6 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
           shown: (id) => actors.shown(id),
           listener: { position: current.position, forward: { x: listenerForward.x, z: listenerForward.z } },
         });
-      }
-      // While a jump charges, A and D turn Kong to aim it: the view turns with him, so the marker stays ahead.
-      if (sim.jumpCharge !== undefined && current.grounded) {
-        const yawNow = sim.facing.yaw;
-        if (chargeYaw !== undefined) rig.setYaw(rig.yaw + (yawNow - chargeYaw));
-        chargeYaw = yawNow;
-      } else {
-        chargeYaw = undefined;
       }
       const view = forms.spec(sim.form);
       const chase = view.view === 'chase' ? view.chase : undefined;
@@ -1108,8 +1118,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
         let velocity = current.velocity;
         if (current.grounded) {
           const launch = chargedLaunch(view, jumpCharge);
-          const yaw = sim.facing.yaw;
-          velocity = { x: -Math.sin(yaw) * launch.forwardSpeed, y: launch.upSpeed, z: -Math.cos(yaw) * launch.forwardSpeed };
+          velocity = { x: -Math.sin(leapYaw) * launch.forwardSpeed, y: launch.upSpeed, z: -Math.cos(leapYaw) * launch.forwardSpeed };
         }
         const landing = predictLanding(world, current.position, velocity, view.ground.gravity, view.ground.airAcceleration);
         // The arc lands on the solid ground, which under see-through water is the bed: the marker floats on the surface instead.

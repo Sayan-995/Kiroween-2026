@@ -2,6 +2,7 @@ import { AnimationMixer, Box3, DoubleSide, Group, LoadingManager, LoopOnce, Mesh
 import type { AnimationAction, AnimationClip, ColorSpace, Material, Mesh, Object3D, SkinnedMesh, Texture } from 'three';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { isLandingMotion } from '@game2/contracts';
 import type { Vec3 } from '@game2/contracts';
 import type { FormSpec } from '@game2/sim';
 import { DeferredTextureLoader } from '../texture-source.js';
@@ -295,8 +296,8 @@ export function createKongBodyFactory(model: KongModel, spec: FormSpec, surround
           scale = bodyScale;
           holder.scale.setScalar(bodyScale);
         }
-        // The simulation says `land` only after a jump, for this player and for others alike (it is in the pose).
-        if (shockwave !== undefined && spec.slam !== undefined && current.motion === 'land' && lastMotion !== 'land') {
+        // The simulation says `leapLand` only after a leap, for this player and for others alike (it is in the pose).
+        if (shockwave !== undefined && spec.slam !== undefined && current.motion === 'leapLand' && lastMotion !== 'leapLand') {
           root.getWorldPosition(feet);
           shockwave.play(slamWater?.(feet.x, feet.y, feet.z, spec.slam.radius));
         }
@@ -304,7 +305,7 @@ export function createKongBodyFactory(model: KongModel, spec: FormSpec, surround
         shockwave?.update(deltaSeconds);
         const speed = Math.hypot(current.velocity.x, current.velocity.z);
         let chosen = chooseKongClip({ speed, motion: current.motion, runFrom });
-        if (current.motion === 'windup') {
+        if (current.motion === 'windup' || current.motion === 'leapWindup') {
           // The crouch plays at the clip's pace and ends at take-off as the simulation jumps.
           chosen = 'jump';
           leapTime = crouching && leapTime !== undefined ? Math.min(JUMP_CLIP.takeoff, leapTime + deltaSeconds) : Math.max(0, JUMP_CLIP.takeoff - windupSeconds);
@@ -323,11 +324,11 @@ export function createKongBodyFactory(model: KongModel, spec: FormSpec, surround
           if (!wasGrounded) leapTime = JUMP_CLIP.touchdown;
           else leapTime += deltaSeconds;
           // The landing smash plays out while the simulation holds him (`land`); after that, moving cuts the stand-up short.
-          if (leapTime >= JUMP_CLIP.standing || (current.motion !== 'land' && speed >= STAND_BELOW)) leapTime = undefined;
+          if (leapTime >= JUMP_CLIP.standing || (!isLandingMotion(current.motion) && speed >= STAND_BELOW)) leapTime = undefined;
           else chosen = 'jump';
         }
         wasGrounded = current.grounded;
-        crouching = current.motion === 'windup';
+        crouching = current.motion === 'windup' || current.motion === 'leapWindup';
         if (leapTime !== undefined) actions.jump.time = leapTime;
         const step = BLEND_RATE * deltaSeconds;
         for (const id of CLIP_IDS) {

@@ -1,5 +1,5 @@
 import type { ActorEvent, ActorId, ActorSnapshot } from '@game2/contracts';
-import { SOLDIER_FORM } from '@game2/contracts';
+import { SOLDIER_FORM, isLandingMotion } from '@game2/contracts';
 import { FORM_SOUNDS, MAX_MOVE_RATE, MIN_MOVE_RATE, MOVE_MIN_SPEED, landingSound } from './form-sounds.js';
 import type { WaterSurfaceAt } from './form-sounds.js';
 import type { LoopId, OneShotId } from './sound-cues.js';
@@ -164,7 +164,7 @@ export function createOthersSounds(deps: OthersSoundsDeps): OthersSounds {
     const set = FORM_SOUNDS[stance.form];
     if (set?.transform !== undefined && changedForm) playAt(set.transform, listener, stance);
     if (set?.attack !== undefined && stance.motion === set.attackMotion && before.motion !== stance.motion) playAt(set.attack, listener, stance);
-    if (stance.motion === 'land' && before.motion !== 'land') {
+    if (isLandingMotion(stance.motion) && !isLandingMotion(before.motion)) {
       const land = landingSound(set, stance.position, deps.waterAt);
       if (land !== undefined) playAt(land, listener, stance);
     }
