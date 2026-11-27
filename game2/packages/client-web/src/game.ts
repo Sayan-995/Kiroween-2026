@@ -842,7 +842,7 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       } else {
         const moved = rig.takeFrozenMovement();
         leapYaw = rig.yaw;
-        // A new aim starts at the plain jump's distance; what the mouse did before belongs to the view. Up pushes it farther.
+        // A new aim starts at the nearest leap's distance; what the mouse did before belongs to the view. Up pushes it farther.
         const nearest = flatJumpDistance(spec, 0);
         leapAimDistance = leapAimDistance === undefined ? nearest : Math.max(nearest, Math.min(flatJumpDistance(spec, 1), leapAimDistance - moved.y * LEAP_AIM_METRES_PER_PIXEL));
       }
