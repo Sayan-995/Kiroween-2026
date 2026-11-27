@@ -38,7 +38,7 @@ const CLIP_IDS: readonly KongClipId[] = ['idle', 'walk', 'run', 'turnLeft', 'tur
 export const JUMP_CLIP = Object.freeze({ takeoff: 0.45, touchdown: 1.63, standing: 2.8 });
 /** When a foot touches the ground in the walk and run clips, as shares of the clip (measured from the ankles' lowest points). */
 const FOOTFALLS: Readonly<Record<'walk' | 'run', readonly number[]>> = { walk: [0.23, 0.705], run: [0.3, 0.8] };
-/** The clip time held while Kong falls without having jumped (off a ledge): the leap's way down. */
+/** The clip time at which the leap's air part holds when no landing is found. */
 const FALL_POSE = 1.35;
 /**
  * The leap's clip time for the next frame in the air. With the time left to the landing (`secondsLeft`, from the predicted
@@ -224,16 +224,14 @@ export async function loadKongModel(spec: FormSpec, assetBase: string, textures:
 /** What the body knows in one frame to choose a clip. */
 export interface KongClipInput {
   readonly speed: number;
-  readonly grounded: boolean;
   /** What the simulation says the body does: `turnLeft` and `turnRight` while it turns on the spot. */
   readonly motion: string;
   /** Ground speed from which Kong runs. */
   readonly runFrom: number;
 }
 
-/** Which clip the frame shows, before the leap's own timing: airborne leaps, turns on the spot, then idle, walk or run by speed. */
+/** Which clip the frame shows, before the leap's own timing: turns on the spot, then idle, walk or run by speed. The leap itself is chosen by the body, only for a jump. */
 export function chooseKongClip(input: KongClipInput): KongClipId {
-  if (!input.grounded) return 'jump';
   if (input.motion === 'turnLeft' || input.motion === 'turnRight') return input.motion;
   if (input.speed < STAND_BELOW) return 'idle';
   return input.speed < input.runFrom ? 'walk' : 'run';
@@ -305,20 +303,22 @@ export function createKongBodyFactory(model: KongModel, spec: FormSpec, surround
         lastMotion = current.motion;
         shockwave?.update(deltaSeconds);
         const speed = Math.hypot(current.velocity.x, current.velocity.z);
-        let chosen = chooseKongClip({ speed, grounded: current.grounded, motion: current.motion, runFrom });
+        let chosen = chooseKongClip({ speed, motion: current.motion, runFrom });
         if (current.motion === 'windup') {
           // The crouch plays at the clip's pace and ends at take-off as the simulation jumps.
           chosen = 'jump';
           leapTime = crouching && leapTime !== undefined ? Math.min(JUMP_CLIP.takeoff, leapTime + deltaSeconds) : Math.max(0, JUMP_CLIP.takeoff - windupSeconds);
         } else if (!current.grounded) {
-          // A jump starts the leap at take-off; a fall off a ledge holds the way down.
+          // Only a jump starts the leap (at take-off). A fall off a ledge keeps the ground clips and plays no leap.
           if (wasGrounded) {
-            leapTime = current.velocity.y > 0 ? Math.max(leapTime ?? 0, JUMP_CLIP.takeoff) : FALL_POSE;
+            const jumped = crouching || current.velocity.y > 0;
+            leapTime = jumped ? Math.max(leapTime ?? 0, JUMP_CLIP.takeoff) : undefined;
             airRate = current.velocity.y > 0 ? airRateFor(current.velocity.y) : plainAirRate;
           } else if (leapTime !== undefined && leapTime < JUMP_CLIP.touchdown) {
             root.getWorldPosition(feet);
             leapTime = leapTimeInAir(leapTime, deltaSeconds, airRate, secondsToLanding?.(feet, current.velocity, ground.gravity, ground.airAcceleration));
           }
+          if (leapTime !== undefined) chosen = 'jump';
         } else if (leapTime !== undefined) {
           if (!wasGrounded) leapTime = JUMP_CLIP.touchdown;
           else leapTime += deltaSeconds;
