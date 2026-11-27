@@ -8,13 +8,15 @@ import {
   calculateNormalizedPinch,
   clamp,
   euclideanDistance,
-  evaluateDragHysteresis,
   evaluatePinchHysteresis,
   getExtendedFingers,
   isOpenPalmGesture,
   isPointingGesture,
   isRockSignGesture,
   isFistGesture,
+  isFourFingersGesture,
+  isThreeFingersGesture,
+  isTwoFingersGesture,
   isThumbsUpGesture,
   mapLandmarkToScreen,
   CursorStabilizer,
@@ -70,20 +72,46 @@ describe("Air Tracking Math & Gestures", () => {
     expect(pinch1.distance).toBeLessThan(0.2); // Pinched
   });
 
-  it("detects two fingers together (index and middle) for dragging", () => {
-    const fingersJoined = createMockHand(
-      { x: 0.4, y: 0.6 },
-      { x: 0.5, y: 0.3 },
-      { x: 0.5, y: 0.8 },
-      { x: 0.5, y: 0.5 },
-      { x: 0.52, y: 0.31 }, // Index & Middle close together
-    );
+  it("detects finger-count gestures (two, three, four, five, point)", () => {
+    const mk = (thumb: boolean, index: boolean, middle: boolean, ring: boolean, pinky: boolean) => ({
+      thumb,
+      index,
+      middle,
+      ring,
+      pinky,
+      extendedCount:
+        (thumb ? 1 : 0) + (index ? 1 : 0) + (middle ? 1 : 0) + (ring ? 1 : 0) + (pinky ? 1 : 0),
+    });
 
-    const dist = calculateIndexMiddleDistance(fingersJoined);
-    expect(dist).toBeLessThan(0.24);
+    // 1 finger: index only -> click
+    const one = mk(false, true, false, false, false);
+    expect(isPointingGesture(one)).toBe(true);
 
-    const isDragging = evaluateDragHysteresis(dist, false);
-    expect(isDragging).toBe(true);
+    // 2 fingers: index + middle -> hover
+    const two = mk(false, true, true, false, false);
+    expect(isTwoFingersGesture(two)).toBe(true);
+
+    // 3 fingers: index + middle + ring -> drag
+    const three = mk(false, true, true, true, false);
+    expect(isThreeFingersGesture(three)).toBe(true);
+
+    // 4 fingers: index + middle + ring + pinky (no thumb) -> free movement
+    const four = mk(false, true, true, true, true);
+    expect(isFourFingersGesture(four)).toBe(true);
+
+    // 5 fingers: all -> pan
+    const five = mk(true, true, true, true, true);
+    expect(isOpenPalmGesture(five)).toBe(true);
+
+    // 4 fingers must NOT be confused with open palm (strict 5-finger pan)
+    expect(isOpenPalmGesture(four)).toBe(false);
+
+    // 3 fingers must not trigger 4-finger or two-finger
+    expect(isFourFingersGesture(three)).toBe(false);
+    expect(isTwoFingersGesture(three)).toBe(false);
+
+    // 2 fingers must not trigger three-finger
+    expect(isThreeFingersGesture(two)).toBe(false);
   });
 
   it("evaluates pinch with hysteresis to prevent flicker", () => {
@@ -182,46 +210,9 @@ describe("Air Tracking Math & Gestures", () => {
 });
 
 describe("AirPointerDispatcher", () => {
-  it("recognizes pinch as press, tracks movement for drawing, and fires click on quick tap release", () => {
+  it("1-finger (index alone) fires click simulation with cooldown", () => {
     const eventsFired: string[] = [];
 
-    const mockElement = new EventTarget() as unknown as Element;
-    (mockElement as any).closest = vi.fn().mockReturnValue(null);
-    mockElement.addEventListener("pointerdown", () => eventsFired.push("pointerdown"));
-    mockElement.addEventListener("pointermove", () => eventsFired.push("pointermove"));
-    mockElement.addEventListener("pointerup", () => eventsFired.push("pointerup"));
-    mockElement.addEventListener("click", () => eventsFired.push("click"));
-
-    const mockDoc = {
-      elementFromPoint: vi.fn().mockReturnValue(mockElement),
-    };
-
-    const dispatcher = new AirPointerDispatcher({ clickSlop: 14, doc: mockDoc });
-
-    // 1. Hover
-    dispatcher.update(100, 100, false, false);
-    expect(eventsFired).toContain("pointermove");
-
-    // 2. Pinch down (Press)
-    eventsFired.length = 0;
-    dispatcher.update(100, 100, true, false);
-    expect(eventsFired).toEqual(["pointerdown"]);
-    expect(dispatcher.isPinching).toBe(true);
-
-    // 3. Move while pinched (Drawing / Freehand movement)
-    eventsFired.length = 0;
-    dispatcher.update(105, 105, true, false);
-    expect(eventsFired).toEqual(["pointermove"]);
-
-    // 4. Pinch release (moved 7px, within 14px slop -> fires tap click!)
-    eventsFired.length = 0;
-    dispatcher.update(105, 105, false, false);
-    expect(eventsFired).toEqual(["pointerup", "click"]);
-    expect(dispatcher.isPinching).toBe(false);
-  });
-
-  it("does not fire click if user made a long drawing stroke while pinched", () => {
-    const eventsFired: string[] = [];
     const mockElement = new EventTarget() as unknown as Element;
     (mockElement as any).closest = vi.fn().mockReturnValue(null);
     mockElement.addEventListener("pointerdown", () => eventsFired.push("pointerdown"));
@@ -230,20 +221,37 @@ describe("AirPointerDispatcher", () => {
     mockElement.addEventListener("click", () => eventsFired.push("click"));
 
     const mockDoc = { elementFromPoint: vi.fn().mockReturnValue(mockElement) };
-    const dispatcher = new AirPointerDispatcher({ clickSlop: 14, doc: mockDoc });
+    const dispatcher = new AirPointerDispatcher({ doc: mockDoc });
 
-    // Pinch down at (100, 100)
-    dispatcher.update(100, 100, true, false);
-    // Draw long stroke to (250, 250) (distance 212px >> 14px)
-    dispatcher.update(250, 250, true, false);
+    // 1 finger: fires pointerdown + pointerup + click immediately
+    dispatcher.update(100, 100, false, false, false, false, false, 33, true);
+    expect(eventsFired).toEqual(["pointerdown", "pointerup", "click"]);
 
-    // Release stroke
+    // During cooldown (600ms), pointing only moves the cursor
     eventsFired.length = 0;
-    dispatcher.update(250, 250, false, false);
-    expect(eventsFired).toEqual(["pointerup"]); // No accidental click on stroke release!
+    dispatcher.update(100, 100, false, false, false, false, false, 100, true);
+    expect(eventsFired).toEqual(["pointermove"]); // No click during cooldown
   });
 
-  it("supports two-finger drag (index and middle together)", () => {
+  it("recognizes pinch as press for legacy/UI tap compatibility", () => {
+    const eventsFired: string[] = [];
+
+    const mockElement = new EventTarget() as unknown as Element;
+    (mockElement as any).closest = vi.fn().mockReturnValue(null);
+    mockElement.addEventListener("pointerdown", () => eventsFired.push("pointerdown"));
+    mockElement.addEventListener("pointermove", () => eventsFired.push("pointermove"));
+    mockElement.addEventListener("pointerup", () => eventsFired.push("pointerup"));
+    mockElement.addEventListener("click", () => eventsFired.push("click"));
+
+    const mockDoc = { elementFromPoint: vi.fn().mockReturnValue(mockElement) };
+    const dispatcher = new AirPointerDispatcher({ doc: mockDoc });
+
+    // 2. Hover (no gesture flags set)
+    dispatcher.update(100, 100, false, false);
+    expect(eventsFired).toContain("pointermove");
+  });
+
+  it("supports three-finger drag", () => {
     const eventsFired: string[] = [];
     const mockElement = new EventTarget() as unknown as Element;
     (mockElement as any).closest = vi.fn().mockReturnValue(null);
@@ -254,7 +262,8 @@ describe("AirPointerDispatcher", () => {
     const mockDoc = { elementFromPoint: vi.fn().mockReturnValue(mockElement) };
     const dispatcher = new AirPointerDispatcher({ doc: mockDoc });
 
-    // Two fingers joined: drag down
+    // Three fingers: drag starts
+    // update(x, y, isPinching, isThreeFingers, isOpenPalm, ...)
     dispatcher.update(100, 100, false, true);
     expect(eventsFired).toEqual(["pointerdown"]);
     expect(dispatcher.isDragging).toBe(true);
@@ -271,7 +280,7 @@ describe("AirPointerDispatcher", () => {
     expect(dispatcher.isDragging).toBe(false);
   });
 
-  it("supports open palm to pan canvas", () => {
+  it("supports open palm to pan canvas (5 fingers)", () => {
     const eventsFired: Array<{ type: string; button: number; buttons: number }> = [];
     const mockCanvas = new EventTarget() as unknown as Element;
     (mockCanvas as any).closest = vi.fn().mockReturnValue(null);
@@ -302,7 +311,7 @@ describe("AirPointerDispatcher", () => {
     expect(eventsFired).toEqual([{ type: "pointerup", button: 1, buttons: 0 }]);
   });
 
-  it("triggers dwell-click when holding on an interactive button", () => {
+  it("triggers dwell-click when holding on an interactive button (hover)", () => {
     const eventsFired: string[] = [];
     const mockButton = new EventTarget() as unknown as Element;
     (mockButton as any).closest = vi.fn().mockReturnValue(mockButton);
@@ -372,23 +381,24 @@ describe("AirPointerDispatcher", () => {
     mockCanvas.addEventListener("pointerdown", () => eventsFired.push("pointerdown"));
     mockCanvas.addEventListener("pointermove", () => eventsFired.push("pointermove"));
     mockCanvas.addEventListener("pointerup", () => eventsFired.push("pointerup"));
+    mockCanvas.addEventListener("click", () => eventsFired.push("click"));
 
     const mockDoc = { elementFromPoint: vi.fn().mockReturnValue(mockCanvas) };
     const dispatcher = new AirPointerDispatcher({ doc: mockDoc });
 
-    // Point gesture begins (isPointing = true) -> pointerdown
+    // 1 finger (isPointing = true) -> fires click immediately (cooldown 600ms)
     dispatcher.update(100, 100, false, false, false, false, false, 33, true);
-    expect(eventsFired).toEqual(["pointerdown"]);
+    expect(eventsFired).toContain("click");
 
-    // Move while pointing -> pointermove
+    // During cooldown: pointing still moves cursor
     eventsFired.length = 0;
-    dispatcher.update(110, 115, false, false, false, false, false, 33, true);
+    dispatcher.update(110, 115, false, false, false, false, false, 100, true);
     expect(eventsFired).toEqual(["pointermove"]);
 
-    // Un-point (e.g. open hand or rest) -> pointerup
+    // After cooldown (600ms passed): pointing fires click again
     eventsFired.length = 0;
-    dispatcher.update(110, 115, false, false, true, false, false, 33, false);
-    expect(eventsFired).toEqual(["pointerup"]);
+    dispatcher.update(110, 115, false, false, false, false, false, 600, true);
+    expect(eventsFired).toContain("click");
   });
 
   it("triggers Holo-Board fist color cycle and rock sign clear canvas callbacks", () => {

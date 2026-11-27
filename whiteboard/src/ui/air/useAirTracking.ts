@@ -7,14 +7,16 @@ import {
   CursorStabilizer,
   calculateIndexMiddleDistance,
   calculateNormalizedPinch,
-  evaluateDragHysteresis,
   evaluatePinchHysteresis,
   getExtendedFingers,
   getStableCursorPoint,
   isFistGesture,
+  isFourFingersGesture,
   isOpenPalmGesture,
   isPointingGesture,
   isRockSignGesture,
+  isThreeFingersGesture,
+  isTwoFingersGesture,
   isThumbsUpGesture,
   mapLandmarkToScreen,
 } from "./air-math.js";
@@ -62,6 +64,9 @@ const INITIAL_CURSOR_STATE: AirCursorState = {
   targetY: typeof window !== "undefined" ? window.innerHeight / 2 : 300,
   isPointing: false,
   isPinched: false,
+  isTwoFingers: false,
+  isThreeFingers: false,
+  isFourFingers: false,
   isDragging: false,
   isOpenPalm: false,
   isFist: false,
@@ -107,7 +112,6 @@ export function useAirTracking(
   // Cursor position & gesture state refs
   const stabilizerRef = useRef<CursorStabilizer>(new CursorStabilizer(3.5));
   const isPinchedRef = useRef<boolean>(false);
-  const isDraggingRef = useRef<boolean>(false);
 
   const toggleMutePreview = useCallback(() => {
     setIsMutedPreview((prev) => !prev);
@@ -119,7 +123,9 @@ export function useAirTracking(
       landmarks: readonly Landmark[],
       isPointing: boolean,
       isPinched: boolean,
-      isDragging: boolean,
+      isTwoFingers: boolean,
+      isThreeFingers: boolean,
+      isFourFingers: boolean,
       isOpenPalm: boolean,
       isThumbsUp: boolean,
       isRockSign: boolean,
@@ -135,17 +141,23 @@ export function useAirTracking(
 
       // Draw skeleton lines
       ctx.lineWidth = 2.5;
-      ctx.strokeStyle = isPointing || isPinched
-        ? "#f59e0b" // Amber/Gold for Holo-Board Point / Press
-        : isDragging
-          ? "#8b5cf6" // Purple for Drag
-          : isRockSign
-            ? "#ef4444" // Red for Clear
-            : isOpenPalm
-              ? "#06b6d4" // Cyan for Pan
-              : isThumbsUp
-                ? "#10b981" // Green for Undo
-                : "rgba(255, 255, 255, 0.75)";
+      ctx.strokeStyle = isPointing
+        ? "#f59e0b" // Amber — click
+        : isPinched
+          ? "#f43f5e" // Rose — pinch
+          : isThreeFingers
+            ? "#8b5cf6" // Purple — drag
+            : isFourFingers
+              ? "#94a3b8" // Slate — free movement (no action)
+              : isTwoFingers
+                ? "#93c5fd" // Light blue — hover
+                : isRockSign
+                  ? "#ef4444" // Red — clear
+                  : isOpenPalm
+                    ? "#06b6d4" // Cyan — pan
+                    : isThumbsUp
+                      ? "#10b981" // Green — undo
+                      : "rgba(255, 255, 255, 0.75)";
       ctx.beginPath();
       for (const [from, to] of HAND_CONNECTIONS) {
         const p1 = landmarks[from];
@@ -167,9 +179,9 @@ export function useAirTracking(
         ctx.beginPath();
         ctx.arc(p.x * w, p.y * h, isTip ? 5 : 3, 0, 2 * Math.PI);
         if (isTip) {
-          ctx.fillStyle = isPointing || isPinched
+          ctx.fillStyle = isPointing
             ? "#f59e0b"
-            : isDragging
+            : isThreeFingers
               ? "#a855f7"
               : isRockSign
                 ? "#ef4444"
@@ -180,9 +192,9 @@ export function useAirTracking(
         ctx.fill();
       }
 
-      // Highlight Pointing / Index Tip
+      // Highlight Index Tip when pointing (click)
       const indexTip = landmarks[LANDMARK_INDEX.INDEX_TIP];
-      if (indexTip && (isPointing || isPinched)) {
+      if (indexTip && isPointing) {
         ctx.beginPath();
         ctx.arc(indexTip.x * w, indexTip.y * h, 8, 0, 2 * Math.PI);
         ctx.fillStyle = "rgba(245, 158, 11, 0.6)";
@@ -359,12 +371,15 @@ export function useAirTracking(
                 // Extract finger extension states
                 const fingers = getExtendedFingers(landmarks);
                 const isPointing = isPointingGesture(fingers);
+                const isTwoFingers = isTwoFingersGesture(fingers);
+                const isThreeFingers = isThreeFingersGesture(fingers);
+                const isFourFingers = isFourFingersGesture(fingers);
                 const isOpenPalm = isOpenPalmGesture(fingers);
                 const isFist = isFistGesture(fingers);
                 const isRockSign = isRockSignGesture(fingers);
                 const isThumbsUp = isThumbsUpGesture(fingers, landmarks);
 
-                // 1. Pinch Gesture: Index + Thumb (Press / Draw / Tap)
+                // Pinch Gesture: Index + Thumb (kept for legacy / UI tap compatibility)
                 const { distance: pinchDistance } = calculateNormalizedPinch(landmarks);
                 const isPinched = evaluatePinchHysteresis(
                   pinchDistance,
@@ -372,16 +387,8 @@ export function useAirTracking(
                 );
                 isPinchedRef.current = isPinched;
 
-                // 2. Drag Gesture: Index + Middle together
+                // Index-to-middle distance (still tracked for state reporting)
                 const indexMiddleDist = calculateIndexMiddleDistance(landmarks);
-                const isDragging =
-                  !isPinched &&
-                  !isPointing &&
-                  evaluateDragHysteresis(
-                    indexMiddleDist,
-                    isDraggingRef.current,
-                  );
-                isDraggingRef.current = isDragging;
 
                 // Stable tracking position (blended index tip + DIP to avoid press twitching)
                 const stablePoint = getStableCursorPoint(landmarks);
@@ -398,18 +405,20 @@ export function useAirTracking(
                   isPointing || isPinched,
                 );
 
-                // 3. Dispatch synthetic events
+                // Dispatch synthetic events with new gesture mapping
                 dispatcherRef.current.update(
                   smoothX,
                   smoothY,
                   isPinched,
-                  isDragging,
+                  isThreeFingers,
                   isOpenPalm,
                   isThumbsUp,
                   isFist,
                   deltaMs,
                   isPointing,
                   isRockSign,
+                  isTwoFingers,
+                  isFourFingers,
                 );
 
                 const dwellProgress = dispatcherRef.current.dwellProgress;
@@ -417,19 +426,23 @@ export function useAirTracking(
                   ? "point"
                   : isPinched
                     ? "pinch"
-                    : isDragging
-                      ? "drag"
-                      : isRockSign
-                        ? "rock"
-                        : isOpenPalm
-                          ? "pan"
-                          : isThumbsUp
-                            ? "thumbs_up"
-                            : isFist
-                              ? "fist"
-                              : dwellProgress > 0.05
-                                ? "dwell"
-                                : "hover";
+                    : isThreeFingers
+                      ? "three_fingers"
+                      : isFourFingers
+                        ? "four_fingers"
+                        : isTwoFingers
+                          ? "two_fingers"
+                          : isRockSign
+                            ? "rock"
+                            : isOpenPalm
+                              ? "pan"
+                              : isThumbsUp
+                                ? "thumbs_up"
+                                : isFist
+                                  ? "fist"
+                                  : dwellProgress > 0.05
+                                    ? "dwell"
+                                    : "hover";
 
                 // Update state
                 setCursor({
@@ -439,7 +452,10 @@ export function useAirTracking(
                   targetY,
                   isPointing,
                   isPinched,
-                  isDragging,
+                  isTwoFingers,
+                  isThreeFingers,
+                  isFourFingers,
+                  isDragging: dispatcherRef.current.isDragging,
                   isOpenPalm,
                   isFist,
                   isRockSign,
@@ -458,7 +474,9 @@ export function useAirTracking(
                   landmarks,
                   isPointing,
                   isPinched,
-                  isDragging,
+                  isTwoFingers,
+                  isThreeFingers,
+                  isFourFingers,
                   isOpenPalm,
                   isThumbsUp,
                   isRockSign,
@@ -468,12 +486,14 @@ export function useAirTracking(
                 dispatcherRef.current.reset();
                 stabilizerRef.current.reset();
                 isPinchedRef.current = false;
-                isDraggingRef.current = false;
                 setCursor((prev) => ({
                   ...prev,
                   isHandDetected: false,
                   isPointing: false,
                   isPinched: false,
+                  isTwoFingers: false,
+                  isThreeFingers: false,
+                  isFourFingers: false,
                   isDragging: false,
                   isOpenPalm: false,
                   isFist: false,

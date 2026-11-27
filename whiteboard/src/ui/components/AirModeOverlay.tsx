@@ -31,6 +31,9 @@ export const AirModeOverlay: React.FC<AirModeOverlayProps> = ({
   const isTracking = status === "tracking" && cursor.isHandDetected;
   const isPointing = cursor.isPointing;
   const isPinched = cursor.isPinched;
+  const isTwoFingers = cursor.isTwoFingers;
+  const isThreeFingers = cursor.isThreeFingers;
+  const isFourFingers = cursor.isFourFingers;
   const isDragging = cursor.isDragging;
   const isOpenPalm = cursor.isOpenPalm;
   const isThumbsUp = cursor.isThumbsUp;
@@ -49,7 +52,7 @@ export const AirModeOverlay: React.FC<AirModeOverlayProps> = ({
     cursorColor = "#f59e0b";
     cursorBg = "rgba(245, 158, 11, 0.35)";
     cursorShadow = "0 0 20px rgba(245, 158, 11, 0.8), inset 0 0 8px rgba(245, 158, 11, 0.4)";
-    labelText = "POINT / DRAW ✏️";
+    labelText = "CLICK ☝️";
     labelBg = "#d97706";
   } else if (isRockSign) {
     cursorColor = "#ef4444";
@@ -61,14 +64,26 @@ export const AirModeOverlay: React.FC<AirModeOverlayProps> = ({
     cursorColor = "#f43f5e";
     cursorBg = "rgba(244, 63, 94, 0.32)";
     cursorShadow = "0 0 18px rgba(244, 63, 94, 0.75), inset 0 0 8px rgba(244, 63, 94, 0.4)";
-    labelText = "PINCH / DRAW";
+    labelText = "PINCH";
     labelBg = "#e11d48";
-  } else if (isDragging) {
+  } else if (isThreeFingers || isDragging) {
     cursorColor = "#8b5cf6";
     cursorBg = "rgba(139, 92, 246, 0.28)";
     cursorShadow = "0 0 18px rgba(139, 92, 246, 0.7)";
-    labelText = "DRAG";
+    labelText = "DRAG 🤟";
     labelBg = "#7c3aed";
+  } else if (isFourFingers) {
+    cursorColor = "#94a3b8";
+    cursorBg = "rgba(148, 163, 184, 0.15)";
+    cursorShadow = "0 0 10px rgba(148, 163, 184, 0.3)";
+    labelText = "FREE 🖐";
+    labelBg = "#64748b";
+  } else if (isTwoFingers) {
+    cursorColor = "#93c5fd";
+    cursorBg = "rgba(147, 197, 253, 0.18)";
+    cursorShadow = "0 0 14px rgba(147, 197, 253, 0.5)";
+    labelText = "HOVER ✌️";
+    labelBg = "#3b82f6";
   } else if (isOpenPalm) {
     cursorColor = "#06b6d4";
     cursorBg = "rgba(6, 182, 212, 0.22)";
@@ -397,37 +412,45 @@ export const AirModeOverlay: React.FC<AirModeOverlayProps> = ({
                         ? "#f87171"
                         : isPinched
                           ? "#f43f5e"
-                          : isDragging
+                          : isThreeFingers || isDragging
                             ? "#c084fc"
-                            : isOpenPalm
-                              ? "#38bdf8"
-                              : isThumbsUp
-                                ? "#34d399"
-                                : isFist
-                                  ? "#fbbf24"
-                                  : isDwelling
-                                    ? "#fbbf24"
-                                    : "#93c5fd",
+                            : isFourFingers
+                              ? "#cbd5e1"
+                              : isTwoFingers
+                                ? "#93c5fd"
+                                : isOpenPalm
+                                  ? "#38bdf8"
+                                  : isThumbsUp
+                                    ? "#34d399"
+                                    : isFist
+                                      ? "#fbbf24"
+                                      : isDwelling
+                                        ? "#fbbf24"
+                                        : "#93c5fd",
                     fontWeight: 700,
                   }}
                 >
                   {isPointing
-                    ? "☝️ POINT / DRAW"
+                    ? "☝️ CLICK"
                     : isRockSign
                       ? "🤘 CLEAR"
                       : isPinched
                         ? "🤏 PINCH"
-                        : isDragging
-                          ? "✌️ DRAGGING"
-                          : isOpenPalm
-                            ? "🖐️ PANNING"
-                            : isThumbsUp
-                              ? "👍 UNDO"
-                              : isFist
-                                ? "✊ COLOR CYCLE"
-                                : isDwelling
-                                  ? "⏱️ SELECTING..."
-                                  : "☝️ MOVING"}
+                        : isThreeFingers || isDragging
+                          ? "🤟 DRAGGING"
+                          : isFourFingers
+                            ? "🖐 FREE (NO ACTION)"
+                            : isTwoFingers
+                              ? "✌️ HOVER"
+                              : isOpenPalm
+                                ? "🖐️ PANNING"
+                                : isThumbsUp
+                                  ? "👍 UNDO"
+                                  : isFist
+                                    ? "✊ COLOR CYCLE"
+                                    : isDwelling
+                                      ? "⏱️ SELECTING..."
+                                      : "☝️ MOVING"}
                 </span>
               </div>
             )}
@@ -448,12 +471,13 @@ export const AirModeOverlay: React.FC<AirModeOverlayProps> = ({
               gap: 3,
             }}
           >
-            <div><strong>☝️ Point (Index alone):</strong> Draw ink (Holo-Board)</div>
-            <div><strong>🖐️ Open Hand:</strong> Stop drawing / Pan canvas</div>
-            <div><strong>✊ Fist (Hold):</strong> Cycle ink color</div>
-            <div><strong>🤘 Rock Sign:</strong> Clear drawing</div>
+            <div><strong>☝️ 1 Finger:</strong> Click</div>
+            <div><strong>✌️ 2 Fingers:</strong> Hover</div>
+            <div><strong>🤟 3 Fingers:</strong> Drag</div>
+            <div><strong>🖐 4 Fingers:</strong> Free movement (no action)</div>
+            <div><strong>🖐️ 5 Fingers (Open hand):</strong> Pan canvas</div>
+            <div><strong>✊ Fist (Hold):</strong> Cycle pen color</div>
             <div><strong>👍 Thumbs Up:</strong> Undo (Ctrl+Z)</div>
-            <div><strong>✌️ 2-Fingers / Pinch:</strong> Drag / Tap UI</div>
           </div>
         )}
 

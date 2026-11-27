@@ -2,19 +2,19 @@
  * Dispatches synthetic DOM PointerEvent, MouseEvent, and KeyboardEvent instances
  * so hand gestures seamlessly drive the existing Whiteboard canvas and UI.
  *
- * Supported Gestures:
- * 1. Index Finger -> Movement / Hover (pointermove, buttons: 0)
- * 2. Pinch (Index + Thumb) -> Press / Draw / Tap (pointerdown, pointermove buttons: 1, pointerup, click)
- * 3. Index + Middle Together -> Drag (pointerdown, pointermove buttons: 1, pointerup)
- * 4. Open Palm (5 fingers) -> Pan Canvas (pointerdown, pointermove button: 1, buttons: 4)
- * 5. Thumbs Up -> Undo (Ctrl+Z)
- * 6. Fist -> Standby / Pause
- * 7. Button Hover -> Dwell-to-select (650ms progress ring)
+ * Gesture → Action mapping:
+ * 1. 1 Finger (Index alone)  -> Click simulation (pointerdown + pointerup + click, 600ms cooldown)
+ * 2. 2 Fingers (Index+Middle) -> Hover only (pointermove, buttons: 0) — no click, no drag
+ * 3. 3 Fingers drag          -> Drag (pointerdown, pointermove buttons: 1, pointerup)
+ * 4. 4 Fingers               -> Free movement — no action, hand moves without touching the screen
+ * 5. 5 Fingers (Open Palm)   -> Pan Canvas (pointerdown, pointermove button: 1, buttons: 4)
+ * 6. Fist (hold 400ms)       -> Cycle drawing color
+ * 7. Thumbs Up (hold 350ms)  -> Undo (Ctrl+Z)
+ * 8. Rock Sign 🤘 (hold 400ms) -> Clear canvas
+ * 9. Button Hover            -> Dwell-to-select (650ms progress ring)
  */
 
 export interface AirDispatcherOptions {
-  /** Maximum movement distance in pixels to still trigger a click upon release */
-  readonly clickSlop?: number | undefined;
   /** Pointer identifier for synthetic events */
   readonly pointerId?: number | undefined;
   /** Milliseconds hovering on a button to trigger dwell click (default: 650ms) */
@@ -30,12 +30,10 @@ export interface AirDispatcherOptions {
 }
 
 export class AirPointerDispatcher {
-  // Pinch & Point (Press & Draw / Tap) state
-  private isPinchingDown = false;
-  private pinchDownPos: { x: number; y: number } | null = null;
-  private pinchActiveTarget: Element | null = null;
+  // Click simulation (1 finger) state
+  private clickCooldownMs = 0;
 
-  // Two-Finger Drag state
+  // Three-Finger Drag state
   private isDraggingDown = false;
   private dragActiveTarget: Element | null = null;
 
@@ -62,7 +60,6 @@ export class AirPointerDispatcher {
   private dwellProgressRatio = 0;
   private dwellCooldownMs = 0;
 
-  private readonly clickSlop: number;
   private readonly pointerId: number;
   private readonly dwellThresholdMs: number;
   private readonly dwellRadius: number;
@@ -71,7 +68,6 @@ export class AirPointerDispatcher {
 
   constructor(options?: AirDispatcherOptions) {
     this.options = options;
-    this.clickSlop = options?.clickSlop ?? 14;
     this.pointerId = options?.pointerId ?? 1;
     this.dwellThresholdMs = options?.dwellThresholdMs ?? 650;
     this.dwellRadius = options?.dwellRadius ?? 18;
@@ -80,18 +76,26 @@ export class AirPointerDispatcher {
 
   /**
    * Main dispatch loop called every tracked video frame.
+   *
+   * @param isPointing  - 1 finger (index alone): click simulation
+   * @param isTwoFingers - 2 fingers: hover only, no action
+   * @param isThreeFingers - 3 fingers: drag
+   * @param isFourFingers - 4 fingers: free movement (no action)
+   * @param isOpenPalm - 5 fingers: pan canvas
    */
   public update(
     x: number,
     y: number,
     isPinching: boolean,
-    isDragging: boolean,
+    isThreeFingers = false,
     isOpenPalm = false,
     isThumbsUp = false,
     isFist = false,
     deltaMs = 33,
     isPointing = false,
     isRockSign = false,
+    isTwoFingers = false,
+    isFourFingers = false,
   ): void {
     const doc = this.doc ?? (typeof document !== "undefined" ? document : undefined);
     if (!doc) return;
@@ -101,41 +105,15 @@ export class AirPointerDispatcher {
     const currentElement = doc.elementFromPoint(roundX, roundY);
 
     // Cooldown management
-    if (this.thumbsUpCooldownMs > 0) {
-      this.thumbsUpCooldownMs -= deltaMs;
-    }
-    if (this.fistCooldownMs > 0) {
-      this.fistCooldownMs -= deltaMs;
-    }
-    if (this.rockSignCooldownMs > 0) {
-      this.rockSignCooldownMs -= deltaMs;
-    }
-
-    const isDrawing = isPointing || isPinching;
+    if (this.thumbsUpCooldownMs > 0) this.thumbsUpCooldownMs -= deltaMs;
+    if (this.fistCooldownMs > 0) this.fistCooldownMs -= deltaMs;
+    if (this.rockSignCooldownMs > 0) this.rockSignCooldownMs -= deltaMs;
+    if (this.clickCooldownMs > 0) this.clickCooldownMs -= deltaMs;
 
     let didReleaseActiveGesture = false;
 
-    // Release any active states that are no longer engaged
-    if (!isDrawing && this.isPinchingDown) {
-      const target = this.pinchActiveTarget ?? currentElement;
-      if (target) {
-        this.dispatchPointer(target, "pointerup", roundX, roundY, 0, 0);
-
-        if (this.pinchDownPos) {
-          const moveDist = Math.hypot(roundX - this.pinchDownPos.x, roundY - this.pinchDownPos.y);
-          if (moveDist <= this.clickSlop) {
-            this.dispatchClick(target, roundX, roundY);
-          }
-        }
-      }
-
-      this.isPinchingDown = false;
-      this.pinchDownPos = null;
-      this.pinchActiveTarget = null;
-      didReleaseActiveGesture = true;
-    }
-
-    if (!isDragging && this.isDraggingDown) {
+    // Release drag if 3-finger gesture is gone
+    if (!isThreeFingers && this.isDraggingDown) {
       const target = this.dragActiveTarget ?? currentElement;
       if (target) {
         this.dispatchPointer(target, "pointerup", roundX, roundY, 0, 0);
@@ -145,6 +123,7 @@ export class AirPointerDispatcher {
       didReleaseActiveGesture = true;
     }
 
+    // Release pan if open palm is gone
     if (!isOpenPalm && this.isPanning) {
       const target = this.panTarget ?? currentElement;
       if (target) {
@@ -160,13 +139,13 @@ export class AirPointerDispatcher {
       return;
     }
 
-    // 0. Fist -> Holo-Board Color Cycle / Pause
-    if (isFist && !isDrawing) {
+    // 0. Fist -> Color Cycle
+    if (isFist && !isPointing && !isThreeFingers) {
       this.reset();
       this.fistElapsedMs += deltaMs;
       if (this.fistElapsedMs >= 400 && this.fistCooldownMs <= 0) {
         this.options?.onCycleColor?.();
-        this.fistCooldownMs = 800; // 800ms cooldown
+        this.fistCooldownMs = 800;
         this.fistElapsedMs = 0;
       }
       return;
@@ -174,13 +153,13 @@ export class AirPointerDispatcher {
       this.fistElapsedMs = 0;
     }
 
-    // Holo-Board Rock Sign (🤘) -> Clear Canvas
-    if (isRockSign && !isDrawing) {
+    // Rock Sign (🤘) -> Clear Canvas
+    if (isRockSign && !isPointing && !isThreeFingers) {
       this.resetDwell();
       this.rockSignElapsedMs += deltaMs;
       if (this.rockSignElapsedMs >= 400 && this.rockSignCooldownMs <= 0) {
         this.options?.onClearCanvas?.();
-        this.rockSignCooldownMs = 1500; // 1.5s cooldown
+        this.rockSignCooldownMs = 1500;
         this.rockSignElapsedMs = 0;
       }
       return;
@@ -188,12 +167,12 @@ export class AirPointerDispatcher {
       this.rockSignElapsedMs = 0;
     }
 
-    // 1. Thumbs Up -> Undo Action (Ctrl+Z)
-    if (isThumbsUp && !isDrawing && !isDragging) {
+    // 1. Thumbs Up -> Undo
+    if (isThumbsUp && !isPointing && !isThreeFingers) {
       this.thumbsUpElapsedMs += deltaMs;
       if (this.thumbsUpElapsedMs >= 350 && this.thumbsUpCooldownMs <= 0) {
         this.dispatchUndo();
-        this.thumbsUpCooldownMs = 1200; // 1.2s cooldown
+        this.thumbsUpCooldownMs = 1200;
         this.thumbsUpElapsedMs = 0;
       }
       return;
@@ -201,8 +180,8 @@ export class AirPointerDispatcher {
       this.thumbsUpElapsedMs = 0;
     }
 
-    // 2. Open Palm -> Pan Canvas (Middle Mouse button: 1, buttons: 4)
-    if (isOpenPalm && !isDrawing && !isDragging) {
+    // 2. Five fingers (Open Palm) -> Pan Canvas (middle mouse button simulation)
+    if (isOpenPalm && !isPointing && !isThreeFingers) {
       this.resetDwell();
       if (!this.isPanning) {
         this.isPanning = true;
@@ -219,30 +198,8 @@ export class AirPointerDispatcher {
       return;
     }
 
-    // 3. Holo-Board Point (Index alone) or Pinch (Index + Thumb) -> Press / Draw / Tap
-    if (isDrawing) {
-      this.resetDwell();
-      if (!this.isPinchingDown) {
-        // Drawing started -> POINTERDOWN
-        this.isPinchingDown = true;
-        this.pinchDownPos = { x: roundX, y: roundY };
-        this.pinchActiveTarget = currentElement;
-
-        if (this.pinchActiveTarget) {
-          this.dispatchPointer(this.pinchActiveTarget, "pointerdown", roundX, roundY, 1, 0);
-        }
-      } else {
-        // Drawing held and moved -> POINTERMOVE (buttons: 1)
-        const target = this.pinchActiveTarget ?? currentElement;
-        if (target) {
-          this.dispatchPointer(target, "pointermove", roundX, roundY, 1, 0);
-        }
-      }
-      return;
-    }
-
-    // 4. Two-Finger Drag (Index + Middle together) -> Drag objects / selection
-    if (isDragging) {
+    // 3. Three-finger drag
+    if (isThreeFingers) {
       this.resetDwell();
       if (!this.isDraggingDown) {
         this.isDraggingDown = true;
@@ -259,13 +216,34 @@ export class AirPointerDispatcher {
       return;
     }
 
-    // 5. Index Finger Movement -> Hover (pointermove, buttons: 0)
+    // 4. One finger (index alone) -> Click simulation
+    if (isPointing) {
+      this.resetDwell();
+      if (this.clickCooldownMs <= 0 && currentElement) {
+        this.dispatchPointer(currentElement, "pointerdown", roundX, roundY, 1, 0);
+        this.dispatchPointer(currentElement, "pointerup", roundX, roundY, 0, 0);
+        this.dispatchClick(currentElement, roundX, roundY);
+        this.clickCooldownMs = 600; // 600ms cooldown prevents click spam
+      } else if (currentElement) {
+        // During cooldown: still move the cursor so it tracks position
+        this.dispatchPointer(currentElement, "pointermove", roundX, roundY, 0, -1);
+      }
+      return;
+    }
+
+    // 5. Four fingers -> free movement: no action, just hover move (passthrough)
+    // 6. Two fingers -> hover only (pointermove, no button press)
+    // 7. Any other state -> hover move
     if (currentElement) {
       this.dispatchPointer(currentElement, "pointermove", roundX, roundY, 0, -1);
     }
 
-    // 6. Dwell-to-click on interactive buttons
-    this.processDwell(currentElement, roundX, roundY, deltaMs);
+    // Dwell-to-click on interactive buttons (active during hover / two-finger / four-finger)
+    if (!isFourFingers) {
+      this.processDwell(currentElement, roundX, roundY, deltaMs);
+    } else {
+      this.resetDwell();
+    }
   }
 
   /**
@@ -337,26 +315,12 @@ export class AirPointerDispatcher {
    * Resets active gesture states if tracking is lost or Air Mode is disabled.
    */
   public reset(): void {
-    if (this.isPinchingDown && this.pinchActiveTarget && this.pinchDownPos) {
-      this.dispatchPointer(
-        this.pinchActiveTarget,
-        "pointerup",
-        this.pinchDownPos.x,
-        this.pinchDownPos.y,
-        0,
-        0,
-      );
-    }
     if (this.isDraggingDown && this.dragActiveTarget) {
       this.dispatchPointer(this.dragActiveTarget, "pointerup", 0, 0, 0, 0);
     }
     if (this.isPanning && this.panTarget) {
       this.dispatchPointer(this.panTarget, "pointerup", 0, 0, 0, 1);
     }
-
-    this.isPinchingDown = false;
-    this.pinchDownPos = null;
-    this.pinchActiveTarget = null;
 
     this.isDraggingDown = false;
     this.dragActiveTarget = null;
@@ -368,10 +332,6 @@ export class AirPointerDispatcher {
     this.fistElapsedMs = 0;
     this.rockSignElapsedMs = 0;
     this.resetDwell();
-  }
-
-  public get isPinching(): boolean {
-    return this.isPinchingDown;
   }
 
   public get isDragging(): boolean {

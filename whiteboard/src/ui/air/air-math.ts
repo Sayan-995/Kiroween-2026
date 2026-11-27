@@ -10,6 +10,9 @@ export type AirGesture =
   | "dwell"
   | "point"
   | "pinch"
+  | "two_fingers"
+  | "three_fingers"
+  | "four_fingers"
   | "drag"
   | "pan"
   | "fist"
@@ -21,11 +24,14 @@ export interface AirCursorState {
   readonly y: number;
   readonly targetX: number;
   readonly targetY: number;
-  readonly isPointing: boolean; // Holo-board Point (Index alone -> Draw)
+  readonly isPointing: boolean; // 1 finger: Index alone -> Click simulation
   readonly isPinched: boolean; // Index + Thumb pinch (Press / Draw / Tap)
-  readonly isDragging: boolean; // Index + Middle fingers together (Drag)
+  readonly isTwoFingers: boolean; // 2 fingers: Index + Middle -> Hover (no action)
+  readonly isThreeFingers: boolean; // 3 fingers: Index + Middle + Ring -> Drag
+  readonly isFourFingers: boolean; // 4 fingers: Index+Middle+Ring+Pinky -> Free movement (no action)
+  readonly isDragging: boolean; // Active drag state (driven by 3-finger gesture)
   readonly isOpenPalm: boolean; // All 5 fingers extended (Pan Canvas)
-  readonly isFist: boolean; // All fingers curled (Color cycle / Pause)
+  readonly isFist: boolean; // All fingers curled (Color cycle)
   readonly isRockSign: boolean; // Rock sign 🤘 (Clear / Eraser)
   readonly isThumbsUp: boolean; // Thumbs up (Undo)
   readonly pinchDistance: number;
@@ -227,16 +233,52 @@ export function getExtendedFingers(landmarks: readonly Landmark[]): ExtendedFing
 }
 
 /**
- * Open Palm gesture: All 5 fingers extended.
+ * Open Palm gesture: All 5 fingers (including thumb) extended.
  * Used for smooth whiteboard canvas panning.
+ * Strictly requires 5 fingers to avoid overlap with 4-finger free movement.
  */
 export function isOpenPalmGesture(fingers: ExtendedFingers): boolean {
-  return fingers.extendedCount >= 4 && fingers.index && fingers.middle && fingers.ring && fingers.pinky;
+  return fingers.thumb && fingers.index && fingers.middle && fingers.ring && fingers.pinky;
 }
 
 /**
- * Holo-Board Point gesture: Index finger extended alone (middle, ring, pinky curled).
- * Used for smooth, continuous freehand drawing / press.
+ * Four-finger gesture: Index + Middle + Ring + Pinky extended (thumb not required).
+ * No action — lets the hand move freely without triggering anything on screen.
+ */
+export function isFourFingersGesture(fingers: ExtendedFingers): boolean {
+  return (
+    fingers.index &&
+    fingers.middle &&
+    fingers.ring &&
+    fingers.pinky &&
+    !fingers.thumb
+  );
+}
+
+/**
+ * Three-finger gesture: Index + Middle + Ring extended, Pinky curled.
+ * Used for dragging objects / selections.
+ */
+export function isThreeFingersGesture(fingers: ExtendedFingers): boolean {
+  return (
+    fingers.index &&
+    fingers.middle &&
+    fingers.ring &&
+    !fingers.pinky
+  );
+}
+
+/**
+ * Two-finger gesture: Index + Middle extended, Ring + Pinky curled (✌️).
+ * Used for hover / cursor movement with no click action.
+ */
+export function isTwoFingersGesture(fingers: ExtendedFingers): boolean {
+  return fingers.index && fingers.middle && !fingers.ring && !fingers.pinky;
+}
+
+/**
+ * One-finger (Point) gesture: Index finger extended alone (middle, ring, pinky curled).
+ * Used for click simulation.
  */
 export function isPointingGesture(fingers: ExtendedFingers): boolean {
   return fingers.index && !fingers.middle && !fingers.ring && !fingers.pinky;
