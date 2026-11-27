@@ -50,7 +50,7 @@ const textureConfigPath = join(game2, 'config', 'texture-compression.json');
 // materials itself from these pictures. They are renamed so that the compression step tells normal maps from colour.
 const kongSource = join(game2, 'king-kong-2005');
 const kongModel = join(kongSource, 'source', 'Kong.fbx');
-const kongClips: readonly string[] = ['Orc Idle.fbx', 'Mutant Walking.fbx', 'Running.fbx', 'Unarmed Turn Right 90.fbx', 'Mutant Jump Attack.fbx', 'Forward Jump.fbx'];
+const kongClips: readonly string[] = ['Orc Idle.fbx', 'Mutant Walking.fbx', 'Running.fbx', 'Unarmed Turn Right 90.fbx', 'Mutant Jump Attack.fbx'];
 const kongMaps: Readonly<Record<string, string>> = {
   'body_color.jpg': 'KongBody_D.jpg',
   'body_normal.jpg': 'KongBody_N.jpg',

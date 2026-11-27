@@ -41,8 +41,10 @@ function wishYaw(input: InputFrame): number | undefined {
  * `jumpForwardSpeed` its jump carries it forward. With `jumpWindupSeconds` it crouches before
  * a jump, and with `jumpLandSeconds` it stays put after landing from one. With `jumpCharge` the fire button aims a leap
  * while the body keeps moving with the keys: the client sets its distance (`jumpAim`) and the view its heading (`yaw`), and
- * on release the body crouches, turns to that heading and leaps; Space stays the plain jump and is ignored while aiming.
- * The leap reports `leapWindup` and `leapLand` where the plain jump reports `windup` and `land`.
+ * on release the body crouches (`jumpCharge.windupSeconds`), turns to that heading and leaps; Space stays the plain jump
+ * and is ignored while aiming.
+ * The leap reports `leapWindup` and `leapLand` where the plain jump reports `windup` and `land`. With `canJump` false
+ * Space does nothing.
  */
 export function createWalker(deps: LocomotionDeps): Locomotion {
   const { spec } = deps;
@@ -63,6 +65,7 @@ export function createWalker(deps: LocomotionDeps): Locomotion {
   const aim = spec.jumpCharge;
   const nearest = aim === undefined ? 0 : flatJumpDistance(spec, 0);
   const leapLandTicks = Math.round((aim?.landSeconds ?? 0) * hz);
+  const leapWindupTicks = Math.round((aim?.windupSeconds ?? 0) * hz);
   const tapTicks = Math.round(TAP_SECONDS * hz);
   /** True from a press of the fire button while it stays held: the leap is aimed, and the body keeps moving. */
   let charging = false;
@@ -152,7 +155,9 @@ export function createWalker(deps: LocomotionDeps): Locomotion {
     get biteAim(): number | undefined {
       return biteCharging ? biteAimMeters : undefined;
     },
-    step(input: InputFrame): PlayerState {
+    step(pressed: InputFrame): PlayerState {
+      // A form that cannot jump ignores Space; its own leap still leaves the ground through the crouch below.
+      const input = spec.canJump === false ? { ...pressed, jump: false } : pressed;
       if (bite !== undefined) {
         // The fire button is the bite and Space stays the jump. With a charge, holding the button aims and letting go bites.
         const ready = deps.biteCooldown === undefined || deps.biteCooldown.ticksLeft === 0;
@@ -229,7 +234,7 @@ export function createWalker(deps: LocomotionDeps): Locomotion {
             charging = false;
             leaping = true;
             leapYaw = input.yaw;
-            windupLeft = windupTicks + 1;
+            windupLeft = leapWindupTicks + 1;
           }
         }
       }

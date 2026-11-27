@@ -120,7 +120,7 @@ describe('walker', () => {
 
   describe('aimed leap', () => {
     // The plain jump (2 m/s forward) is far smaller than the nearest leap (8 m/s, 7 m high).
-    const CHARGE = { jumpForwardSpeed: 2, jumpWindupSeconds: 0.45, jumpLandSeconds: 0.5, jumpCharge: { minForwardSpeed: 8, minJumpHeight: 7, maxForwardSpeed: 16, maxJumpHeight: 11, landSeconds: 1.1 } };
+    const CHARGE = { jumpForwardSpeed: 2, jumpWindupSeconds: 0.45, jumpLandSeconds: 0.5, jumpCharge: { windupSeconds: 0.45, minForwardSpeed: 8, minJumpHeight: 7, maxForwardSpeed: 16, maxJumpHeight: 11, landSeconds: 1.1 } };
     const form = spec(CHARGE);
     const nearest = flatJumpDistance(form, 0);
     const farthest = flatJumpDistance(form, 1);
@@ -156,6 +156,28 @@ describe('walker', () => {
       expect(walker.motion).toBe('land');
       expect(-walker.state.position.z).toBeGreaterThan(1);
       expect(-walker.state.position.z).toBeLessThan(3);
+    });
+    it('with no plain crouch, Space leaves the ground at once and lands without a hold, while the leap still crouches', () => {
+      const walker = walkerOf({ ...CHARGE, jumpWindupSeconds: undefined, jumpForwardSpeed: undefined, jumpLandSeconds: undefined });
+      walker.step(frame(0, 0, true));
+      expect(walker.state.grounded).toBe(false);
+      expect(walker.state.velocity.z).toBeCloseTo(0, 5);
+      while (!walker.state.grounded) walker.step(frame(0, 0));
+      expect(walker.motion).toBe('stand');
+      for (let i = 0; i < 5; i += 1) walker.step(aiming(0, 0, nearest));
+      walker.step(frame(0, 0));
+      expect(walker.motion).toBe('leapWindup');
+      for (let i = 0; i < 20; i += 1) walker.step(frame(0, 0));
+      expect(walker.state.grounded).toBe(true);
+    });
+    it('a form that cannot jump ignores Space, and its leap still leaves the ground', () => {
+      const walker = walkerOf({ ...CHARGE, canJump: false });
+      for (let i = 0; i < 30; i += 1) walker.step(frame(0, 0, true));
+      expect(walker.state.grounded).toBe(true);
+      expect(walker.motion).toBe('stand');
+      for (let i = 0; i < 5; i += 1) walker.step(aiming(0, 0, nearest));
+      while (walker.state.grounded) walker.step(frame(0, 0, true));
+      expect(walker.state.velocity.y).toBeGreaterThan(5);
     });
     it('holding fire aims while the body keeps walking, and Space does nothing meanwhile', () => {
       const walker = walkerOf(CHARGE);

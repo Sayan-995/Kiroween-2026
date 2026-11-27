@@ -115,11 +115,12 @@ export interface BiteChargeConfig {
 /**
  * Holding the fire button aims a leap while the body keeps moving: its landing starts where the nearest leap lands, and the
  * client moves it farther and closer (`InputFrame.jumpAim`) and along the view; letting go crouches, turns the body to the
- * aim and leaps. The nearest leap takes off at `minForwardSpeed` and rises to `minJumpHeight`, the farthest at
- * `maxForwardSpeed` to `maxJumpHeight`. After landing the body stays put for `landSeconds`. Space stays the plain jump
- * (`jumpForwardSpeed`, `ground.jumpHeight`, `jumpLandSeconds`), which can be much smaller.
+ * aim for `windupSeconds` and leaps. The nearest leap takes off at `minForwardSpeed` and rises to `minJumpHeight`, the
+ * farthest at `maxForwardSpeed` to `maxJumpHeight`. After landing the body stays put for `landSeconds`. Space stays the
+ * plain jump (`jumpForwardSpeed`, `ground.jumpHeight`, `jumpWindupSeconds`, `jumpLandSeconds`), which can be much smaller.
  */
 export interface JumpChargeConfig {
+  readonly windupSeconds: number;
   readonly minForwardSpeed: number;
   readonly minJumpHeight: number;
   readonly maxForwardSpeed: number;
@@ -184,6 +185,8 @@ export interface FormSpec {
   /** Height that is aimed at, as a share of `heightMeters`. */
   readonly aimHeightRatio: number;
   readonly canFire: boolean;
+  /** False when Space does nothing on the ground (an animal that leaps or bites instead). Default true. */
+  readonly canJump?: boolean;
   readonly view: ViewKind;
   readonly ground: MovementConfig;
   readonly locomotion: LocomotionKind;
@@ -333,6 +336,7 @@ const formSchema = z
     heightMeters: z.number().min(0.2).max(5),
     view: z.enum(['first-person', 'chase']),
     canFire: z.boolean(),
+    canJump: z.boolean().optional(),
     aimHeightRatio: z.number().min(0.05).max(1),
     locomotion: z.enum(['walker', 'flier']),
     keyHint: z.string().max(120).default(''),
@@ -342,7 +346,7 @@ const formSchema = z
     jumpLandSeconds: z.number().min(0).max(5).optional(),
     jumpWindupSeconds: z.number().min(0).max(2).optional(),
     jumpCharge: z
-      .strictObject({ minForwardSpeed: nonNegative(50), minJumpHeight: positive(50), maxForwardSpeed: nonNegative(50), maxJumpHeight: positive(50), landSeconds: z.number().min(0).max(5) })
+      .strictObject({ windupSeconds: positive(2), minForwardSpeed: nonNegative(50), minJumpHeight: positive(50), maxForwardSpeed: nonNegative(50), maxJumpHeight: positive(50), landSeconds: z.number().min(0).max(5) })
       .refine((c) => c.maxForwardSpeed >= c.minForwardSpeed && c.maxJumpHeight >= c.minJumpHeight, { message: 'the farthest leap must not be smaller than the nearest' })
       .optional(),
     asset: z
@@ -382,7 +386,6 @@ const formSchema = z
   .refine((f) => f.locomotion !== 'flier' || f.flight !== undefined, { path: ['flight'], message: 'a flier needs a flight section' })
   .refine((f) => f.view !== 'chase' || f.chase !== undefined, { path: ['chase'], message: 'a chase view needs a chase section' })
   .refine((f) => f.bite === undefined || f.locomotion === 'walker', { path: ['bite'], message: 'only a walker can bite' })
-  .refine((f) => f.jumpCharge === undefined || (f.jumpWindupSeconds ?? 0) > 0, { path: ['jumpCharge'], message: 'a charged jump needs jumpWindupSeconds: it charges in the crouch' })
   .refine((f) => f.jumpCharge === undefined || f.bite === undefined, { path: ['jumpCharge'], message: 'the fire button is either the bite or the leap, not both' });
 
 const fileSchema = z.strictObject({
@@ -427,6 +430,7 @@ export function resolveFormsConfig(raw: unknown, soldierGround: MovementConfig):
         }),
         aimHeightRatio: data.aimHeightRatio,
         canFire: data.canFire,
+        ...(data.canJump === undefined ? {} : { canJump: data.canJump }),
         view: data.view,
         ground: ground.value,
         locomotion: data.locomotion,

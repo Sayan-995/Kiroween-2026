@@ -32,34 +32,24 @@ const CLIP_FILES = {
   run: 'Running.fbx',
   turn: 'Unarmed Turn Right 90.fbx',
   jump: 'Mutant Jump Attack.fbx',
-  hop: 'Forward Jump.fbx',
 } as const;
-/** `jump` is the aimed leap that slams, `hop` the plain jump on Space. */
-export type KongClipId = 'idle' | 'walk' | 'run' | 'turnLeft' | 'turnRight' | 'jump' | 'hop';
-const CLIP_IDS: readonly KongClipId[] = ['idle', 'walk', 'run', 'turnLeft', 'turnRight', 'jump', 'hop'];
-/** Times in a jump clip: it leaves the ground, lands and stands up again, and the pose held falling with no landing found. */
-export interface JumpClipTimes {
-  readonly takeoff: number;
-  readonly touchdown: number;
-  readonly standing: number;
-  readonly fall: number;
-}
-/** The leap clip (`Mutant Jump Attack`). */
-export const JUMP_CLIP: JumpClipTimes = Object.freeze({ takeoff: 0.45, touchdown: 1.63, standing: 2.8, fall: 1.35 });
-/** The plain jump's clip (`Forward Jump`), measured from the toes: off the ground at 0.8 s, down at 1.2 s, upright by 1.7 s. */
-export const HOP_CLIP: JumpClipTimes = Object.freeze({ takeoff: 0.8, touchdown: 1.2, standing: 1.7, fall: 1.1 });
+/** `jump` is the aimed leap's clip; the plain jump on Space keeps the ground clips. */
+export type KongClipId = 'idle' | 'walk' | 'run' | 'turnLeft' | 'turnRight' | 'jump';
+const CLIP_IDS: readonly KongClipId[] = ['idle', 'walk', 'run', 'turnLeft', 'turnRight', 'jump'];
+/** Times in the leap clip: it leaves the ground, lands and stands up again, and the pose held falling with no landing found. */
+export const JUMP_CLIP = Object.freeze({ takeoff: 0.45, touchdown: 1.63, standing: 2.8, fall: 1.35 });
 /** When a foot touches the ground in the walk and run clips, as shares of the clip (measured from the ankles' lowest points). */
 const FOOTFALLS: Readonly<Record<'walk' | 'run', readonly number[]>> = { walk: [0.23, 0.705], run: [0.3, 0.8] };
 /**
- * A jump clip's time for the next frame in the air (the leap's unless `clip` says otherwise). With the time left to the landing (`secondsLeft`, from the predicted
+ * The leap's clip time for the next frame in the air. With the time left to the landing (`secondsLeft`, from the predicted
  * arc) the rest of the air part is spread over it, so the clip keeps moving and touchdown meets the landing however long
  * the fall (a jump off a hill plays a little slower). Without it (no ground found) the clip goes at its flat-ground pace
  * (`airRate`) up to the falling pose and holds there.
  */
-export function leapTimeInAir(leapTime: number, deltaSeconds: number, airRate: number, secondsLeft: number | undefined, clip: JumpClipTimes = JUMP_CLIP): number {
-  if (leapTime >= clip.touchdown) return leapTime;
-  if (secondsLeft === undefined) return Math.max(leapTime, Math.min(leapTime + deltaSeconds * airRate, clip.fall));
-  return Math.min(clip.touchdown, leapTime + (deltaSeconds * (clip.touchdown - leapTime)) / Math.max(deltaSeconds, secondsLeft));
+export function leapTimeInAir(leapTime: number, deltaSeconds: number, airRate: number, secondsLeft: number | undefined): number {
+  if (leapTime >= JUMP_CLIP.touchdown) return leapTime;
+  if (secondsLeft === undefined) return Math.max(leapTime, Math.min(leapTime + deltaSeconds * airRate, JUMP_CLIP.fall));
+  return Math.min(JUMP_CLIP.touchdown, leapTime + (deltaSeconds * (JUMP_CLIP.touchdown - leapTime)) / Math.max(deltaSeconds, secondsLeft));
 }
 /** Degrees the turn clip turns over its length. */
 const TURN_CLIP_DEGREES = 90;
@@ -195,14 +185,13 @@ export async function loadKongModel(spec: FormSpec, assetBase: string, textures:
     if (clip === undefined) throw new Error(`${name} has no animation`);
     return clip;
   };
-  const [template, idleSource, walkSource, runSource, turnSource, jumpSource, hopSource, bodyColor, bodyNormal, furColor, furNormal, eyesColor, eyesNormal] = await Promise.all([
+  const [template, idleSource, walkSource, runSource, turnSource, jumpSource, bodyColor, bodyNormal, furColor, furNormal, eyesColor, eyesNormal] = await Promise.all([
     tryLoad(asset.model),
     clipOf(CLIP_FILES.idle),
     clipOf(CLIP_FILES.walk),
     clipOf(CLIP_FILES.run),
     clipOf(CLIP_FILES.turn),
     clipOf(CLIP_FILES.jump),
-    clipOf(CLIP_FILES.hop),
     map(MAPS.bodyColor, SRGBColorSpace),
     map(MAPS.bodyNormal, NoColorSpace),
     map(MAPS.furColor, SRGBColorSpace),
@@ -226,7 +215,6 @@ export async function loadKongModel(spec: FormSpec, assetBase: string, textures:
     // There is only a right turn: the left one is its mirror image.
     turnLeft: mirrorClip(turnRight, skeleton, 'kong.turnLeft'),
     jump: withoutLift(inPlace(jumpSource, 'kong.jump'), skeleton, 'kong.jump', JUMP_CLIP),
-    hop: withoutLift(inPlace(hopSource, 'kong.hop'), skeleton, 'kong.hop', HOP_CLIP),
   };
   const { height, offset } = measureIdle(template, clips.idle);
   if (!(height > 0)) throw new Error('the Kong model has no height');
@@ -250,18 +238,17 @@ export function chooseKongClip(input: KongClipInput): KongClipId {
 }
 
 /**
- * Kong: idle, walk or run by ground speed, a turn on the spot while the simulation turns him in place, and a jump clip from
- * the crouch to the stand-up: the leap clip for an aimed leap, the forward jump for the plain one. The clip's air part is
- * stretched over the simulation's time in the air; after landing, its stand-up plays while he stays still.
+ * Kong: idle, walk or run by ground speed, a turn on the spot while the simulation turns him in place, and the leap clip
+ * from an aimed leap's crouch to its stand-up. The clip's air part is stretched over the simulation's time in the air;
+ * after landing, its stand-up plays while he stays still. The plain jump keeps the walk, run or idle in the air.
  */
 export function createKongBodyFactory(model: KongModel, spec: FormSpec, surroundings: KongSurroundings = {}): BodyFactory {
   const { slamWater, secondsToLanding, onFootstep } = surroundings;
   const ground = spec.ground;
   const runFrom = (ground.moveSpeed + ground.sprintSpeed) / 2;
   // Clip time of the leap's air part per second of the jump's time in the air (up and down at `gravity`, from the take-off speed).
-  const airRateFor = (upSpeed: number, clip: JumpClipTimes): number => (clip.touchdown - clip.takeoff) / Math.max(0.2, (2 * upSpeed) / ground.gravity);
-  const plainUpSpeed = Math.sqrt(2 * ground.gravity * ground.jumpHeight);
-  const windupSeconds = spec.jumpWindupSeconds ?? 0;
+  const airRateFor = (upSpeed: number): number => (JUMP_CLIP.touchdown - JUMP_CLIP.takeoff) / Math.max(0.2, (2 * upSpeed) / ground.gravity);
+  const windupSeconds = spec.jumpCharge?.windupSeconds ?? 0;
   // The turn clip plays at the pace the simulation turns the body.
   const turnClipScale = (spec.turnRateDegPerSec ?? TURN_CLIP_DEGREES / model.clips.turnRight.duration) / (TURN_CLIP_DEGREES / model.clips.turnRight.duration);
   return (): ActorBody => {
@@ -279,10 +266,10 @@ export function createKongBodyFactory(model: KongModel, spec: FormSpec, surround
     const headLook = createHeadLook(clone, ['head neck lower', 'head neck upper']);
     const mixer = new AnimationMixer(clone);
     const actions = {} as Record<KongClipId, AnimationAction>;
-    const weights: Record<KongClipId, number> = { idle: 1, walk: 0, run: 0, turnLeft: 0, turnRight: 0, jump: 0, hop: 0 };
+    const weights: Record<KongClipId, number> = { idle: 1, walk: 0, run: 0, turnLeft: 0, turnRight: 0, jump: 0 };
     for (const id of CLIP_IDS) {
       const action = mixer.clipAction(model.clips[id]);
-      if (id === 'jump' || id === 'hop') {
+      if (id === 'jump') {
         action.setLoop(LoopOnce, 1);
         action.clampWhenFinished = true;
         // The body sets the leap's time itself.
@@ -297,10 +284,8 @@ export function createKongBodyFactory(model: KongModel, spec: FormSpec, surround
     let leapTime: number | undefined;
     let wasGrounded = true;
     let crouching = false;
-    /** A charged jump flies longer than the plain one: the air part of the leap is stretched over each jump's own time. */
-    let airRate = airRateFor(plainUpSpeed, JUMP_CLIP);
-    /** Which jump clip the airborne or landing part plays: the leap after `leapWindup`, otherwise the plain jump's. */
-    let kind: 'jump' | 'hop' = 'hop';
+    /** A farther leap flies longer: the air part of the clip is stretched over each leap's own time. */
+    let airRate = airRateFor(0);
     return {
       root,
       update({ current, yaw, lookYaw, deltaSeconds }: BodyFrame): void {
@@ -318,38 +303,29 @@ export function createKongBodyFactory(model: KongModel, spec: FormSpec, surround
         shockwave?.update(deltaSeconds);
         const speed = Math.hypot(current.velocity.x, current.velocity.z);
         let chosen = chooseKongClip({ speed, motion: current.motion, runFrom });
-        const windup = current.motion === 'windup' || current.motion === 'leapWindup';
+        const windup = current.motion === 'leapWindup';
         if (windup) {
-          // The crouch plays at the clip's pace and ends at take-off as the simulation jumps.
-          const next = current.motion === 'leapWindup' ? 'jump' : 'hop';
-          const times = next === 'jump' ? JUMP_CLIP : HOP_CLIP;
-          leapTime = crouching && kind === next && leapTime !== undefined ? Math.min(times.takeoff, leapTime + deltaSeconds) : Math.max(0, times.takeoff - windupSeconds);
-          kind = next;
+          // The crouch plays at the clip's pace and ends at take-off as the simulation leaps.
+          leapTime = crouching && leapTime !== undefined ? Math.min(JUMP_CLIP.takeoff, leapTime + deltaSeconds) : Math.max(0, JUMP_CLIP.takeoff - windupSeconds);
         } else if (!current.grounded) {
-          // Only a jump starts a jump clip (at take-off). A fall off a ledge keeps the ground clips and plays none.
+          // Only a leap (after its crouch) plays the clip, from take-off. The plain jump and a fall off a ledge keep the ground clips.
           if (wasGrounded) {
-            const jumped = crouching || current.velocity.y > 0;
-            // A jump seen without its crouch (another player's, between two poses) is taken for the plain one.
-            if (!crouching) kind = 'hop';
-            const times = kind === 'jump' ? JUMP_CLIP : HOP_CLIP;
-            leapTime = jumped ? Math.max(leapTime ?? 0, times.takeoff) : undefined;
-            airRate = airRateFor(current.velocity.y > 0 ? current.velocity.y : plainUpSpeed, times);
-          } else if (leapTime !== undefined) {
+            leapTime = crouching ? Math.max(leapTime ?? 0, JUMP_CLIP.takeoff) : undefined;
+            airRate = airRateFor(Math.max(0, current.velocity.y));
+          } else if (leapTime !== undefined && leapTime < JUMP_CLIP.touchdown) {
             root.getWorldPosition(feet);
-            const times = kind === 'jump' ? JUMP_CLIP : HOP_CLIP;
-            if (leapTime < times.touchdown) leapTime = leapTimeInAir(leapTime, deltaSeconds, airRate, secondsToLanding?.(feet, current.velocity, ground.gravity, ground.airAcceleration), times);
+            leapTime = leapTimeInAir(leapTime, deltaSeconds, airRate, secondsToLanding?.(feet, current.velocity, ground.gravity, ground.airAcceleration));
           }
         } else if (leapTime !== undefined) {
-          const times = kind === 'jump' ? JUMP_CLIP : HOP_CLIP;
-          if (!wasGrounded) leapTime = times.touchdown;
+          if (!wasGrounded) leapTime = JUMP_CLIP.touchdown;
           else leapTime += deltaSeconds;
-          // The landing plays out while the simulation holds him (`land`, `leapLand`); after that, moving cuts the stand-up short.
-          if (leapTime >= times.standing || (!isLandingMotion(current.motion) && speed >= STAND_BELOW)) leapTime = undefined;
+          // The landing smash plays out while the simulation holds him (`leapLand`); after that, moving cuts the stand-up short.
+          if (leapTime >= JUMP_CLIP.standing || (!isLandingMotion(current.motion) && speed >= STAND_BELOW)) leapTime = undefined;
         }
-        if (leapTime !== undefined) chosen = kind;
+        if (leapTime !== undefined) chosen = 'jump';
         wasGrounded = current.grounded;
         crouching = windup;
-        if (leapTime !== undefined) actions[kind].time = leapTime;
+        if (leapTime !== undefined) actions.jump.time = leapTime;
         const step = BLEND_RATE * deltaSeconds;
         for (const id of CLIP_IDS) {
           const target = id === chosen ? 1 : 0;
