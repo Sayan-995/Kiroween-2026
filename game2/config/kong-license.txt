@@ -1,4 +1,4 @@
-Kong form (game2/king-kong-2005)
+Kong form (assets/animals/Kong)
 Character model: "Kong" (converted from an XPS model; the texture paths name "Xps Models\Characters\Customs\Dungeons and Dragons\Creatures\Kong").
 Author, source page and license: unknown. To be filled in before the game is shared.
 The character looks like King Kong (2005), which is film property, so check that its license allows your use before sharing the game.
