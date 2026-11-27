@@ -32,7 +32,7 @@
     "pickupFarCm": 5000
   },
   "net": {
-    "poseHz": 20,
+    "poseHz": 30,
     "interpolationDelayMs": 100,
     "poseTimeoutMs": 5000
   },

@@ -77,10 +77,12 @@ module "server" {
   name                = "${var.prefix}-server"
   resource_group_name = azurerm_resource_group.game.name
   location            = var.server_location
-  image               = "docker.io/${var.dockerhub_username}/game2-match-server:${var.image_tag}"
-  registry_username   = var.dockerhub_username
-  registry_password   = var.dockerhub_token
-  tags                = local.tags
+  # Docker Hub's registry API answers at index.docker.io; docker.io only redirects, so Azure's login check fails on it.
+  image             = "index.docker.io/${var.dockerhub_username}/game2-match-server:${var.image_tag}"
+  registry_server   = "index.docker.io"
+  registry_username = var.dockerhub_username
+  registry_password = var.dockerhub_token
+  tags              = local.tags
 }
 
 output "client_url" {

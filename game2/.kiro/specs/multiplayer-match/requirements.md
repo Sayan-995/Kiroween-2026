@@ -71,7 +71,7 @@ Out of scope for this feature: server-authoritative movement or hit checking (ch
 
 | Key | Default | Meaning |
 |---|---|---|
-| `poseHz` | 20 | Poses sent per second |
+| `poseHz` | 30 | Poses sent per second |
 | `interpolationDelayMs` | 100 | Remote players are drawn this far in the past |
 | `poseTimeoutMs` | 5000 | A remote player with no Pose for this long is hidden |
 | `serverPort` | 8787 | WebSocket port of the Match_Server |
@@ -184,11 +184,11 @@ Out of scope for this feature: server-authoritative movement or hit checking (ch
 
 #### Acceptance Criteria
 
-1. WHILE the local player is alive and connected, THE Client SHALL send a Pose over the ephemeral channel `poseHz` times per second (default 20). WHILE the local player is dead, THE Client SHALL stop sending Poses.
+1. WHILE the local player is alive and connected, THE Client SHALL send a Pose over the ephemeral channel `poseHz` times per second (default 30). WHILE the local player is dead, THE Client SHALL stop sending Poses.
 2. A Pose SHALL contain the Player_Id (set again by the server), a per-sender sequence number, the sender's time in milliseconds, the position of the feet, the velocity, yaw, pitch, `grounded`, `firing`, `reloading` and the `respawns` counter.
 3. THE Client SHALL treat every received message as untrusted. IF a message is not valid JSON of a known kind, has a missing or non-finite number, a position outside the map bounds plus a margin, or is larger than 512 bytes, THEN THE Client SHALL ignore it.
 4. THE Client SHALL keep a per-player buffer of the most recent Poses, ordered by sequence number, and SHALL drop a Pose that is older than the newest one it holds.
-5. THE Client SHALL draw a remote player at the interpolated state `interpolationDelayMs` (default 100 ms) in the past, between the two Poses around that time. WHEN no newer Pose exists, THE Client SHALL extrapolate with the velocity for at most 100 ms and then hold the last position.
+5. THE Client SHALL draw a remote player at the interpolated state at least `interpolationDelayMs` (default 100 ms) in the past, between the two Poses around that time, on a curve that uses both Poses' velocities. The delay SHALL grow with the measured Pose interval and arrival jitter (at most 250 ms) and SHALL change slowly. Poses SHALL be placed on the receiver's clock by a smoothed offset, and the drawn state SHALL be sampled at every drawn frame. WHEN no newer Pose exists, THE Client SHALL extrapolate with the velocity for at most 100 ms, easing to a stop, and SHALL close the gap to the next real Pose over about 90 ms instead of in one frame.
 6. WHEN a remote player's `respawns` counter changes between two Poses, THE Client SHALL NOT interpolate between them.
 7. WHEN a player is in the Match_State and no Pose has arrived yet, THE Client SHALL NOT draw it. WHEN no Pose has arrived for `poseTimeoutMs`, THE Client SHALL hide it again.
 8. WHEN a player leaves the Match_State, THE Client SHALL remove its Remote_Actor and free its buffers.

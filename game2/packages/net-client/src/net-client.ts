@@ -400,7 +400,7 @@ export function createNetClient(deps: NetClientDeps): MatchSession {
       if (now - lastPoseAt < 1000 / deps.net.poseHz - POSE_JITTER_MS) return;
       lastPoseAt = now;
       poseCounter += 1;
-      sync.sendEphemeral(poseMessage({ ...pose, seq: poseCounter }));
+      sync.sendEphemeral(poseMessage({ ...pose, sentAtMs: now, seq: poseCounter }));
     },
     sendShot(shot) {
       if (status === 'connected') sync.sendEphemeral(shotMessage(shot));

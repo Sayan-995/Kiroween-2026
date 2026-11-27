@@ -31,7 +31,7 @@ export interface MatchConfig {
   readonly ui: UiOptions;
 }
 
-export const DEFAULT_NET_OPTIONS: NetOptions = Object.freeze({ poseHz: 20, interpolationDelayMs: 100, poseTimeoutMs: 5000 });
+export const DEFAULT_NET_OPTIONS: NetOptions = Object.freeze({ poseHz: 30, interpolationDelayMs: 100, poseTimeoutMs: 5000 });
 export const DEFAULT_SERVER_OPTIONS: ServerOptions = Object.freeze({ host: '0.0.0.0', port: 8787, maxRooms: 64 });
 export const DEFAULT_UI_OPTIONS: UiOptions = Object.freeze({ enemyHealthBars: false });
 
