@@ -1137,7 +1137,8 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       miniMap.update(feet, rig.yaw);
       mode.onFrame(feet, deltaSeconds);
       if (scenery !== undefined) {
-        scenery.update(deltaSeconds, camera, feet);
+        // The snake moves under the surface, so no rings spread from it.
+        scenery.update(deltaSeconds, camera, feet, sim.form !== 'snake');
         // Characters appear and leave while playing, so look for new ones now and then.
         if (actors !== undefined && frameCount % 30 === 0) scenery.castShadowsFrom(actors.root);
       }

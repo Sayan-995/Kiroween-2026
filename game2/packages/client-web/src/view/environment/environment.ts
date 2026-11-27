@@ -97,7 +97,8 @@ export interface Environment {
   readonly ground: GroundMap;
   /** Where the trees stand. */
   readonly treeSites: readonly { readonly x: number; readonly z: number }[];
-  update(deltaSeconds: number, camera: Camera, feet: { readonly x: number; readonly y: number; readonly z: number }): void;
+  /** `wadeRipples` false leaves out the rings that spread from the feet while wading (a form that moves under the surface). */
+  update(deltaSeconds: number, camera: Camera, feet: { readonly x: number; readonly y: number; readonly z: number }, wadeRipples?: boolean): void;
   /** Lets characters and other moving things throw shadows. Safe to call repeatedly. */
   castShadowsFrom(root: Object3D): void;
   /** A bullet or other impact at a world point. Splashes if the point is on water. */
@@ -516,7 +517,7 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
     ground,
     treeSites: layout.sites,
     treesReady,
-    update(deltaSeconds, camera, feet): void {
+    update(deltaSeconds, camera, feet, wadeRipples = true): void {
       time.value += deltaSeconds;
       sky.setTime(time.value);
       sky.dome.position.copy(camera.position);
@@ -535,7 +536,7 @@ export async function createEnvironment(options: EnvironmentOptions): Promise<En
       lastFeetZ = feet.z;
       if (wading) {
         if (!wasWading && moved < 5) waterEffects.splash(feet.x, waterSample.height, feet.z);
-        else if (moved > 0.01 && time.value >= nextWadeRipple && moved < 5) {
+        else if (wadeRipples && moved > 0.01 && time.value >= nextWadeRipple && moved < 5) {
           waterEffects.ripple(feet.x, waterSample.height, feet.z, 2.4, 0.6);
           nextWadeRipple = time.value + 0.42;
         }
