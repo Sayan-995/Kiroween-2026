@@ -46,9 +46,9 @@ const transformTexture = join(assetsRoot, 'Transformation', 'textures', 'texture
 const transformTarget = join(publicAssets, 'transform');
 // GPU-compressed (KTX2) copies of the textures are made next to the plain ones, see config/texture-compression.json.
 const textureConfigPath = join(game2, 'config', 'texture-compression.json');
-// Kong (game2/king-kong-2005): the FBX names its pictures by absolute paths, some missing, so the client builds the
+// Kong (assets/animals/Kong): the FBX names its pictures by absolute paths, some missing, so the client builds the
 // materials itself from these pictures. They are renamed so that the compression step tells normal maps from colour.
-const kongSource = join(game2, 'king-kong-2005');
+const kongSource = join(assetsRoot, 'animals', 'Kong');
 const kongModel = join(kongSource, 'source', 'Kong.fbx');
 const kongClips: readonly string[] = ['Orc Idle.fbx', 'Mutant Walking.fbx', 'Running.fbx', 'Unarmed Turn Right 90.fbx', 'Mutant Jump Attack.fbx'];
 const kongMaps: Readonly<Record<string, string>> = {

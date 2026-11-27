@@ -126,8 +126,21 @@ if (-not $SkipClient) {
   }
   Write-Host "Server address baked into the client: $wss"
 
+  # The prepared assets are generated and git-ignored, so after a pull they can lack new files (a new sound or form icon).
+  # The site answers a missing file with its HTML page, which then fails to decode in the game, so the assets are
+  # prepared again whenever a source file under <repo>/assets or game2/config is newer than the last prepare.
   $packs = Join-Path $Game2 'packages/client-web/public/asset-packs.json'
-  if ($PrepareAssets -or -not (Test-Path $packs)) {
+  $stale = $false
+  if (Test-Path $packs) {
+    $preparedAt = (Get-Item $packs).LastWriteTimeUtc
+    $newer = Get-ChildItem (Join-Path $Repo 'assets'), (Join-Path $Game2 'config') -Recurse -File |
+      Where-Object { $_.LastWriteTimeUtc -gt $preparedAt } | Select-Object -First 1
+    if ($null -ne $newer) {
+      $stale = $true
+      Write-Host "Source asset $($newer.FullName) is newer than the prepared assets; preparing them again."
+    }
+  }
+  if ($PrepareAssets -or $stale -or -not (Test-Path $packs)) {
     Step 'Prepare terrain assets'
     Run $Game2 { pnpm assets:prepare }
   }

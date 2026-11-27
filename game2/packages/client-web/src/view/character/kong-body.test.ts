@@ -12,7 +12,7 @@ const stubElement = (): unknown => ({ style: {}, addEventListener() {}, removeEv
 Object.assign(globalThis, { self: globalThis, document: { createElementNS: stubElement, createElement: stubElement } });
 
 const parse = (path: string): Object3D => {
-  const bytes = readFileSync(new URL(`../../../../../king-kong-2005/${path}`, import.meta.url));
+  const bytes = readFileSync(new URL(`../../../../../../assets/animals/Kong/${path}`, import.meta.url));
   return new FBXLoader().parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer, '');
 };
 const clipOf = (file: string): AnimationClip => {
