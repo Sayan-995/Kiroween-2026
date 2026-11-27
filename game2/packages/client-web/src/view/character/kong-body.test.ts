@@ -4,7 +4,7 @@ import type { AnimationClip, Object3D } from 'three';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { describe, expect, it } from 'vitest';
-import { JUMP_CLIP, chooseKongClip, crossesFootfall, leapTimeInAir, measureIdle } from './kong-body.js';
+import { HOP_CLIP, JUMP_CLIP, chooseKongClip, crossesFootfall, leapTimeInAir, measureIdle } from './kong-body.js';
 import { inPlace, mirrorClip, mirrorName, skeletonOf, withoutLift, withoutTurn } from './kong-clips.js';
 
 // FBXLoader asks for a canvas only to decode embedded pictures; the model has none it needs here.
@@ -79,6 +79,15 @@ describe('Kong clips', () => {
     const jump = withoutLift(inPlace(clipOf('Mutant Jump Attack.fbx'), 'jump'), skeleton, 'jump', { takeoff: 0.45, touchdown: 1.63 });
     const ground = at(skeleton, jump, 0, lowestToe);
     for (const time of [0.8, 1.0, 1.3]) expect(Math.abs(at(skeleton, jump, time / jump.duration, lowestToe) - ground)).toBeLessThan(0.1);
+  });
+  it('takes the height out of the plain forward jump, whose feet leave the ground inside its air window', { timeout: 30_000 }, () => {
+    const raw = inPlace(clipOf('Forward Jump.fbx'), 'raw');
+    const ground = at(skeleton, raw, 0, lowestToe);
+    // The toes are well off the ground at the top of the hop, and back on it after touchdown.
+    expect(at(skeleton, raw, 1.0 / raw.duration, lowestToe) - ground).toBeGreaterThan(0.3);
+    expect(Math.abs(at(skeleton, raw, (HOP_CLIP.standing + 0.1) / raw.duration, lowestToe) - ground)).toBeLessThan(0.05);
+    const hop = withoutLift(raw, skeleton, 'hop', HOP_CLIP);
+    for (const time of [0.9, 1.0, 1.1]) expect(Math.abs(at(skeleton, hop, time / hop.duration, lowestToe) - ground)).toBeLessThan(0.1);
   });
 });
 
