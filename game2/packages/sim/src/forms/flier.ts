@@ -12,7 +12,7 @@ const RAY_LIFT = 0.3;
 /** Share of the landing at which the feet touch the ground (the landing clip touches at about this point). */
 const TOUCHDOWN_SHARE = 0.68;
 /** The weakest dive is bent down to at least this angle below the horizontal. */
-const MIN_DIVE_ANGLE = 15 * DEG;
+export const MIN_DIVE_ANGLE = 15 * DEG;
 /** A speed below this counts as hovering. */
 const HOVER_SPEED = 0.5;
 /** An aimed dive has arrived when it is this close to its marker. */
