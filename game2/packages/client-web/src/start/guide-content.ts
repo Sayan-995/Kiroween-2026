@@ -82,7 +82,7 @@ export const GUIDE_STAGES: readonly GuideStage[] = Object.freeze([
     steps: [
       { keys: ['Space', 'Shift'], mouse: 'left', title: 'Eagle', text: 'Space takes off, Shift glides, a left click dives onto a target below.', scene: 'eagle' },
       { keys: ['Space'], mouse: 'left', hold: true, title: 'Snake', text: 'Space jumps. Hold left click, turn with the mouse and push it up or down to move the bite ring, keep moving with W A S D, let go to strike. The venom keeps hurting.', scene: 'snake' },
-      { keys: ['Space', 'W', 'A', 'S', 'D'], hold: true, title: 'Kong', text: 'Tap Space to jump. Hold Space and aim the leap with W A S D, let go to leap and slam the ground.', scene: 'kong' },
+      { keys: ['Space'], mouse: 'left', hold: true, title: 'Kong', text: 'Space jumps. Hold left click to aim the leap: turn with the mouse and push it up or down to move the landing ring, keep moving with W A S D, let go to leap and slam the ground.', scene: 'kong' },
     ],
   },
   {
