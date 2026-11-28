@@ -61,6 +61,8 @@ export interface FormedPlayerSim extends PlayerSim {
   /** Ends a running dive, for example after it hit something. */
   endDive(): void;
   readonly biteCooldown: { readonly ticksLeft: number; readonly ticksTotal: number };
+  /** The aimed leap's cooldown (Kong): a new leap can be aimed only once it is 0. */
+  readonly leapCooldown: { readonly ticksLeft: number; readonly ticksTotal: number };
   /** True while the lunge of a bite runs. */
   readonly biteActive: boolean;
   /** Horizontal direction of a bite that can still hit; undefined otherwise. */
@@ -97,13 +99,15 @@ export function createFormedPlayerSim(deps: FormedPlayerSimDeps): FormedPlayerSi
   const lockTicks = Math.round(registry.transform.lockSeconds * hz);
   const biteConfig = registry.bite();
   const biteCooldown: Cooldown | undefined = biteConfig === undefined ? undefined : createCooldown(Math.round(biteConfig.cooldownSeconds * hz));
+  const leapConfig = registry.leap();
+  const leapCooldown: Cooldown | undefined = leapConfig === undefined ? undefined : createCooldown(Math.round((leapConfig.cooldownSeconds ?? 0) * hz));
 
   const locomotions = new Map<FormId, Locomotion>();
   const locomotionOf = (id: FormId, spawn: Vec3): Locomotion => {
     let found = locomotions.get(id);
     if (found === undefined) {
       const spec = registry.spec(id);
-      const parts: LocomotionDeps = { world, bounds, spec, spawn, cooldown, biteCooldown, owner: deps.owner };
+      const parts: LocomotionDeps = { world, bounds, spec, spawn, cooldown, biteCooldown, leapCooldown, owner: deps.owner };
       found = spec.locomotion === 'flier' ? createFlier(parts) : createWalker(parts);
       locomotions.set(id, found);
     }
@@ -216,6 +220,14 @@ export function createFormedPlayerSim(deps: FormedPlayerSimDeps): FormedPlayerSi
         return biteCooldown?.ticksTotal ?? 0;
       },
     },
+    leapCooldown: {
+      get ticksLeft(): number {
+        return leapCooldown?.ticksLeft ?? 0;
+      },
+      get ticksTotal(): number {
+        return leapCooldown?.ticksTotal ?? 0;
+      },
+    },
     get biteActive(): boolean {
       return active.biteActive;
     },
@@ -231,6 +243,7 @@ export function createFormedPlayerSim(deps: FormedPlayerSimDeps): FormedPlayerSi
     step(input: InputFrame): PlayerState {
       cooldown?.tick();
       biteCooldown?.tick();
+      leapCooldown?.tick();
       if (input.transform) lastResult = transform();
       let frame = input;
       if (lockLeft > 0) {

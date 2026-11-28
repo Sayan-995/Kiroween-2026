@@ -1246,7 +1246,9 @@ export async function startGame(deps: GameDeps): Promise<GameHandle | undefined>
       });
 
       // The ring in the badge: full when the form's attack is ready, empty right after it, filling again with the cooldown.
-      const attackCooldown = view.dive !== undefined && mode.formAttacks ? sim.diveCooldown : view.bite !== undefined ? sim.biteCooldown : undefined;
+      // Kong's leap is movement, so its ring shows even where form attacks are off (the leap still waits for its cooldown).
+      const attackCooldown =
+        view.dive !== undefined && mode.formAttacks ? sim.diveCooldown : view.bite !== undefined ? sim.biteCooldown : view.jumpCharge !== undefined ? sim.leapCooldown : undefined;
       playerPanel.setAttackMeter(attackCooldown === undefined ? undefined : attackCooldown.ticksTotal > 0 ? 1 - attackCooldown.ticksLeft / attackCooldown.ticksTotal : 1);
       // The ring shows where the aimed bite lands, only while left click is held to aim it: red when a character is in reach.
       const aimingBite = view.bite !== undefined && !controlsLocked && !sim.transforming && sim.biteAim !== undefined;

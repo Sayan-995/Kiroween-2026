@@ -112,7 +112,7 @@
       "locomotion": "walker",
       "keyHint": "WASD move  Shift run  Hold LMB + mouse aim leap, release to leap",
       "canJump": false,
-      "jumpCharge": { "windupSeconds": 0.45, "minForwardSpeed": 8, "minJumpHeight": 5, "maxForwardSpeed": 16, "maxJumpHeight": 9, "landSeconds": 1.1 },
+      "jumpCharge": { "windupSeconds": 0.45, "minForwardSpeed": 8, "minJumpHeight": 5, "maxForwardSpeed": 16, "maxJumpHeight": 9, "landSeconds": 1.1, "cooldownSeconds": 10 },
       "slam": { "damage": 50, "radius": 5 },
       "asset": { "folder": "kong", "model": "Kong.fbx", "icon": "kong-head.svg" },
       "hitbox": { "bodyRadius": 0.55, "bodyBottom": 0, "bodyTop": 1.7, "headCenter": 1.95, "headRadius": 0.28 },

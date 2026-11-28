@@ -2,7 +2,7 @@ import { SOLDIER_FORM } from '@game2/contracts';
 import type { FormId, MovementConfig } from '@game2/contracts';
 import type { ActorHitbox } from '../hit-test.js';
 import { createSoldierSpec, DEFAULT_TRANSFORM_SETTINGS } from './form-spec.js';
-import type { BiteConfig, DiveConfig, FormSpec, FormsConfig, TransformSettings } from './form-spec.js';
+import type { BiteConfig, DiveConfig, FormSpec, FormsConfig, JumpChargeConfig, TransformSettings } from './form-spec.js';
 
 /**
  * The table of forms. It is the only place that lists form ids: movement, view, camera and HUD code ask it
@@ -22,6 +22,8 @@ export interface FormRegistry {
   dive(): DiveConfig | undefined;
   /** The bite of the first form that has one (its cooldown is one per player, shared by every form). */
   bite(): BiteConfig | undefined;
+  /** The aimed leap of the first form that has one (its cooldown is one per player, shared by every form). */
+  leap(): JumpChargeConfig | undefined;
 }
 
 export function createFormRegistry(config?: FormsConfig, soldierGround?: MovementConfig): FormRegistry {
@@ -31,6 +33,7 @@ export function createFormRegistry(config?: FormsConfig, soldierGround?: Movemen
   const order = forms.map((form) => form.id);
   const dive = forms.find((form) => form.dive !== undefined)?.dive;
   const bite = forms.find((form) => form.bite !== undefined)?.bite;
+  const leap = forms.find((form) => form.jumpCharge !== undefined)?.jumpCharge;
 
   return {
     transform: config?.transform ?? DEFAULT_TRANSFORM_SETTINGS,
@@ -56,5 +59,6 @@ export function createFormRegistry(config?: FormsConfig, soldierGround?: Movemen
     },
     dive: () => dive,
     bite: () => bite,
+    leap: () => leap,
   };
 }

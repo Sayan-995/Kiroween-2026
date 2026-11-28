@@ -48,6 +48,8 @@ export interface LocomotionDeps {
   readonly cooldown: Cooldown | undefined;
   /** The bite cooldown of this player, shared by every form. */
   readonly biteCooldown?: Cooldown | undefined;
+  /** The aimed-leap cooldown of this player, shared by every form. */
+  readonly leapCooldown?: Cooldown | undefined;
   /** Whose body this is (an actor id); the physics lets a character pass through its own obstacle. */
   readonly owner?: string | undefined;
 }
