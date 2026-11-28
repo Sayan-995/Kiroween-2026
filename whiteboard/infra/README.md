@@ -1,89 +1,41 @@
-# Deploying Whiteboard SyncEngine Server to AWS
+# Deploying Whiteboard to AWS EC2
 
-This Terraform configuration provisions an **Amazon ECR repository** and an **AWS App Runner** service.
-AWS App Runner provides:
-- Fully managed container execution without complex VPC or NAT Gateway costs.
-- Native, automatic **HTTPS / WSS (Secure WebSocket)** public endpoint.
-- Zero manual SSL certificate configuration.
+This Terraform configuration provisions an **Amazon EC2 instance** running Amazon Linux 2023 with:
+- **Node.js 24 LTS** + `whiteboard.service` (`systemd`) running the SyncEngine WebSocket server on port `8080`.
+- **Caddy v2** (`caddy.service`) serving the built Vite React SPA (including `/wasm/` and `/models/` for Air Mode), terminating **automatic Let's Encrypt HTTPS / WSS** via `<ec2-ip>.sslip.io`, and proxying WebSocket upgrades on `/` to `127.0.0.1:8080`.
+- **Elastic IP association** (`eip_allocation_id`) attaching your Elastic IP so the public IPv4 and `.sslip.io` URL stay permanent across Stop/Start or replacement.
+- An **S3 deployment bucket** storing release bundles and an **IAM Instance Profile** with SSM Session Manager + scoped S3 read access.
 
 ---
 
 ## Prerequisites
 
-1. **AWS CLI** installed and authenticated (`aws configure`).
+1. **AWS CLI** authenticated (`aws login` or `aws configure`).
 2. **Terraform** (`>= 1.5.0`) installed.
-3. **Docker** installed and running.
+3. **Node.js 20+** and **pnpm** installed locally.
 
 ---
 
-## Deployment Steps
+## One-Command Deploy
 
-Run all commands from the **repository root** unless specified otherwise.
-
-### 1. Initialize Terraform & Create the ECR Repository
-
-```bash
-cd whiteboard/infra
-terraform init
-terraform apply -target=aws_ecr_repository.whiteboard -target=aws_ecr_lifecycle_policy.whiteboard -target=aws_iam_role.apprunner_ecr_access -target=aws_iam_role_policy_attachment.apprunner_ecr_access -auto-approve
-cd ../..
-```
-
-Print your ECR repository URL:
-```bash
-$ECR_REPO = (terraform -chdir=whiteboard/infra output -raw ecr_repository_url)
-echo $ECR_REPO
-```
-
----
-
-### 2. Build and Push the Container Image to ECR
-
-Log in to Amazon ECR:
-```bash
-aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin $ECR_REPO
-```
-
-Build the container image from the repository root:
-```bash
-docker build -f whiteboard/Dockerfile -t "${ECR_REPO}:latest" -t "${ECR_REPO}:1.0.0" .
-```
-
-Push to Amazon ECR:
-```bash
-docker push "${ECR_REPO}:latest"
-docker push "${ECR_REPO}:1.0.0"
-```
-
----
-
-### 3. Deploy the AWS App Runner Service
-
-Apply the full Terraform plan to provision the App Runner service:
-
-```bash
-cd whiteboard/infra
-terraform apply -auto-approve
-```
-
-When finished, Terraform will print your public WebSocket URL:
-```bash
-Outputs:
-server_wss_url = "wss://<service-id>.us-east-1.awsapprunner.com"
-```
-
----
-
-### 4. Connect the Cloudflare Frontend
-
-Bake this new AWS server URL into the Cloudflare frontend build:
+From the repository root:
 
 ```powershell
-$env:VITE_WS_URL = (terraform -chdir=whiteboard/infra output -raw server_wss_url)
-pnpm --filter @syncengine/whiteboard exec vite build
-Remove-Item Env:VITE_WS_URL
-
-cd whiteboard
-npx --yes wrangler@4.166.0 pages deploy dist --project-name kiroween-whiteboard --branch main "--commit-dirty=true"
-cd ..
+.\whiteboard\infra\deploy.ps1
 ```
+
+What it does:
+1. Compiles `@syncengine/*` and the Whiteboard backend (`tsc -b` -> `whiteboard/dist/`).
+2. Builds the Whiteboard React UI (`vite build --outDir dist-web` -> `whiteboard/dist-web/`).
+3. Packages the runtime bundle into `whiteboard/infra/.build/whiteboard-bundle.tar.gz`.
+4. Exports short-lived AWS credentials (supports `aws login`), runs `terraform apply -auto-approve` (attaching `eip_allocation_id`), and refreshes the running EC2 instance + Caddy TLS config via SSM without changing the Elastic IP.
+5. Prints `app_url` (`https://<ip>.sslip.io`), `server_wss_url` (`wss://<ip>.sslip.io`), `ec2_instance_id`, and `ec2_public_ip`.
+
+---
+
+## Tear Down
+
+```powershell
+terraform -chdir=whiteboard/infra destroy -auto-approve
+```
+*(Detaches the Elastic IP association without deleting a pre-existing Elastic IP allocation passed via `eip_allocation_id`.)*
