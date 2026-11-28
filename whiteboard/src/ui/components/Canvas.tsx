@@ -247,6 +247,10 @@ export const Canvas: React.FC<CanvasProps> = ({
     setPanStart({ x: e.clientX - pan.x, y: e.clientY - pan.y });
   };
 
+  // Shapes as drawn now: confirmed state with this person's not-yet-confirmed changes on top.
+  const shown: Record<string, Shape> = { ...state.shapes };
+  for (const entry of pending) for (const s of entry.shapes) shown[s.id] = s;
+
   // ---- Eraser handling ----------------------------------------------------------------------------------------
 
   const eraseAtPoint = useCallback(
@@ -255,9 +259,10 @@ export const Canvas: React.FC<CanvasProps> = ({
       const hitRadius = Math.max(14, 16 / zoom);
       const shapesToDelete: string[] = [];
 
-      for (const shape of Object.values(state.shapes)) {
+      // Shapes still waiting for the server are drawn, so the eraser must hit them too.
+      for (const shape of Object.values(shown)) {
         if (erasedIdsInStroke.current.has(shape.id)) continue;
-        if (hitTestShape(shape, pos, hitRadius, state.shapes)) {
+        if (hitTestShape(shape, pos, hitRadius, shown)) {
           shapesToDelete.push(shape.id);
         }
       }
@@ -266,7 +271,7 @@ export const Canvas: React.FC<CanvasProps> = ({
 
       const allGone = new Set(shapesToDelete);
       // Clean up connectors whose ends are deleted
-      for (const s of Object.values(state.shapes)) {
+      for (const s of Object.values(shown)) {
         if (s.kind === "connector" && (allGone.has(s.fromShapeId) || allGone.has(s.toShapeId))) {
           allGone.add(s.id);
         }
@@ -278,7 +283,7 @@ export const Canvas: React.FC<CanvasProps> = ({
       }
       onSelect(selectedIds.filter((id) => !allGone.has(id)));
     },
-    [client, onSelect, readOnly, selectedIds, state.shapes, zoom],
+    [client, onSelect, readOnly, selectedIds, shown, zoom],
   );
 
   // ---- Text editing -------------------------------------------------------------------------------------------
@@ -395,6 +400,14 @@ export const Canvas: React.FC<CanvasProps> = ({
 
   // Pointer Move
   const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    // No button is down, so the release was missed (for example a press and release dispatched in one task): finish
+    // it now instead of letting hover draw or drag. An arrow waiting for its second click is not a press.
+    const pressing = isPanning || isErasingRef.current || penStroke || resizing || creating || marquee || dragging;
+    if (e.buttons === 0 && pressing && !connecting) {
+      void handlePointerUp(e);
+      return;
+    }
+
     if (isPanning) {
       setPan({
         x: e.clientX - panStart.x,
@@ -734,8 +747,6 @@ export const Canvas: React.FC<CanvasProps> = ({
 
   // Shapes as drawn now: local drag offset and resize box applied before the server confirms them.
   const dragged = new Set(dragging?.ids ?? []);
-  const shown: Record<string, Shape> = { ...state.shapes };
-  for (const entry of pending) for (const s of entry.shapes) shown[s.id] = s;
   const renderShapes = Object.values(shown).map((s) => {
     if (dragging && dragged.has(s.id)) return { ...s, x: s.x + dragging.offset.x, y: s.y + dragging.offset.y };
     if (resizing && resizing.shapeId === s.id && s.kind !== "connector") return { ...s, ...resizing.currentBox };
