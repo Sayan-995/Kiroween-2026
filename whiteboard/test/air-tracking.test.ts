@@ -1,25 +1,21 @@
 import { describe, expect, it, vi } from "vitest";
+import type { Landmark } from "../src/ui/air/air-math.js";
 import {
   LANDMARK_INDEX,
-  Landmark,
   applyAdaptiveEma,
   applyEma,
-  calculateIndexMiddleDistance,
   calculateNormalizedPinch,
   clamp,
+  classifyPose,
   euclideanDistance,
   evaluatePinchHysteresis,
   getExtendedFingers,
-  isOpenPalmGesture,
-  isPointingGesture,
-  isRockSignGesture,
+  getPinchPoint,
   isFistGesture,
-  isFourFingersGesture,
-  isThreeFingersGesture,
-  isTwoFingersGesture,
-  isThumbsUpGesture,
+  isOpenPalmGesture,
   mapLandmarkToScreen,
   CursorStabilizer,
+  PoseFilter,
 } from "../src/ui/air/air-math.js";
 import { AirPointerDispatcher } from "../src/ui/air/air-dispatcher.js";
 
@@ -39,6 +35,27 @@ function createMockHand(
   return landmarks;
 }
 
+/** An upright right hand: wrist at the bottom, knuckles at y 0.6, fingertips higher when extended. */
+function hand(opts: { curled?: boolean; thumb?: { x: number; y: number }; indexTip?: { x: number; y: number } }): Landmark[] {
+  const lm: Landmark[] = new Array(21).fill(null).map(() => ({ x: 0.5, y: 0.5 }));
+  lm[LANDMARK_INDEX.WRIST] = { x: 0.5, y: 0.9 };
+  lm[LANDMARK_INDEX.THUMB_MCP] = { x: 0.4, y: 0.75 };
+  const fingers = [
+    [LANDMARK_INDEX.INDEX_MCP, LANDMARK_INDEX.INDEX_PIP, LANDMARK_INDEX.INDEX_TIP, 0.44],
+    [LANDMARK_INDEX.MIDDLE_MCP, LANDMARK_INDEX.MIDDLE_PIP, LANDMARK_INDEX.MIDDLE_TIP, 0.5],
+    [LANDMARK_INDEX.RING_MCP, LANDMARK_INDEX.RING_PIP, LANDMARK_INDEX.RING_TIP, 0.56],
+    [LANDMARK_INDEX.PINKY_MCP, LANDMARK_INDEX.PINKY_PIP, LANDMARK_INDEX.PINKY_TIP, 0.62],
+  ] as const;
+  for (const [mcp, pip, tip, x] of fingers) {
+    lm[mcp] = { x, y: 0.6 };
+    lm[pip] = { x, y: 0.5 };
+    lm[tip] = opts.curled ? { x, y: 0.72 } : { x, y: 0.3 };
+  }
+  lm[LANDMARK_INDEX.THUMB_TIP] = opts.thumb ?? (opts.curled ? { x: 0.48, y: 0.68 } : { x: 0.22, y: 0.6 });
+  if (opts.indexTip) lm[LANDMARK_INDEX.INDEX_TIP] = opts.indexTip;
+  return lm;
+}
+
 describe("Air Tracking Math & Gestures", () => {
   it("clamps values within bounds", () => {
     expect(clamp(5, 0, 10)).toBe(5);
@@ -51,376 +68,213 @@ describe("Air Tracking Math & Gestures", () => {
   });
 
   it("calculates normalized pinch distance invariant to hand distance from camera", () => {
-    const hand1 = createMockHand(
-      { x: 0.5, y: 0.4 },
-      { x: 0.52, y: 0.41 },
-      { x: 0.5, y: 0.8 },
-      { x: 0.5, y: 0.5 },
-    );
-
-    const hand2 = createMockHand(
-      { x: 0.5, y: 0.4 },
-      { x: 0.54, y: 0.42 },
-      { x: 0.5, y: 0.8 },
-      { x: 0.5, y: 0.2 }, // 2x span
-    );
-
+    const hand1 = createMockHand({ x: 0.5, y: 0.4 }, { x: 0.52, y: 0.41 }, { x: 0.5, y: 0.8 }, { x: 0.5, y: 0.5 });
+    const hand2 = createMockHand({ x: 0.5, y: 0.4 }, { x: 0.54, y: 0.42 }, { x: 0.5, y: 0.8 }, { x: 0.5, y: 0.2 }); // 2x span
     const pinch1 = calculateNormalizedPinch(hand1);
     const pinch2 = calculateNormalizedPinch(hand2);
-
     expect(pinch1.distance).toBeCloseTo(pinch2.distance, 4);
     expect(pinch1.distance).toBeLessThan(0.2); // Pinched
   });
 
-  it("detects finger-count gestures (two, three, four, five, point)", () => {
-    const mk = (thumb: boolean, index: boolean, middle: boolean, ring: boolean, pinky: boolean) => ({
-      thumb,
-      index,
-      middle,
-      ring,
-      pinky,
-      extendedCount:
-        (thumb ? 1 : 0) + (index ? 1 : 0) + (middle ? 1 : 0) + (ring ? 1 : 0) + (pinky ? 1 : 0),
-    });
-
-    // 1 finger: index only -> click
-    const one = mk(false, true, false, false, false);
-    expect(isPointingGesture(one)).toBe(true);
-
-    // 2 fingers: index + middle -> hover
-    const two = mk(false, true, true, false, false);
-    expect(isTwoFingersGesture(two)).toBe(true);
-
-    // 3 fingers: index + middle + ring -> drag
-    const three = mk(false, true, true, true, false);
-    expect(isThreeFingersGesture(three)).toBe(true);
-
-    // 4 fingers: index + middle + ring + pinky (no thumb) -> free movement
-    const four = mk(false, true, true, true, true);
-    expect(isFourFingersGesture(four)).toBe(true);
-
-    // 5 fingers: all -> pan
-    const five = mk(true, true, true, true, true);
-    expect(isOpenPalmGesture(five)).toBe(true);
-
-    // 4 fingers must NOT be confused with open palm (strict 5-finger pan)
-    expect(isOpenPalmGesture(four)).toBe(false);
-
-    // 3 fingers must not trigger 4-finger or two-finger
-    expect(isFourFingersGesture(three)).toBe(false);
-    expect(isTwoFingersGesture(three)).toBe(false);
-
-    // 2 fingers must not trigger three-finger
-    expect(isThreeFingersGesture(two)).toBe(false);
+  it("counts depth in the pinch distance, so tips apart in depth do not pinch", () => {
+    const flat = createMockHand({ x: 0.5, y: 0.4, z: 0 } as Landmark, { x: 0.52, y: 0.41, z: 0 } as Landmark);
+    const deep = createMockHand({ x: 0.5, y: 0.4, z: 0 } as Landmark, { x: 0.52, y: 0.41, z: 0.15 } as Landmark);
+    expect(calculateNormalizedPinch(flat).distance).toBeLessThan(0.24);
+    expect(calculateNormalizedPinch(deep).distance).toBeGreaterThan(0.36);
   });
 
   it("evaluates pinch with hysteresis to prevent flicker", () => {
     let isPinched = false;
     isPinched = evaluatePinchHysteresis(0.32, isPinched);
     expect(isPinched).toBe(false);
-
-    isPinched = evaluatePinchHysteresis(0.20, isPinched);
+    isPinched = evaluatePinchHysteresis(0.2, isPinched);
     expect(isPinched).toBe(true);
-
     isPinched = evaluatePinchHysteresis(0.33, isPinched);
     expect(isPinched).toBe(true);
-
     isPinched = evaluatePinchHysteresis(0.42, isPinched);
     expect(isPinched).toBe(false);
   });
 
-  it("detects extended finger states and gestures (palm, fist, thumbs up)", () => {
-    const wrist = { x: 0.5, y: 0.9 };
-    // Open palm: all tips far from wrist
-    const openHand: Landmark[] = new Array(21).fill(null).map(() => ({ x: 0.5, y: 0.5 }));
-    openHand[LANDMARK_INDEX.WRIST] = wrist;
-    openHand[LANDMARK_INDEX.THUMB_MCP] = { x: 0.4, y: 0.7 };
-    openHand[LANDMARK_INDEX.THUMB_IP] = { x: 0.35, y: 0.65 };
-    openHand[LANDMARK_INDEX.THUMB_TIP] = { x: 0.25, y: 0.55 };
-    openHand[LANDMARK_INDEX.PINKY_MCP] = { x: 0.6, y: 0.65 };
-
-    openHand[LANDMARK_INDEX.INDEX_PIP] = { x: 0.45, y: 0.55 };
-    openHand[LANDMARK_INDEX.INDEX_TIP] = { x: 0.45, y: 0.2 }; // Far from wrist
-
-    openHand[LANDMARK_INDEX.MIDDLE_PIP] = { x: 0.5, y: 0.55 };
-    openHand[LANDMARK_INDEX.MIDDLE_TIP] = { x: 0.5, y: 0.15 };
-
-    openHand[LANDMARK_INDEX.RING_PIP] = { x: 0.55, y: 0.55 };
-    openHand[LANDMARK_INDEX.RING_TIP] = { x: 0.55, y: 0.2 };
-
-    openHand[LANDMARK_INDEX.PINKY_PIP] = { x: 0.6, y: 0.6 };
-    openHand[LANDMARK_INDEX.PINKY_TIP] = { x: 0.6, y: 0.25 };
-
-    const fingers = getExtendedFingers(openHand);
-    expect(isOpenPalmGesture(fingers)).toBe(true);
-    expect(isFistGesture(fingers)).toBe(false);
-
-    // Closed fist: all tips close to palm/wrist
-    const fistHand: Landmark[] = new Array(21).fill(null).map(() => ({ x: 0.5, y: 0.5 }));
-    fistHand[LANDMARK_INDEX.WRIST] = wrist;
-    fistHand[LANDMARK_INDEX.THUMB_MCP] = { x: 0.4, y: 0.7 };
-    fistHand[LANDMARK_INDEX.THUMB_IP] = { x: 0.4, y: 0.65 };
-    fistHand[LANDMARK_INDEX.THUMB_TIP] = { x: 0.42, y: 0.65 }; // Tucked
-    fistHand[LANDMARK_INDEX.PINKY_MCP] = { x: 0.6, y: 0.65 };
-
-    fistHand[LANDMARK_INDEX.INDEX_PIP] = { x: 0.45, y: 0.55 };
-    fistHand[LANDMARK_INDEX.INDEX_TIP] = { x: 0.45, y: 0.6 }; // Curled down
-
-    fistHand[LANDMARK_INDEX.MIDDLE_PIP] = { x: 0.5, y: 0.55 };
-    fistHand[LANDMARK_INDEX.MIDDLE_TIP] = { x: 0.5, y: 0.6 };
-
-    fistHand[LANDMARK_INDEX.RING_PIP] = { x: 0.55, y: 0.55 };
-    fistHand[LANDMARK_INDEX.RING_TIP] = { x: 0.55, y: 0.6 };
-
-    fistHand[LANDMARK_INDEX.PINKY_PIP] = { x: 0.6, y: 0.6 };
-    fistHand[LANDMARK_INDEX.PINKY_TIP] = { x: 0.6, y: 0.62 };
-
-    const fistFingers = getExtendedFingers(fistHand);
-    expect(isFistGesture(fistFingers)).toBe(true);
-    expect(isOpenPalmGesture(fistFingers)).toBe(false);
+  it("tells an open palm from a fist", () => {
+    const open = hand({});
+    expect(isOpenPalmGesture(getExtendedFingers(open))).toBe(true);
+    expect(isFistGesture(open)).toBe(false);
+    const fist = hand({ curled: true });
+    expect(isFistGesture(fist)).toBe(true);
+    expect(isOpenPalmGesture(getExtendedFingers(fist))).toBe(false);
   });
 
-  it("stabilizer dampens micro-tremors and freezes cursor briefly on pinch contact", () => {
-    const stabilizer = new CursorStabilizer(4.0);
+  it("classifies poses: palm pans, fist pauses even with thumb on the index, a pinch presses, else hover", () => {
+    expect(classifyPose(hand({}), false).pose).toBe("pan");
+    // Fist: the thumb lies right on the curled index, which must not read as a pinch.
+    const fist = hand({ curled: true, thumb: { x: 0.45, y: 0.71 } });
+    expect(classifyPose(fist, false).pose).toBe("pause");
+    // Pinch: index tip meets the thumb tip well past the knuckle.
+    const pinch = hand({ indexTip: { x: 0.4, y: 0.42 }, thumb: { x: 0.41, y: 0.43 } });
+    expect(classifyPose(pinch, false).pose).toBe("pinch");
+    // Index up, thumb tucked: neither pinch nor palm.
+    const point = hand({ thumb: { x: 0.52, y: 0.65 } });
+    expect(classifyPose(point, false).pose).toBe("hover");
+  });
 
-    // Initial position
-    stabilizer.filter(100, 100, 0.033, false);
+  it("keeps a pinch through the hysteresis band and releases beyond it", () => {
+    // Tip gap of 0.09 over a palm span of ~0.3: ~0.3, between engage (0.24) and release (0.36).
+    const between = hand({ indexTip: { x: 0.4, y: 0.42 }, thumb: { x: 0.31, y: 0.42 } });
+    expect(classifyPose(between, false).pose).not.toBe("pinch");
+    expect(classifyPose(between, true).pose).toBe("pinch");
+  });
 
-    // Micro tremor without pinch (dampened)
-    const tremored = stabilizer.filter(102, 102, 0.033, false);
-    expect(Math.abs(tremored.x - 100)).toBeLessThan(1.0);
+  it("switches pose only after it holds for its confirm frames", () => {
+    const filter = new PoseFilter({ hover: 2, pinch: 2, pan: 6, pause: 3 });
+    expect(filter.update("hover")).toEqual({ pose: "hover", settling: false });
+    // One misread frame changes nothing
+    expect(filter.update("pinch")).toEqual({ pose: "hover", settling: true });
+    expect(filter.update("hover")).toEqual({ pose: "hover", settling: false });
+    // Two frames confirm the pinch
+    filter.update("pinch");
+    expect(filter.update("pinch")).toEqual({ pose: "pinch", settling: false });
+    // A one-frame dropout does not release it
+    expect(filter.update("hover")).toEqual({ pose: "pinch", settling: true });
+    expect(filter.update("pinch")).toEqual({ pose: "pinch", settling: false });
+    // Pan needs six frames
+    for (let i = 0; i < 5; i++) expect(filter.update("pan").pose).toBe("pinch");
+    expect(filter.update("pan").pose).toBe("pan");
+  });
 
-    // Pinch engagement: freezes coordinate to contact anchor
-    const pinched = stabilizer.filter(104, 104, 0.033, true);
-    expect(pinched.x).toBeCloseTo(tremored.x, 0.1);
+  it("puts the cursor halfway between thumb and index tips", () => {
+    const lm = createMockHand({ x: 0.4, y: 0.5 }, { x: 0.5, y: 0.3 });
+    const p = getPinchPoint(lm);
+    expect(p.x).toBeCloseTo(0.45);
+    expect(p.y).toBeCloseTo(0.4);
+  });
+
+  it("maps the camera centre to the screen centre and moves the cursor equally on both axes", () => {
+    const opts = { windowWidth: 1600, windowHeight: 900, cameraAspect: 4 / 3 };
+    const centre = mapLandmarkToScreen({ x: 0.5, y: 0.5 }, opts);
+    expect(centre.targetX).toBeCloseTo(800);
+    expect(centre.targetY).toBeCloseTo(450);
+    // The same distance in camera pixels: 0.01 of the width equals 0.01 * 4/3 of the height.
+    const right = mapLandmarkToScreen({ x: 0.49, y: 0.5 }, opts); // mirrored: smaller x is further right
+    const down = mapLandmarkToScreen({ x: 0.5, y: 0.5 + 0.01 * (4 / 3) }, opts);
+    expect(right.targetX - centre.targetX).toBeCloseTo(down.targetY - centre.targetY, 5);
+  });
+
+  it("smooths the cursor without freezing slow movement", () => {
+    const stabilizer = new CursorStabilizer();
+    stabilizer.filter(100, 100, 0.033);
+    let p = { x: 100, y: 100 };
+    // Slow drawing: 2 px per frame for 15 frames
+    for (let i = 1; i <= 15; i++) p = stabilizer.filter(100 + i * 2, 100, 0.033);
+    expect(p.x).toBeGreaterThan(115); // follows most of the 30 px, not a tenth of it
+    expect(p.x).toBeLessThanOrEqual(130);
   });
 
   it("applies Exponential Moving Average smoothing", () => {
-    const smoothed = applyEma(100, 200, 0.25);
-    expect(smoothed).toBe(125);
+    expect(applyEma(100, 200, 0.25)).toBe(125);
   });
 
   it("applies adaptive EMA to damp jitter at low speed and track fast at high speed", () => {
     const jitterSmoothed = applyAdaptiveEma(100, 101, 0.2, 0.8, 20);
     expect(jitterSmoothed - 100).toBeLessThan(0.3);
-
     const swipeSmoothed = applyAdaptiveEma(100, 150, 0.2, 0.8, 20);
     expect(swipeSmoothed - 100).toBe(40);
   });
 });
 
+type Fired = { type: string; x: number; y: number; buttons: number; button: number };
+
+/** One fake element under the cursor everywhere, recording what it receives. */
+function setup(options?: { clickable?: boolean; dwellThresholdMs?: number }) {
+  const fired: Fired[] = [];
+  const el = new EventTarget() as unknown as Element;
+  Object.assign(el, { closest: vi.fn().mockReturnValue(options?.clickable ? el : null) });
+  for (const type of ["pointerdown", "pointermove", "pointerup", "click"]) {
+    el.addEventListener(type, (e) => {
+      const p = e as PointerEvent;
+      fired.push({ type, x: p.clientX, y: p.clientY, buttons: p.buttons, button: p.button });
+    });
+  }
+  const dispatcher = new AirPointerDispatcher({
+    doc: { elementFromPoint: vi.fn().mockReturnValue(el) },
+    dwellThresholdMs: options?.dwellThresholdMs,
+  });
+  return { fired, dispatcher, types: () => fired.map((f) => f.type) };
+}
+
 describe("AirPointerDispatcher", () => {
-  it("1-finger (index alone) fires click simulation with cooldown", () => {
-    const eventsFired: string[] = [];
-
-    const mockElement = new EventTarget() as unknown as Element;
-    (mockElement as any).closest = vi.fn().mockReturnValue(null);
-    mockElement.addEventListener("pointerdown", () => eventsFired.push("pointerdown"));
-    mockElement.addEventListener("pointermove", () => eventsFired.push("pointermove"));
-    mockElement.addEventListener("pointerup", () => eventsFired.push("pointerup"));
-    mockElement.addEventListener("click", () => eventsFired.push("click"));
-
-    const mockDoc = { elementFromPoint: vi.fn().mockReturnValue(mockElement) };
-    const dispatcher = new AirPointerDispatcher({ doc: mockDoc });
-
-    // 1 finger: fires pointerdown + pointerup + click immediately
-    dispatcher.update(100, 100, false, false, false, false, false, 33, true);
-    expect(eventsFired).toEqual(["pointerdown", "pointerup", "click"]);
-
-    // During cooldown (600ms), pointing only moves the cursor
-    eventsFired.length = 0;
-    dispatcher.update(100, 100, false, false, false, false, false, 100, true);
-    expect(eventsFired).toEqual(["pointermove"]); // No click during cooldown
+  it("hover only moves, with no button down", () => {
+    const { fired, dispatcher } = setup();
+    dispatcher.update(100, 100, "hover");
+    expect(fired).toEqual([{ type: "pointermove", x: 100, y: 100, buttons: 0, button: -1 }]);
   });
 
-  it("recognizes pinch as press for legacy/UI tap compatibility", () => {
-    const eventsFired: string[] = [];
-
-    const mockElement = new EventTarget() as unknown as Element;
-    (mockElement as any).closest = vi.fn().mockReturnValue(null);
-    mockElement.addEventListener("pointerdown", () => eventsFired.push("pointerdown"));
-    mockElement.addEventListener("pointermove", () => eventsFired.push("pointermove"));
-    mockElement.addEventListener("pointerup", () => eventsFired.push("pointerup"));
-    mockElement.addEventListener("click", () => eventsFired.push("click"));
-
-    const mockDoc = { elementFromPoint: vi.fn().mockReturnValue(mockElement) };
-    const dispatcher = new AirPointerDispatcher({ doc: mockDoc });
-
-    // 2. Hover (no gesture flags set)
-    dispatcher.update(100, 100, false, false);
-    expect(eventsFired).toContain("pointermove");
+  it("a pinch presses, drags while held and releases on a later frame, without clicking", () => {
+    const { fired, dispatcher, types } = setup();
+    dispatcher.update(100, 100, "pinch");
+    expect(types()).toEqual(["pointerdown"]);
+    expect(dispatcher.isPressed).toBe(true);
+    dispatcher.update(140, 120, "pinch");
+    expect(fired[1]).toMatchObject({ type: "pointermove", x: 140, y: 120, buttons: 1 });
+    fired.length = 0;
+    // Releasing is all that frame does: no hover move in the same task
+    dispatcher.update(150, 125, "hover");
+    expect(types()).toEqual(["pointerup"]);
+    expect(dispatcher.isPressed).toBe(false);
+    dispatcher.update(150, 125, "hover");
+    expect(types()).toEqual(["pointerup", "pointermove"]);
   });
 
-  it("supports three-finger drag", () => {
-    const eventsFired: string[] = [];
-    const mockElement = new EventTarget() as unknown as Element;
-    (mockElement as any).closest = vi.fn().mockReturnValue(null);
-    mockElement.addEventListener("pointerdown", () => eventsFired.push("pointerdown"));
-    mockElement.addEventListener("pointermove", () => eventsFired.push("pointermove"));
-    mockElement.addEventListener("pointerup", () => eventsFired.push("pointerup"));
-
-    const mockDoc = { elementFromPoint: vi.fn().mockReturnValue(mockElement) };
-    const dispatcher = new AirPointerDispatcher({ doc: mockDoc });
-
-    // Three fingers: drag starts
-    // update(x, y, isPinching, isThreeFingers, isOpenPalm, ...)
-    dispatcher.update(100, 100, false, true);
-    expect(eventsFired).toEqual(["pointerdown"]);
-    expect(dispatcher.isDragging).toBe(true);
-
-    // Move drag
-    eventsFired.length = 0;
-    dispatcher.update(120, 120, false, true);
-    expect(eventsFired).toEqual(["pointermove"]);
-
-    // Release drag
-    eventsFired.length = 0;
-    dispatcher.update(120, 120, false, false);
-    expect(eventsFired).toEqual(["pointerup"]);
-    expect(dispatcher.isDragging).toBe(false);
+  it("a pinch that stays in the dead-zone moves nothing and clicks where it started", () => {
+    const { fired, dispatcher, types } = setup();
+    dispatcher.update(100, 100, "pinch");
+    dispatcher.update(106, 104, "pinch"); // jitter inside 10 px
+    dispatcher.update(107, 105, "hover");
+    expect(types()).toEqual(["pointerdown", "pointerup", "click"]);
+    expect(fired[1]).toMatchObject({ x: 100, y: 100 });
+    expect(fired[2]).toMatchObject({ x: 100, y: 100 });
   });
 
-  it("supports open palm to pan canvas (5 fingers)", () => {
-    const eventsFired: Array<{ type: string; button: number; buttons: number }> = [];
-    const mockCanvas = new EventTarget() as unknown as Element;
-    (mockCanvas as any).closest = vi.fn().mockReturnValue(null);
-    mockCanvas.addEventListener("pointerdown", (e: any) =>
-      eventsFired.push({ type: "pointerdown", button: e.button, buttons: e.buttons }),
-    );
-    mockCanvas.addEventListener("pointermove", (e: any) =>
-      eventsFired.push({ type: "pointermove", button: e.button, buttons: e.buttons }),
-    );
-    mockCanvas.addEventListener("pointerup", (e: any) =>
-      eventsFired.push({ type: "pointerup", button: e.button, buttons: e.buttons }),
-    );
-
-    const mockDoc = { elementFromPoint: vi.fn().mockReturnValue(mockCanvas) };
-    const dispatcher = new AirPointerDispatcher({ doc: mockDoc });
-
-    // Open palm active: dispatches middle-click (button: 1, buttons: 4) for pan
-    dispatcher.update(100, 100, false, false, true);
-    expect(eventsFired).toEqual([{ type: "pointerdown", button: 1, buttons: 4 }]);
-
-    eventsFired.length = 0;
-    dispatcher.update(120, 120, false, false, true);
-    expect(eventsFired).toEqual([{ type: "pointermove", button: 1, buttons: 4 }]);
-
-    // Palm closed: releases pan
-    eventsFired.length = 0;
-    dispatcher.update(120, 120, false, false, false);
-    expect(eventsFired).toEqual([{ type: "pointerup", button: 1, buttons: 0 }]);
+  it("open palm pans with the middle button and releases when it ends", () => {
+    const { fired, dispatcher } = setup();
+    dispatcher.update(100, 100, "pan");
+    dispatcher.update(120, 120, "pan");
+    dispatcher.update(120, 120, "hover");
+    expect(fired.map(({ type, button, buttons }) => ({ type, button, buttons }))).toEqual([
+      { type: "pointerdown", button: 1, buttons: 4 },
+      { type: "pointermove", button: -1, buttons: 4 },
+      { type: "pointerup", button: 1, buttons: 0 },
+    ]);
   });
 
-  it("triggers dwell-click when holding on an interactive button (hover)", () => {
-    const eventsFired: string[] = [];
-    const mockButton = new EventTarget() as unknown as Element;
-    (mockButton as any).closest = vi.fn().mockReturnValue(mockButton);
-    mockButton.addEventListener("pointerdown", () => eventsFired.push("pointerdown"));
-    mockButton.addEventListener("pointerup", () => eventsFired.push("pointerup"));
-    mockButton.addEventListener("click", () => eventsFired.push("click"));
+  it("pause does nothing, and pausing during a pinch releases it", () => {
+    const { dispatcher, types } = setup();
+    dispatcher.update(100, 100, "pause");
+    expect(types()).toEqual([]);
+    dispatcher.update(100, 100, "pinch");
+    dispatcher.update(130, 100, "pinch");
+    dispatcher.update(130, 100, "pause");
+    expect(types()).toEqual(["pointerdown", "pointermove", "pointerup"]);
+  });
 
-    const mockDoc = { elementFromPoint: vi.fn().mockReturnValue(mockButton) };
-    const dispatcher = new AirPointerDispatcher({
-      dwellThresholdMs: 200,
-      dwellRadius: 10,
-      doc: mockDoc,
-    });
+  it("keeps a press through a short tracking loss and releases it after the grace period", () => {
+    const { fired, dispatcher, types } = setup();
+    dispatcher.update(100, 100, "pinch");
+    dispatcher.update(130, 100, "pinch");
+    expect(dispatcher.lost(66)).toBe(false);
+    expect(dispatcher.isPressed).toBe(true);
+    dispatcher.update(140, 100, "pinch"); // hand back: the stroke goes on
+    expect(dispatcher.lost(100)).toBe(false);
+    expect(dispatcher.lost(100)).toBe(true);
+    expect(types()).toEqual(["pointerdown", "pointermove", "pointermove", "pointerup"]);
+    // Released where the hand was last seen, not at the screen corner
+    expect(fired[3]).toMatchObject({ x: 140, y: 100 });
+  });
 
-    // Hover at (200, 200) for 100ms -> progress ~0.5
-    dispatcher.update(200, 200, false, false, false, false, false, 100);
+  it("dwell-clicks a button the cursor holds still on", () => {
+    const { dispatcher, types } = setup({ clickable: true, dwellThresholdMs: 200 });
+    dispatcher.update(200, 200, "hover", 100);
     expect(dispatcher.dwellProgress).toBeCloseTo(0.5, 1);
-    expect(eventsFired).toEqual([]);
-
-    // Hover for another 120ms -> progress reaches 1.0 -> triggers click!
-    dispatcher.update(200, 200, false, false, false, false, false, 120);
-    expect(eventsFired).toEqual(["pointerdown", "pointerup", "click"]);
-  });
-
-  it("detects Holo-Board Point gesture and Rock sign gesture accurately", () => {
-    // Point: index extended, others curled
-    const pointingFingers = {
-      thumb: false,
-      index: true,
-      middle: false,
-      ring: false,
-      pinky: false,
-      extendedCount: 1,
-    };
-    expect(isPointingGesture(pointingFingers)).toBe(true);
-    expect(isRockSignGesture(pointingFingers)).toBe(false);
-
-    // Rock sign: index and pinky extended, middle and ring curled
-    const rockFingers = {
-      thumb: false,
-      index: true,
-      middle: false,
-      ring: false,
-      pinky: true,
-      extendedCount: 2,
-    };
-    expect(isRockSignGesture(rockFingers)).toBe(true);
-    expect(isPointingGesture(rockFingers)).toBe(false);
-
-    // Open hand: all extended -> neither point nor rock sign
-    const openHand = {
-      thumb: true,
-      index: true,
-      middle: true,
-      ring: true,
-      pinky: true,
-      extendedCount: 5,
-    };
-    expect(isPointingGesture(openHand)).toBe(false);
-    expect(isRockSignGesture(openHand)).toBe(false);
-  });
-
-  it("supports Holo-Board Point gesture for continuous drawing", () => {
-    const eventsFired: string[] = [];
-    const mockCanvas = new EventTarget() as unknown as Element;
-    (mockCanvas as any).closest = vi.fn().mockReturnValue(null);
-    mockCanvas.addEventListener("pointerdown", () => eventsFired.push("pointerdown"));
-    mockCanvas.addEventListener("pointermove", () => eventsFired.push("pointermove"));
-    mockCanvas.addEventListener("pointerup", () => eventsFired.push("pointerup"));
-    mockCanvas.addEventListener("click", () => eventsFired.push("click"));
-
-    const mockDoc = { elementFromPoint: vi.fn().mockReturnValue(mockCanvas) };
-    const dispatcher = new AirPointerDispatcher({ doc: mockDoc });
-
-    // 1 finger (isPointing = true) -> fires click immediately (cooldown 600ms)
-    dispatcher.update(100, 100, false, false, false, false, false, 33, true);
-    expect(eventsFired).toContain("click");
-
-    // During cooldown: pointing still moves cursor
-    eventsFired.length = 0;
-    dispatcher.update(110, 115, false, false, false, false, false, 100, true);
-    expect(eventsFired).toEqual(["pointermove"]);
-
-    // After cooldown (600ms passed): pointing fires click again
-    eventsFired.length = 0;
-    dispatcher.update(110, 115, false, false, false, false, false, 600, true);
-    expect(eventsFired).toContain("click");
-  });
-
-  it("triggers Holo-Board fist color cycle and rock sign clear canvas callbacks", () => {
-    const onCycleColor = vi.fn();
-    const onClearCanvas = vi.fn();
-
-    const mockElement = new EventTarget() as unknown as Element;
-    (mockElement as any).closest = vi.fn().mockReturnValue(null);
-    const mockDoc = { elementFromPoint: vi.fn().mockReturnValue(mockElement) };
-
-    const dispatcher = new AirPointerDispatcher({
-      doc: mockDoc,
-      onCycleColor,
-      onClearCanvas,
-    });
-
-    // Hold fist for 450ms -> triggers onCycleColor
-    dispatcher.update(100, 100, false, false, false, false, true, 450);
-    expect(onCycleColor).toHaveBeenCalledTimes(1);
-
-    // Hold rock sign for 450ms -> triggers onClearCanvas
-    dispatcher.update(100, 100, false, false, false, false, false, 450, false, true);
-    expect(onClearCanvas).toHaveBeenCalledTimes(1);
+    dispatcher.update(200, 200, "hover", 120);
+    expect(types()).toEqual(["pointermove", "pointermove", "pointerdown", "pointerup", "click"]);
   });
 });

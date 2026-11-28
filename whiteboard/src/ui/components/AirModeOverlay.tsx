@@ -1,27 +1,45 @@
 import React, { useState } from "react";
+import type { HandPose } from "../air/air-math.js";
 import { useAirTracking } from "../air/useAirTracking.js";
 
 export interface AirModeOverlayProps {
   readonly active: boolean;
   readonly onClose: () => void;
-  readonly onCycleColor?: (() => void) | undefined;
-  readonly onClearCanvas?: (() => void) | undefined;
 }
 
-export const AirModeOverlay: React.FC<AirModeOverlayProps> = ({
-  active,
-  onClose,
-  onCycleColor,
-  onClearCanvas,
-}) => {
-  const {
-    status,
-    error,
-    cursor,
-    videoRef,
-    canvasRef,
-    stream,
-  } = useAirTracking(active, { onCycleColor, onClearCanvas });
+const POSE_STYLE: Readonly<Record<HandPose, { color: string; bg: string; shadow: string; label: string; badge: string }>> = {
+  hover: {
+    color: "#3b82f6",
+    bg: "rgba(59, 130, 246, 0.12)",
+    shadow: "0 0 12px rgba(59, 130, 246, 0.35)",
+    label: "HOVER",
+    badge: "rgba(15, 23, 42, 0.75)",
+  },
+  pinch: {
+    color: "#f43f5e",
+    bg: "rgba(244, 63, 94, 0.32)",
+    shadow: "0 0 18px rgba(244, 63, 94, 0.75), inset 0 0 8px rgba(244, 63, 94, 0.4)",
+    label: "PRESS 🤏",
+    badge: "#e11d48",
+  },
+  pan: {
+    color: "#06b6d4",
+    bg: "rgba(6, 182, 212, 0.22)",
+    shadow: "0 0 16px rgba(6, 182, 212, 0.6)",
+    label: "PAN 🖐️",
+    badge: "#0891b2",
+  },
+  pause: {
+    color: "#94a3b8",
+    bg: "rgba(148, 163, 184, 0.15)",
+    shadow: "0 0 10px rgba(148, 163, 184, 0.3)",
+    label: "PAUSED ✊",
+    badge: "#64748b",
+  },
+};
+
+export const AirModeOverlay: React.FC<AirModeOverlayProps> = ({ active, onClose }) => {
+  const { status, error, cursor, videoRef, canvasRef, stream } = useAirTracking(active);
 
   const [isMinimized, setIsMinimized] = useState(false);
   const [isGlassboard, setIsGlassboard] = useState(false);
@@ -29,86 +47,15 @@ export const AirModeOverlay: React.FC<AirModeOverlayProps> = ({
   if (!active) return null;
 
   const isTracking = status === "tracking" && cursor.isHandDetected;
-  const isPointing = cursor.isPointing;
-  const isPinched = cursor.isPinched;
-  const isTwoFingers = cursor.isTwoFingers;
-  const isThreeFingers = cursor.isThreeFingers;
-  const isFourFingers = cursor.isFourFingers;
-  const isDragging = cursor.isDragging;
-  const isOpenPalm = cursor.isOpenPalm;
-  const isThumbsUp = cursor.isThumbsUp;
-  const isFist = cursor.isFist;
-  const isRockSign = cursor.isRockSign;
+  const isPressed = cursor.isPressed;
   const isDwelling = cursor.dwellProgress > 0;
-
-  // Visual gesture color & label
-  let cursorColor = "#3b82f6";
-  let cursorBg = "rgba(59, 130, 246, 0.12)";
-  let cursorShadow = "0 0 12px rgba(59, 130, 246, 0.35)";
-  let labelText = "HOVER";
-  let labelBg = "rgba(15, 23, 42, 0.75)";
-
-  if (isPointing) {
-    cursorColor = "#f59e0b";
-    cursorBg = "rgba(245, 158, 11, 0.35)";
-    cursorShadow = "0 0 20px rgba(245, 158, 11, 0.8), inset 0 0 8px rgba(245, 158, 11, 0.4)";
-    labelText = "CLICK ☝️";
-    labelBg = "#d97706";
-  } else if (isRockSign) {
-    cursorColor = "#ef4444";
-    cursorBg = "rgba(239, 68, 68, 0.32)";
-    cursorShadow = "0 0 18px rgba(239, 68, 68, 0.75)";
-    labelText = "CLEAR 🤘";
-    labelBg = "#dc2626";
-  } else if (isPinched) {
-    cursorColor = "#f43f5e";
-    cursorBg = "rgba(244, 63, 94, 0.32)";
-    cursorShadow = "0 0 18px rgba(244, 63, 94, 0.75), inset 0 0 8px rgba(244, 63, 94, 0.4)";
-    labelText = "PINCH";
-    labelBg = "#e11d48";
-  } else if (isThreeFingers || isDragging) {
-    cursorColor = "#8b5cf6";
-    cursorBg = "rgba(139, 92, 246, 0.28)";
-    cursorShadow = "0 0 18px rgba(139, 92, 246, 0.7)";
-    labelText = "DRAG 🤟";
-    labelBg = "#7c3aed";
-  } else if (isFourFingers) {
-    cursorColor = "#94a3b8";
-    cursorBg = "rgba(148, 163, 184, 0.15)";
-    cursorShadow = "0 0 10px rgba(148, 163, 184, 0.3)";
-    labelText = "FREE 🖐";
-    labelBg = "#64748b";
-  } else if (isTwoFingers) {
-    cursorColor = "#93c5fd";
-    cursorBg = "rgba(147, 197, 253, 0.18)";
-    cursorShadow = "0 0 14px rgba(147, 197, 253, 0.5)";
-    labelText = "HOVER ✌️";
-    labelBg = "#3b82f6";
-  } else if (isOpenPalm) {
-    cursorColor = "#06b6d4";
-    cursorBg = "rgba(6, 182, 212, 0.22)";
-    cursorShadow = "0 0 16px rgba(6, 182, 212, 0.6)";
-    labelText = "PAN CANVAS 🖐️";
-    labelBg = "#0891b2";
-  } else if (isThumbsUp) {
-    cursorColor = "#10b981";
-    cursorBg = "rgba(16, 185, 129, 0.25)";
-    cursorShadow = "0 0 16px rgba(16, 185, 129, 0.6)";
-    labelText = "UNDO 👍";
-    labelBg = "#059669";
-  } else if (isFist) {
-    cursorColor = "#f59e0b";
-    cursorBg = "rgba(245, 158, 11, 0.25)";
-    cursorShadow = "0 0 14px rgba(245, 158, 11, 0.6)";
-    labelText = "CYCLE COLOR ✊";
-    labelBg = "#d97706";
-  } else if (isDwelling) {
-    cursorColor = "#f59e0b";
-    cursorBg = "rgba(245, 158, 11, 0.18)";
-    cursorShadow = "0 0 14px rgba(245, 158, 11, 0.5)";
-    labelText = `HOLD (${Math.round(cursor.dwellProgress * 100)}%)`;
-    labelBg = "#d97706";
-  }
+  const poseStyle = POSE_STYLE[cursor.pose];
+  const cursorColor = isDwelling && cursor.pose === "hover" ? "#f59e0b" : poseStyle.color;
+  const cursorBg = poseStyle.bg;
+  const cursorShadow = poseStyle.shadow;
+  const labelText =
+    isDwelling && cursor.pose === "hover" ? `HOLD (${Math.round(cursor.dwellProgress * 100)}%)` : poseStyle.label;
+  const labelBg = isDwelling && cursor.pose === "hover" ? "#d97706" : poseStyle.badge;
 
   const ringRadius = 20;
   const ringCircumference = 2 * Math.PI * ringRadius;
@@ -197,8 +144,8 @@ export const AirModeOverlay: React.FC<AirModeOverlayProps> = ({
           <div
             style={{
               position: "absolute",
-              width: isDragging ? 28 : isDwelling ? 44 : 40,
-              height: isDragging ? 28 : isDwelling ? 44 : 40,
+              width: isPressed ? 28 : isDwelling ? 44 : 40,
+              height: isPressed ? 28 : isDwelling ? 44 : 40,
               borderRadius: "50%",
               border: `2.5px solid ${cursorColor}`,
               backgroundColor: cursorBg,
@@ -211,10 +158,10 @@ export const AirModeOverlay: React.FC<AirModeOverlayProps> = ({
           {/* Center Point */}
           <div
             style={{
-              width: isPinched || isDragging ? 10 : 8,
-              height: isPinched || isDragging ? 10 : 8,
+              width: isPressed ? 10 : 8,
+              height: isPressed ? 10 : 8,
               borderRadius: "50%",
-              backgroundColor: isPinched ? "#f43f5e" : isDragging ? "#8b5cf6" : cursorColor,
+              backgroundColor: cursorColor,
               boxShadow: "0 0 6px rgba(0, 0, 0, 0.3)",
               pointerEvents: "none",
               transition: "background-color 0.12s ease",
@@ -383,7 +330,7 @@ export const AirModeOverlay: React.FC<AirModeOverlayProps> = ({
             }}
           />
 
-            {/* Live Gesture Status Badge on video */}
+            {/* Live pose and pinch distance on the video, to see how well the pinch is read */}
             {isTracking && (
               <div
                 style={{
@@ -403,54 +350,9 @@ export const AirModeOverlay: React.FC<AirModeOverlayProps> = ({
                   fontWeight: 600,
                 }}
               >
-                <span>Gesture:</span>
-                <span
-                  style={{
-                    color: isPointing
-                      ? "#fbbf24"
-                      : isRockSign
-                        ? "#f87171"
-                        : isPinched
-                          ? "#f43f5e"
-                          : isThreeFingers || isDragging
-                            ? "#c084fc"
-                            : isFourFingers
-                              ? "#cbd5e1"
-                              : isTwoFingers
-                                ? "#93c5fd"
-                                : isOpenPalm
-                                  ? "#38bdf8"
-                                  : isThumbsUp
-                                    ? "#34d399"
-                                    : isFist
-                                      ? "#fbbf24"
-                                      : isDwelling
-                                        ? "#fbbf24"
-                                        : "#93c5fd",
-                    fontWeight: 700,
-                  }}
-                >
-                  {isPointing
-                    ? "☝️ CLICK"
-                    : isRockSign
-                      ? "🤘 CLEAR"
-                      : isPinched
-                        ? "🤏 PINCH"
-                        : isThreeFingers || isDragging
-                          ? "🤟 DRAGGING"
-                          : isFourFingers
-                            ? "🖐 FREE (NO ACTION)"
-                            : isTwoFingers
-                              ? "✌️ HOVER"
-                              : isOpenPalm
-                                ? "🖐️ PANNING"
-                                : isThumbsUp
-                                  ? "👍 UNDO"
-                                  : isFist
-                                    ? "✊ COLOR CYCLE"
-                                    : isDwelling
-                                      ? "⏱️ SELECTING..."
-                                      : "☝️ MOVING"}
+                <span style={{ color: poseStyle.color, fontWeight: 700 }}>{poseStyle.label}</span>
+                <span title="Thumb-to-index distance; a pinch starts below 0.24 and ends above 0.36">
+                  Pinch {cursor.pinchDistance.toFixed(2)}
                 </span>
               </div>
             )}
@@ -471,13 +373,12 @@ export const AirModeOverlay: React.FC<AirModeOverlayProps> = ({
               gap: 3,
             }}
           >
-            <div><strong>☝️ 1 Finger:</strong> Click</div>
-            <div><strong>✌️ 2 Fingers:</strong> Hover</div>
-            <div><strong>🤟 3 Fingers:</strong> Drag</div>
-            <div><strong>🖐 4 Fingers:</strong> Free movement (no action)</div>
-            <div><strong>🖐️ 5 Fingers (Open hand):</strong> Pan canvas</div>
-            <div><strong>✊ Fist (Hold):</strong> Cycle pen color</div>
-            <div><strong>👍 Thumbs Up:</strong> Undo (Ctrl+Z)</div>
+            <div><strong>☝️ Index up:</strong> Move the cursor</div>
+            <div><strong>🤏 Pinch and hold:</strong> Draw, drag, erase</div>
+            <div><strong>🤏 Quick pinch:</strong> Click / select</div>
+            <div><strong>🖐️ Open palm:</strong> Pan canvas</div>
+            <div><strong>✊ Fist:</strong> Pause</div>
+            <div><strong>Hold still on a button:</strong> Click it</div>
           </div>
         )}
 

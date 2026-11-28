@@ -4,40 +4,20 @@ export interface Landmark {
   readonly z?: number | undefined;
 }
 
-export type AirGesture =
-  | "idle"
-  | "hover"
-  | "dwell"
-  | "point"
-  | "pinch"
-  | "two_fingers"
-  | "three_fingers"
-  | "four_fingers"
-  | "drag"
-  | "pan"
-  | "fist"
-  | "rock"
-  | "thumbs_up";
+/**
+ * What the hand is doing, as Air Mode reads it:
+ * hover moves the cursor, pinch presses (draw, drag, click), pan moves the canvas, pause freezes everything.
+ */
+export type HandPose = "hover" | "pinch" | "pan" | "pause";
 
 export interface AirCursorState {
   readonly x: number;
   readonly y: number;
-  readonly targetX: number;
-  readonly targetY: number;
-  readonly isPointing: boolean; // 1 finger: Index alone -> Click simulation
-  readonly isPinched: boolean; // Index + Thumb pinch (Press / Draw / Tap)
-  readonly isTwoFingers: boolean; // 2 fingers: Index + Middle -> Hover (no action)
-  readonly isThreeFingers: boolean; // 3 fingers: Index + Middle + Ring -> Drag
-  readonly isFourFingers: boolean; // 4 fingers: Index+Middle+Ring+Pinky -> Free movement (no action)
-  readonly isDragging: boolean; // Active drag state (driven by 3-finger gesture)
-  readonly isOpenPalm: boolean; // All 5 fingers extended (Pan Canvas)
-  readonly isFist: boolean; // All fingers curled (Color cycle)
-  readonly isRockSign: boolean; // Rock sign 🤘 (Clear / Eraser)
-  readonly isThumbsUp: boolean; // Thumbs up (Undo)
+  readonly pose: HandPose;
+  /** A pinch press is down on the page. */
+  readonly isPressed: boolean;
   readonly pinchDistance: number;
-  readonly indexMiddleDistance: number;
   readonly dwellProgress: number; // 0.0 to 1.0 (hover-to-select progress on buttons)
-  readonly activeGesture: AirGesture;
   readonly isHandDetected: boolean;
   readonly landmarks: readonly Landmark[] | null;
 }
@@ -96,6 +76,11 @@ export function euclideanDistance(
   return Math.hypot(dx, dy);
 }
 
+/** Distance including MediaPipe's relative depth (z), so fingers apart in depth do not read as touching. */
+function distance3d(a: Landmark, b: Landmark): number {
+  return Math.hypot(a.x - b.x, a.y - b.y, (a.z ?? 0) - (b.z ?? 0));
+}
+
 /**
  * Get hand reference scale.
  * Uses Wrist to Middle MCP (palm span) which is rigid and invariant to finger curling or gesture.
@@ -104,14 +89,14 @@ export function getHandScale(landmarks: readonly Landmark[]): number {
   const wrist = landmarks[LANDMARK_INDEX.WRIST];
   const middleMcp = landmarks[LANDMARK_INDEX.MIDDLE_MCP];
   if (wrist && middleMcp) {
-    const scale = euclideanDistance(wrist, middleMcp);
+    const scale = distance3d(wrist, middleMcp);
     if (scale > 0.03) return scale;
   }
 
   const indexMcp = landmarks[LANDMARK_INDEX.INDEX_MCP];
   const pinkyMcp = landmarks[LANDMARK_INDEX.PINKY_MCP];
   if (indexMcp && pinkyMcp) {
-    const scale = euclideanDistance(indexMcp, pinkyMcp);
+    const scale = distance3d(indexMcp, pinkyMcp);
     if (scale > 0.03) return scale;
   }
 
@@ -132,7 +117,7 @@ export function calculateNormalizedPinch(landmarks: readonly Landmark[]): {
     return { distance: 1.0, rawDistance: 1.0 };
   }
 
-  const rawDistance = euclideanDistance(thumbTip, indexTip);
+  const rawDistance = distance3d(thumbTip, indexTip);
   const handScale = getHandScale(landmarks);
   const distance = rawDistance / handScale;
 
@@ -140,26 +125,9 @@ export function calculateNormalizedPinch(landmarks: readonly Landmark[]): {
 }
 
 /**
- * Calculates normalized distance between index finger tip (8) and middle finger tip (12).
- * When fingers are held together ("contain index and middle"), distance drops.
+ * Pinch thresholds with hysteresis, as fractions of the palm span:
+ * engage when the tips come within 0.24, release when they part beyond 0.36.
  */
-export function calculateIndexMiddleDistance(landmarks: readonly Landmark[]): number {
-  const indexTip = landmarks[LANDMARK_INDEX.INDEX_TIP];
-  const middleTip = landmarks[LANDMARK_INDEX.MIDDLE_TIP];
-  if (!indexTip || !middleTip) return 1.0;
-
-  const rawDist = euclideanDistance(indexTip, middleTip);
-  const handScale = getHandScale(landmarks);
-  return rawDist / handScale;
-}
-
-/**
- * Robust calibrated thresholds with hysteresis:
- * Engage when fingers come within 0.24 of palm scale.
- * Release when fingers expand beyond 0.36 of palm scale.
- */
-export const DEFAULT_TWO_FINGER_DRAG_ENGAGE = 0.24;
-export const DEFAULT_TWO_FINGER_DRAG_RELEASE = 0.36;
 export const DEFAULT_PINCH_ENGAGE = 0.24;
 export const DEFAULT_PINCH_RELEASE = 0.36;
 
@@ -173,18 +141,6 @@ export function evaluatePinchHysteresis(
     return currentDistance < releaseThreshold;
   }
   return currentDistance < engageThreshold;
-}
-
-export function evaluateDragHysteresis(
-  indexMiddleDistance: number,
-  currentlyDragging: boolean,
-  engageThreshold = DEFAULT_TWO_FINGER_DRAG_ENGAGE,
-  releaseThreshold = DEFAULT_TWO_FINGER_DRAG_RELEASE,
-): boolean {
-  if (currentlyDragging) {
-    return indexMiddleDistance < releaseThreshold;
-  }
-  return indexMiddleDistance < engageThreshold;
 }
 
 /**
@@ -232,104 +188,103 @@ export function getExtendedFingers(landmarks: readonly Landmark[]): ExtendedFing
   return { thumb, index, middle, ring, pinky, extendedCount };
 }
 
-/**
- * Open Palm gesture: All 5 fingers (including thumb) extended.
- * Used for smooth whiteboard canvas panning.
- * Strictly requires 5 fingers to avoid overlap with 4-finger free movement.
- */
+/** Open Palm gesture: all 5 fingers (including thumb) extended. Pans the canvas. */
 export function isOpenPalmGesture(fingers: ExtendedFingers): boolean {
   return fingers.thumb && fingers.index && fingers.middle && fingers.ring && fingers.pinky;
 }
 
 /**
- * Four-finger gesture: Index + Middle + Ring + Pinky extended (thumb not required).
- * No action — lets the hand move freely without triggering anything on screen.
+ * Fist: every fingertip is pulled back inside its knuckle (tip nearer the wrist than the knuckle, with a 10% margin).
+ * A pinch keeps the index tip well past its knuckle, so the two are not confused.
  */
-export function isFourFingersGesture(fingers: ExtendedFingers): boolean {
-  return (
-    fingers.index &&
-    fingers.middle &&
-    fingers.ring &&
-    fingers.pinky &&
-    !fingers.thumb
-  );
+export function isFistGesture(landmarks: readonly Landmark[]): boolean {
+  const wrist = landmarks[LANDMARK_INDEX.WRIST];
+  if (!wrist) return false;
+  const fingers = [
+    [LANDMARK_INDEX.INDEX_TIP, LANDMARK_INDEX.INDEX_MCP],
+    [LANDMARK_INDEX.MIDDLE_TIP, LANDMARK_INDEX.MIDDLE_MCP],
+    [LANDMARK_INDEX.RING_TIP, LANDMARK_INDEX.RING_MCP],
+    [LANDMARK_INDEX.PINKY_TIP, LANDMARK_INDEX.PINKY_MCP],
+  ] as const;
+  return fingers.every(([tipIdx, mcpIdx]) => {
+    const tip = landmarks[tipIdx];
+    const mcp = landmarks[mcpIdx];
+    return tip !== undefined && mcp !== undefined && distance3d(tip, wrist) < distance3d(mcp, wrist) * 1.1;
+  });
 }
 
 /**
- * Three-finger gesture: Index + Middle + Ring extended, Pinky curled.
- * Used for dragging objects / selections.
+ * Reads one frame's pose. Order matters: a fist can bring thumb and index close, so it is checked before the pinch;
+ * anything that is not clearly a gesture is hover, which never acts.
  */
-export function isThreeFingersGesture(fingers: ExtendedFingers): boolean {
-  return (
-    fingers.index &&
-    fingers.middle &&
-    fingers.ring &&
-    !fingers.pinky
-  );
+export function classifyPose(
+  landmarks: readonly Landmark[],
+  wasPinched: boolean,
+): { pose: HandPose; pinchDistance: number } {
+  const { distance: pinchDistance } = calculateNormalizedPinch(landmarks);
+  if (isFistGesture(landmarks)) return { pose: "pause", pinchDistance };
+  if (evaluatePinchHysteresis(pinchDistance, wasPinched)) return { pose: "pinch", pinchDistance };
+  if (isOpenPalmGesture(getExtendedFingers(landmarks))) return { pose: "pan", pinchDistance };
+  return { pose: "hover", pinchDistance };
 }
 
-/**
- * Two-finger gesture: Index + Middle extended, Ring + Pinky curled (✌️).
- * Used for hover / cursor movement with no click action.
- */
-export function isTwoFingersGesture(fingers: ExtendedFingers): boolean {
-  return fingers.index && fingers.middle && !fingers.ring && !fingers.pinky;
-}
+/** Frames (at ~30 fps) a new pose must hold before it takes over; pan waits longer as a relaxed hand can look open. */
+export const POSE_CONFIRM_FRAMES: Readonly<Record<HandPose, number>> = {
+  hover: 2,
+  pinch: 2,
+  pan: 6,
+  pause: 3,
+};
 
-/**
- * One-finger (Point) gesture: Index finger extended alone (middle, ring, pinky curled).
- * Used for click simulation.
- */
-export function isPointingGesture(fingers: ExtendedFingers): boolean {
-  return fingers.index && !fingers.middle && !fingers.ring && !fingers.pinky;
-}
+/** Switches pose only after the new pose holds for its confirm frames, so a one-frame misread changes nothing. */
+export class PoseFilter {
+  private stable: HandPose = "hover";
+  private candidate: HandPose | null = null;
+  private count = 0;
+  private readonly confirmFrames: Readonly<Record<HandPose, number>>;
 
-/**
- * Holo-Board Rock Sign gesture: Index and pinky extended, middle and ring curled (🤘).
- * Used for clearing canvas / quick erase.
- */
-export function isRockSignGesture(fingers: ExtendedFingers): boolean {
-  return fingers.index && fingers.pinky && !fingers.middle && !fingers.ring;
-}
-
-/**
- * Fist gesture: All fingers curled into a fist.
- * Used for Holo-Board color cycling and pause.
- */
-export function isFistGesture(fingers: ExtendedFingers): boolean {
-  return fingers.extendedCount === 0 || (!fingers.index && !fingers.middle && !fingers.ring && !fingers.pinky);
-}
-
-/**
- * Thumbs Up gesture: Thumb extended upward while index, middle, ring, and pinky are curled.
- * Used for quick Undo action.
- */
-export function isThumbsUpGesture(fingers: ExtendedFingers, landmarks: readonly Landmark[]): boolean {
-  if (!fingers.thumb || fingers.index || fingers.middle || fingers.ring || fingers.pinky) {
-    return false;
+  constructor(confirmFrames = POSE_CONFIRM_FRAMES) {
+    this.confirmFrames = confirmFrames;
   }
-  const thumbTip = landmarks[LANDMARK_INDEX.THUMB_TIP];
-  const thumbMcp = landmarks[LANDMARK_INDEX.THUMB_MCP];
-  if (!thumbTip || !thumbMcp) return false;
-  // Thumb pointing upward (Y axis is inverted in screen space: top is smaller Y)
-  return thumbTip.y < thumbMcp.y;
+
+  /** `settling` is true while a different pose is being confirmed; the cursor should hold still meanwhile. */
+  public update(raw: HandPose): { pose: HandPose; settling: boolean } {
+    if (raw === this.stable) {
+      this.candidate = null;
+      this.count = 0;
+      return { pose: this.stable, settling: false };
+    }
+    if (raw !== this.candidate) {
+      this.candidate = raw;
+      this.count = 0;
+    }
+    this.count++;
+    if (this.count >= this.confirmFrames[raw]) {
+      this.stable = raw;
+      this.candidate = null;
+      this.count = 0;
+      return { pose: raw, settling: false };
+    }
+    return { pose: this.stable, settling: true };
+  }
+
+  public reset(): void {
+    this.stable = "hover";
+    this.candidate = null;
+    this.count = 0;
+  }
 }
 
 /**
- * Anti-twitch tracking point: blends Index TIP (75%) with Index DIP (25%)
- * to eliminate anatomical joint twitching during pinches and presses.
+ * Cursor point: halfway between thumb tip and index tip. It stays put as the fingers close into a pinch,
+ * so pressing does not pull the cursor sideways.
  */
-export function getStableCursorPoint(landmarks: readonly Landmark[]): Landmark {
+export function getPinchPoint(landmarks: readonly Landmark[]): Landmark {
+  const thumbTip = landmarks[LANDMARK_INDEX.THUMB_TIP];
   const indexTip = landmarks[LANDMARK_INDEX.INDEX_TIP];
-  const indexDip = landmarks[LANDMARK_INDEX.INDEX_DIP];
   if (!indexTip) return { x: 0.5, y: 0.5 };
-  if (!indexDip) return indexTip;
-
-  return {
-    x: 0.8 * indexTip.x + 0.2 * indexDip.x,
-    y: 0.8 * indexTip.y + 0.2 * indexDip.y,
-    ...(indexTip.z !== undefined ? { z: indexTip.z } : {}),
-  };
+  if (!thumbTip) return indexTip;
+  return { x: (thumbTip.x + indexTip.x) / 2, y: (thumbTip.y + indexTip.y) / 2 };
 }
 
 /**
@@ -341,6 +296,8 @@ export interface ScreenMappingOptions {
   readonly windowHeight: number;
   /** Inward margin (default: 0.12 for 12% active padding) */
   readonly margin?: number;
+  /** Camera frame width / height (default 4:3). */
+  readonly cameraAspect?: number;
 }
 
 export function mapLandmarkToScreen(
@@ -349,11 +306,21 @@ export function mapLandmarkToScreen(
 ): { targetX: number; targetY: number } {
   const margin = options.margin ?? 0.12;
   const span = Math.max(0.1, 1 - 2 * margin);
+  const cameraAspect = options.cameraAspect ?? 4 / 3;
+  const screenAspect = options.windowHeight > 0 ? options.windowWidth / options.windowHeight : cameraAspect;
+
+  // The active camera region takes the screen's shape, so a hand movement moves the cursor equally on both axes.
+  let spanX = span;
+  let spanY = (span * cameraAspect) / screenAspect;
+  if (spanY > span) {
+    spanY = span;
+    spanX = (span * screenAspect) / cameraAspect;
+  }
 
   // Mirror horizontally so moving hand to user's right moves cursor right
   const mirroredX = 1 - landmark.x;
-  const clampedX = clamp((mirroredX - margin) / span, 0, 1);
-  const clampedY = clamp((landmark.y - margin) / span, 0, 1);
+  const clampedX = clamp((mirroredX - (1 - spanX) / 2) / spanX, 0, 1);
+  const clampedY = clamp((landmark.y - (1 - spanY) / 2) / spanY, 0, 1);
 
   return {
     targetX: clampedX * options.windowWidth,
@@ -458,84 +425,26 @@ export class OneEuroFilter {
 }
 
 /**
- * Stabilizes 2D screen coordinates with 1-Euro Filter, a micro-tremor deadband,
- * and pinch-anchor freeze to eliminate clicking jitter.
+ * Smooths screen coordinates with a 1-Euro filter per axis. Tuned lighter than the filter's defaults so slow,
+ * careful strokes follow the hand instead of creeping and then jumping.
+ * shortcut: cutoff and beta are first guesses, not measured on real webcams; tune them if strokes still lag or jitter.
  */
 export class CursorStabilizer {
-  private filterX = new OneEuroFilter(0.6, 0.01, 1.0);
-  private filterY = new OneEuroFilter(0.6, 0.01, 1.0);
-  private lastX: number | null = null;
-  private lastY: number | null = null;
-  private deadbandPx: number;
+  private filterX: OneEuroFilter;
+  private filterY: OneEuroFilter;
 
-  // Pinch anchor state: freezes small displacement on pinch contact
-  private pinchAnchor: { x: number; y: number } | null = null;
-  private pinchTimeMs = 0;
-
-  constructor(deadbandPx = 3.5) {
-    this.deadbandPx = deadbandPx;
+  constructor(minCutoff = 1.2, beta = 0.015) {
+    this.filterX = new OneEuroFilter(minCutoff, beta, 1.0);
+    this.filterY = new OneEuroFilter(minCutoff, beta, 1.0);
   }
 
-  public filter(
-    targetX: number,
-    targetY: number,
-    dtSeconds = 0.033,
-    isPinched = false,
-  ): { x: number; y: number } {
-    if (this.lastX === null || this.lastY === null) {
-      this.lastX = targetX;
-      this.lastY = targetY;
-      return { x: targetX, y: targetY };
-    }
-
-    // 1. Pinch Anchor Stabilization:
-    // When pinching starts, freeze cursor to initial contact point for up to 90ms
-    // or until the user moves more than 10px (intentional stroke).
-    if (isPinched) {
-      if (!this.pinchAnchor) {
-        this.pinchAnchor = { x: this.lastX, y: this.lastY };
-        this.pinchTimeMs = 0;
-        return { x: this.pinchAnchor.x, y: this.pinchAnchor.y };
-      } else {
-        this.pinchTimeMs += dtSeconds * 1000;
-        const distFromAnchor = Math.hypot(
-          targetX - this.pinchAnchor.x,
-          targetY - this.pinchAnchor.y,
-        );
-        if (this.pinchTimeMs < 90 && distFromAnchor < 10) {
-          return { x: this.pinchAnchor.x, y: this.pinchAnchor.y };
-        }
-      }
-    } else {
-      this.pinchAnchor = null;
-      this.pinchTimeMs = 0;
-    }
-
-    // 2. Deadband check: if movement is micro-tremor, damp heavily
-    const delta = Math.hypot(targetX - this.lastX, targetY - this.lastY);
-    let effectiveTargetX = targetX;
-    let effectiveTargetY = targetY;
-
-    if (delta < this.deadbandPx) {
-      effectiveTargetX = this.lastX + (targetX - this.lastX) * 0.1;
-      effectiveTargetY = this.lastY + (targetY - this.lastY) * 0.1;
-    }
-
-    const smoothX = this.filterX.filter(effectiveTargetX, dtSeconds);
-    const smoothY = this.filterY.filter(effectiveTargetY, dtSeconds);
-
-    this.lastX = smoothX;
-    this.lastY = smoothY;
-    return { x: smoothX, y: smoothY };
+  public filter(targetX: number, targetY: number, dtSeconds = 0.033): { x: number; y: number } {
+    return { x: this.filterX.filter(targetX, dtSeconds), y: this.filterY.filter(targetY, dtSeconds) };
   }
 
   public reset(): void {
     this.filterX.reset();
     this.filterY.reset();
-    this.lastX = null;
-    this.lastY = null;
-    this.pinchAnchor = null;
-    this.pinchTimeMs = 0;
   }
 }
 
