@@ -15,6 +15,20 @@ const POSE_STYLE: Readonly<Record<HandPose, { color: string; bg: string; shadow:
     label: "HOVER",
     badge: "rgba(15, 23, 42, 0.75)",
   },
+  aim: {
+    color: "#2563eb",
+    bg: "rgba(37, 99, 235, 0.18)",
+    shadow: "0 0 14px rgba(37, 99, 235, 0.5)",
+    label: "AIM 👉",
+    badge: "#1d4ed8",
+  },
+  trigger: {
+    color: "#f59e0b",
+    bg: "rgba(245, 158, 11, 0.35)",
+    shadow: "0 0 20px rgba(245, 158, 11, 0.8), inset 0 0 8px rgba(245, 158, 11, 0.4)",
+    label: "CLICK 👇",
+    badge: "#d97706",
+  },
   pinch: {
     color: "#f43f5e",
     bg: "rgba(244, 63, 94, 0.32)",
@@ -49,13 +63,14 @@ export const AirModeOverlay: React.FC<AirModeOverlayProps> = ({ active, onClose 
   const isTracking = status === "tracking" && cursor.isHandDetected;
   const isPressed = cursor.isPressed;
   const isDwelling = cursor.dwellProgress > 0;
+  const canDwell = cursor.pose === "hover" || cursor.pose === "aim";
   const poseStyle = POSE_STYLE[cursor.pose];
-  const cursorColor = isDwelling && cursor.pose === "hover" ? "#f59e0b" : poseStyle.color;
+  const cursorColor = isDwelling && canDwell ? "#f59e0b" : poseStyle.color;
   const cursorBg = poseStyle.bg;
   const cursorShadow = poseStyle.shadow;
   const labelText =
-    isDwelling && cursor.pose === "hover" ? `HOLD (${Math.round(cursor.dwellProgress * 100)}%)` : poseStyle.label;
-  const labelBg = isDwelling && cursor.pose === "hover" ? "#d97706" : poseStyle.badge;
+    isDwelling && canDwell ? `HOLD (${Math.round(cursor.dwellProgress * 100)}%)` : poseStyle.label;
+  const labelBg = isDwelling && canDwell ? "#d97706" : poseStyle.badge;
 
   const ringRadius = 20;
   const ringCircumference = 2 * Math.PI * ringRadius;
@@ -351,8 +366,14 @@ export const AirModeOverlay: React.FC<AirModeOverlayProps> = ({ active, onClose 
                 }}
               >
                 <span style={{ color: poseStyle.color, fontWeight: 700 }}>{poseStyle.label}</span>
-                <span title="Thumb-to-index distance; a pinch starts below 0.24 and ends above 0.36">
-                  Pinch {cursor.pinchDistance.toFixed(2)}
+                <span>
+                  <span title="Thumb tip to index tip; a pinch starts below 0.24 and ends above 0.36">
+                    Pinch {cursor.pinchDistance.toFixed(2)}
+                  </span>
+                  {" · "}
+                  <span title="Thumb tip to the side of the index; a click needs it above 0.45, then below 0.25">
+                    Thumb {cursor.thumbDistance.toFixed(2)}
+                  </span>
                 </span>
               </div>
             )}
@@ -374,8 +395,8 @@ export const AirModeOverlay: React.FC<AirModeOverlayProps> = ({ active, onClose 
             }}
           >
             <div><strong>☝️ Index up:</strong> Move the cursor</div>
+            <div><strong>👉 Thumb up, then drop it on the index:</strong> Click / select</div>
             <div><strong>🤏 Pinch and hold:</strong> Draw, drag, erase</div>
-            <div><strong>🤏 Quick pinch:</strong> Click / select</div>
             <div><strong>🖐️ Open palm:</strong> Pan canvas</div>
             <div><strong>✊ Fist:</strong> Pause</div>
             <div><strong>Hold still on a button:</strong> Click it</div>

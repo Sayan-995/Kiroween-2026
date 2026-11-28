@@ -6,9 +6,10 @@ export interface Landmark {
 
 /**
  * What the hand is doing, as Air Mode reads it:
- * hover moves the cursor, pinch presses (draw, drag, click), pan moves the canvas, pause freezes everything.
+ * hover and aim (index up, thumb up) move the cursor; trigger (thumb dropped onto the side of the index) clicks when
+ * it follows aim; pinch presses (draw, drag); pan moves the canvas; pause freezes everything.
  */
-export type HandPose = "hover" | "pinch" | "pan" | "pause";
+export type HandPose = "hover" | "aim" | "trigger" | "pinch" | "pan" | "pause";
 
 export interface AirCursorState {
   readonly x: number;
@@ -17,6 +18,8 @@ export interface AirCursorState {
   /** A pinch press is down on the page. */
   readonly isPressed: boolean;
   readonly pinchDistance: number;
+  /** Thumb tip to the side of the index finger, as a fraction of the palm span. */
+  readonly thumbDistance: number;
   readonly dwellProgress: number; // 0.0 to 1.0 (hover-to-select progress on buttons)
   readonly isHandDetected: boolean;
   readonly landmarks: readonly Landmark[] | null;
@@ -143,6 +146,34 @@ export function evaluatePinchHysteresis(
   return currentDistance < engageThreshold;
 }
 
+/** Distance from p to the segment a-b, including depth. */
+function distanceToSegment3d(p: Landmark, a: Landmark, b: Landmark): number {
+  const ab = [b.x - a.x, b.y - a.y, (b.z ?? 0) - (a.z ?? 0)] as const;
+  const ap = [p.x - a.x, p.y - a.y, (p.z ?? 0) - (a.z ?? 0)] as const;
+  const l2 = ab[0] ** 2 + ab[1] ** 2 + ab[2] ** 2;
+  const t = l2 === 0 ? 0 : clamp((ap[0] * ab[0] + ap[1] * ab[1] + ap[2] * ab[2]) / l2, 0, 1);
+  return Math.hypot(ap[0] - t * ab[0], ap[1] - t * ab[1], ap[2] - t * ab[2]);
+}
+
+/**
+ * Thumb trigger metric: thumb tip to the side of the index finger (knuckle to middle joint), as a fraction of the
+ * palm span. Small when the thumb rests on the index, large when it is raised as in a finger gun.
+ */
+export function calculateThumbToIndexSide(landmarks: readonly Landmark[]): number {
+  const thumbTip = landmarks[LANDMARK_INDEX.THUMB_TIP];
+  const indexMcp = landmarks[LANDMARK_INDEX.INDEX_MCP];
+  const indexPip = landmarks[LANDMARK_INDEX.INDEX_PIP];
+  if (!thumbTip || !indexMcp || !indexPip) return 1.0;
+  return distanceToSegment3d(thumbTip, indexMcp, indexPip) / getHandScale(landmarks);
+}
+
+/**
+ * Thumb trigger thresholds with hysteresis: the thumb is down below 0.25 of the palm span and up again beyond 0.45.
+ * shortcut: first guesses, not measured on real webcams; tune them with the live "Thumb" readout in the Air Mode panel.
+ */
+export const DEFAULT_TRIGGER_ENGAGE = 0.25;
+export const DEFAULT_TRIGGER_RELEASE = 0.45;
+
 /**
  * Extended finger detection invariant to hand distance and orientation.
  */
@@ -214,23 +245,38 @@ export function isFistGesture(landmarks: readonly Landmark[]): boolean {
 }
 
 /**
- * Reads one frame's pose. Order matters: a fist can bring thumb and index close, so it is checked before the pinch;
- * anything that is not clearly a gesture is hover, which never acts.
+ * Reads one frame's pose; `previous` is the last frame's raw pose, for the pinch and thumb hysteresis.
+ * Order matters: a fist can bring thumb and index close, so it is checked before the pinch, and a pinch (thumb on the
+ * index tip) before the trigger (thumb on the index side). Anything that is not clearly a gesture is hover.
  */
 export function classifyPose(
   landmarks: readonly Landmark[],
-  wasPinched: boolean,
-): { pose: HandPose; pinchDistance: number } {
+  previous: HandPose,
+): { pose: HandPose; pinchDistance: number; thumbDistance: number } {
   const { distance: pinchDistance } = calculateNormalizedPinch(landmarks);
-  if (isFistGesture(landmarks)) return { pose: "pause", pinchDistance };
-  if (evaluatePinchHysteresis(pinchDistance, wasPinched)) return { pose: "pinch", pinchDistance };
-  if (isOpenPalmGesture(getExtendedFingers(landmarks))) return { pose: "pan", pinchDistance };
-  return { pose: "hover", pinchDistance };
+  const thumbDistance = calculateThumbToIndexSide(landmarks);
+  const read = (pose: HandPose) => ({ pose, pinchDistance, thumbDistance });
+  if (isFistGesture(landmarks)) return read("pause");
+  if (evaluatePinchHysteresis(pinchDistance, previous === "pinch")) return read("pinch");
+  const fingers = getExtendedFingers(landmarks);
+  if (isOpenPalmGesture(fingers)) return read("pan");
+  if (fingers.index) {
+    if (thumbDistance < DEFAULT_TRIGGER_ENGAGE || (previous === "trigger" && thumbDistance < DEFAULT_TRIGGER_RELEASE)) {
+      return read("trigger");
+    }
+    if (thumbDistance > DEFAULT_TRIGGER_RELEASE || previous === "aim") return read("aim");
+  }
+  return read("hover");
 }
 
-/** Frames (at ~30 fps) a new pose must hold before it takes over; pan waits longer as a relaxed hand can look open. */
+/**
+ * Frames (at ~30 fps) a new pose must hold before it takes over. Pan waits longer as a relaxed hand can look open;
+ * aim waits a little, so a thumb passing through "up" (as when a pinch opens) does not arm a click.
+ */
 export const POSE_CONFIRM_FRAMES: Readonly<Record<HandPose, number>> = {
   hover: 2,
+  aim: 4,
+  trigger: 2,
   pinch: 2,
   pan: 6,
   pause: 3,
@@ -276,15 +322,11 @@ export class PoseFilter {
 }
 
 /**
- * Cursor point: halfway between thumb tip and index tip. It stays put as the fingers close into a pinch,
- * so pressing does not pull the cursor sideways.
+ * Cursor point: the index finger's middle joint. Dropping the thumb for a click does not move it, and it moves far
+ * less than the fingertip as the index bends into a pinch, so neither gesture pulls the aim.
  */
-export function getPinchPoint(landmarks: readonly Landmark[]): Landmark {
-  const thumbTip = landmarks[LANDMARK_INDEX.THUMB_TIP];
-  const indexTip = landmarks[LANDMARK_INDEX.INDEX_TIP];
-  if (!indexTip) return { x: 0.5, y: 0.5 };
-  if (!thumbTip) return indexTip;
-  return { x: (thumbTip.x + indexTip.x) / 2, y: (thumbTip.y + indexTip.y) / 2 };
+export function getCursorPoint(landmarks: readonly Landmark[]): Landmark {
+  return landmarks[LANDMARK_INDEX.INDEX_PIP] ?? landmarks[LANDMARK_INDEX.INDEX_TIP] ?? { x: 0.5, y: 0.5 };
 }
 
 /**

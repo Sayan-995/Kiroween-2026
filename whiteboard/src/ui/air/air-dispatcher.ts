@@ -3,7 +3,8 @@
  * canvas and UI the same way a mouse does. The active tool decides what a press does.
  *
  * Pose → action:
- * - hover: pointermove with no button; holding still over a button dwell-clicks it
+ * - hover / aim: pointermove with no button; holding still over a button dwell-clicks it
+ * - trigger right after aim: a click (pointerdown this frame, pointerup and click the next)
  * - pinch: pointerdown when it starts, pointermove while held, pointerup when it ends; a pinch that never left
  *   the dead-zone also clicks
  * - pan:   middle-button press (pointerdown button 1), so the canvas pans
@@ -38,6 +39,9 @@ interface Press {
 
 export class AirPointerDispatcher {
   private press: Press | null = null;
+  /** Second half of a thumb-trigger click, sent on the frame after its pointerdown. */
+  private pendingClick: { target: Element; x: number; y: number } | null = null;
+  private prevPose: HandPose = "hover";
   private panTarget: Element | null = null;
   private last = { x: 0, y: 0 };
   private lostMs = 0;
@@ -74,6 +78,14 @@ export class AirPointerDispatcher {
     const roundY = Math.round(y);
     this.last = { x: roundX, y: roundY };
     this.lostMs = 0;
+    // Only a thumb dropped from a held aim clicks; reaching trigger from a pinch, palm or fist does not.
+    const clicks = pose === "trigger" && this.prevPose === "aim";
+    this.prevPose = pose;
+
+    if (this.pendingClick) {
+      this.finishClick(true);
+      return;
+    }
 
     // Leaving a pose releases it, and that is all this frame does.
     if (pose !== "pinch" && this.press) {
@@ -101,6 +113,15 @@ export class AirPointerDispatcher {
       }
       return;
     }
+    if (pose === "trigger") {
+      this.resetDwell();
+      const target = clicks ? doc.elementFromPoint(roundX, roundY) : null;
+      if (target) {
+        this.dispatchPointer(target, "pointerdown", roundX, roundY, 1, 0);
+        this.pendingClick = { target, x: roundX, y: roundY };
+      }
+      return;
+    }
     if (pose === "pause") {
       this.resetDwell();
       return;
@@ -124,6 +145,8 @@ export class AirPointerDispatcher {
     const doc = this.doc ?? (typeof document !== "undefined" ? document : undefined);
     if (this.press && doc) this.release(doc, this.last.x, this.last.y, false);
     this.press = null;
+    if (this.pendingClick) this.finishClick(false);
+    this.prevPose = "hover";
     if (this.panTarget) this.endPan(this.last.x, this.last.y);
     this.lostMs = 0;
     this.resetDwell();
@@ -168,6 +191,16 @@ export class AirPointerDispatcher {
       this.dwellCooldownMs = 1200;
     }
     this.resetDwell();
+  }
+
+  private finishClick(click: boolean): void {
+    const { target, x, y } = this.pendingClick!;
+    this.pendingClick = null;
+    this.dispatchPointer(target, "pointerup", x, y, 0, 0);
+    if (click) {
+      this.dispatchClick(target, x, y);
+      this.dwellCooldownMs = 1200;
+    }
   }
 
   private endPan(x: number, y: number): void {

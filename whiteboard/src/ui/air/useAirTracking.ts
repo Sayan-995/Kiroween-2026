@@ -7,7 +7,7 @@ import {
   CursorStabilizer,
   PoseFilter,
   classifyPose,
-  getPinchPoint,
+  getCursorPoint,
   mapLandmarkToScreen,
 } from "./air-math.js";
 import { AirPointerDispatcher } from "./air-dispatcher.js";
@@ -48,6 +48,7 @@ const INITIAL_CURSOR_STATE: AirCursorState = {
   pose: "hover",
   isPressed: false,
   pinchDistance: 1.0,
+  thumbDistance: 1.0,
   dwellProgress: 0,
   isHandDetected: false,
   landmarks: null,
@@ -55,6 +56,8 @@ const INITIAL_CURSOR_STATE: AirCursorState = {
 
 const POSE_COLORS: Readonly<Record<HandPose, string>> = {
   hover: "#93c5fd", // Light blue
+  aim: "#3b82f6", // Blue — armed to click
+  trigger: "#f59e0b", // Amber — click
   pinch: "#f43f5e", // Rose — press
   pan: "#06b6d4", // Cyan
   pause: "#94a3b8", // Slate
@@ -81,7 +84,7 @@ export function useAirTracking(enabled: boolean): UseAirTrackingResult {
   // Cursor position & pose state refs
   const stabilizerRef = useRef<CursorStabilizer>(new CursorStabilizer());
   const poseFilterRef = useRef<PoseFilter>(new PoseFilter());
-  const rawPinchedRef = useRef<boolean>(false);
+  const rawPoseRef = useRef<HandPose>("hover");
   const cursorPosRef = useRef<{ x: number; y: number } | null>(null);
 
   const toggleMutePreview = useCallback(() => {
@@ -152,7 +155,7 @@ export function useAirTracking(enabled: boolean): UseAirTrackingResult {
       }
       stabilizerRef.current.reset();
       poseFilterRef.current.reset();
-      rawPinchedRef.current = false;
+      rawPoseRef.current = "hover";
       cursorPosRef.current = null;
       setCursor(INITIAL_CURSOR_STATE);
       return;
@@ -298,11 +301,11 @@ export function useAirTracking(enabled: boolean): UseAirTrackingResult {
               if (results.landmarks && results.landmarks.length > 0) {
                 const landmarks = results.landmarks[0]!;
 
-                const raw = classifyPose(landmarks, rawPinchedRef.current);
-                rawPinchedRef.current = raw.pose === "pinch";
+                const raw = classifyPose(landmarks, rawPoseRef.current);
+                rawPoseRef.current = raw.pose;
                 const { pose, settling } = poseFilterRef.current.update(raw.pose);
 
-                const { targetX, targetY } = mapLandmarkToScreen(getPinchPoint(landmarks), {
+                const { targetX, targetY } = mapLandmarkToScreen(getCursorPoint(landmarks), {
                   windowWidth: window.innerWidth,
                   windowHeight: window.innerHeight,
                   cameraAspect: videoEl.videoWidth / videoEl.videoHeight,
@@ -322,6 +325,7 @@ export function useAirTracking(enabled: boolean): UseAirTrackingResult {
                   pose,
                   isPressed: dispatcherRef.current.isPressed,
                   pinchDistance: raw.pinchDistance,
+                  thumbDistance: raw.thumbDistance,
                   dwellProgress: dispatcherRef.current.dwellProgress,
                   isHandDetected: true,
                   landmarks,
@@ -333,7 +337,7 @@ export function useAirTracking(enabled: boolean): UseAirTrackingResult {
                 // The hand has been gone past the grace period: everything was released, start afresh.
                 stabilizerRef.current.reset();
                 poseFilterRef.current.reset();
-                rawPinchedRef.current = false;
+                rawPoseRef.current = "hover";
                 cursorPosRef.current = null;
                 setCursor((prev) => ({
                   ...prev,
