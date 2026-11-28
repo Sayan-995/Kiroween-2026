@@ -128,6 +128,8 @@ export interface JumpChargeConfig {
   readonly maxForwardSpeed: number;
   readonly maxJumpHeight: number;
   readonly landSeconds: number;
+  /** Wait after a leap is let go before the next one can be aimed (0 or absent: none). One per player, like the dive. */
+  readonly cooldownSeconds?: number | undefined;
 }
 
 /** The landing of a jump hurts every character within `radius` metres of the feet. */
@@ -349,7 +351,7 @@ const formSchema = z
     jumpLandSeconds: z.number().min(0).max(5).optional(),
     jumpWindupSeconds: z.number().min(0).max(2).optional(),
     jumpCharge: z
-      .strictObject({ windupSeconds: positive(2), minForwardSpeed: nonNegative(50), minJumpHeight: positive(50), maxForwardSpeed: nonNegative(50), maxJumpHeight: positive(50), landSeconds: z.number().min(0).max(5) })
+      .strictObject({ windupSeconds: positive(2), minForwardSpeed: nonNegative(50), minJumpHeight: positive(50), maxForwardSpeed: nonNegative(50), maxJumpHeight: positive(50), landSeconds: z.number().min(0).max(5), cooldownSeconds: nonNegative(600).optional() })
       .refine((c) => c.maxForwardSpeed >= c.minForwardSpeed && c.maxJumpHeight >= c.minJumpHeight, { message: 'the farthest leap must not be smaller than the nearest' })
       .optional(),
     asset: z

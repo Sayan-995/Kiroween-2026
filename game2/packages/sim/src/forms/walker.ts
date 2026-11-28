@@ -219,7 +219,8 @@ export function createWalker(deps: LocomotionDeps): Locomotion {
         // The fire button aims the leap: a press on the ground starts it, the client's aim sets the distance, letting go leaps.
         const pressed = input.fire && !leapFireHeld;
         leapFireHeld = input.fire;
-        if (pressed && idle && !charging) {
+        const leapReady = deps.leapCooldown === undefined || deps.leapCooldown.ticksLeft === 0;
+        if (pressed && idle && !charging && leapReady) {
           charging = true;
           jumpCharge = 0;
         }
@@ -236,6 +237,7 @@ export function createWalker(deps: LocomotionDeps): Locomotion {
             leaping = true;
             leapYaw = input.yaw;
             windupLeft = leapWindupTicks + 1;
+            deps.leapCooldown?.start();
           }
         }
       }
