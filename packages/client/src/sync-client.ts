@@ -4,7 +4,7 @@ import type { EphemeralEvent } from "./ephemeral.js";
 import { createConnection } from "./connection.js";
 import type { ConnectionOptions, StateListener } from "./connection.js";
 import { createMirror } from "./mirror.js";
-import type { MirrorOptions } from "./mirror.js";
+import type { ChangeListener, MirrorOptions } from "./mirror.js";
 import { createActionSender } from "./sender.js";
 import { createReplayRequester } from "./replay.js";
 import type { ReplayResult } from "./replay.js";
@@ -28,8 +28,8 @@ export interface SyncClient<S> {
   /** Observes server refusals of ephemeral sends, such as rate limiting. */
   onEphemeralError(listener: (rejection: Rejection) => void): () => void;
   getState(): S;
-  /** Observes the mirrored state after each applied entry. */
-  onChange(listener: (state: S, seq: Seq) => void): () => void;
+  /** Observes the mirrored state after each applied entry, with that entry and the state before it. */
+  onChange(listener: ChangeListener<S>): () => void;
   /** Observes connection lifecycle changes. */
   onStateChange(listener: StateListener): () => void;
 }

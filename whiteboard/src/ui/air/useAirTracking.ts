@@ -1,23 +1,13 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { FilesetResolver, HandLandmarker } from "@mediapipe/tasks-vision";
-import type { AirCursorState, Landmark, AirGesture } from "./air-math.js";
+import type { AirCursorState, HandPose, Landmark } from "./air-math.js";
 import {
   HAND_CONNECTIONS,
   LANDMARK_INDEX,
   CursorStabilizer,
-  calculateIndexMiddleDistance,
-  calculateNormalizedPinch,
-  evaluatePinchHysteresis,
-  getExtendedFingers,
-  getStableCursorPoint,
-  isFistGesture,
-  isFourFingersGesture,
-  isOpenPalmGesture,
-  isPointingGesture,
-  isRockSignGesture,
-  isThreeFingersGesture,
-  isTwoFingersGesture,
-  isThumbsUpGesture,
+  PoseFilter,
+  classifyPose,
+  getCursorPoint,
   mapLandmarkToScreen,
 } from "./air-math.js";
 import { AirPointerDispatcher } from "./air-dispatcher.js";
@@ -29,11 +19,6 @@ export type AirTrackingStatus =
   | "ready"
   | "tracking"
   | "error";
-
-export interface UseAirTrackingOptions {
-  readonly onCycleColor?: (() => void) | undefined;
-  readonly onClearCanvas?: (() => void) | undefined;
-}
 
 export interface UseAirTrackingResult {
   readonly status: AirTrackingStatus;
@@ -60,30 +45,25 @@ const INFERENCE_INTERVAL_MS = 33;
 const INITIAL_CURSOR_STATE: AirCursorState = {
   x: typeof window !== "undefined" ? window.innerWidth / 2 : 500,
   y: typeof window !== "undefined" ? window.innerHeight / 2 : 300,
-  targetX: typeof window !== "undefined" ? window.innerWidth / 2 : 500,
-  targetY: typeof window !== "undefined" ? window.innerHeight / 2 : 300,
-  isPointing: false,
-  isPinched: false,
-  isTwoFingers: false,
-  isThreeFingers: false,
-  isFourFingers: false,
-  isDragging: false,
-  isOpenPalm: false,
-  isFist: false,
-  isRockSign: false,
-  isThumbsUp: false,
+  pose: "hover",
+  isPressed: false,
   pinchDistance: 1.0,
-  indexMiddleDistance: 1.0,
+  middleExtension: 0,
   dwellProgress: 0,
-  activeGesture: "idle",
   isHandDetected: false,
   landmarks: null,
 };
 
-export function useAirTracking(
-  enabled: boolean,
-  options?: UseAirTrackingOptions,
-): UseAirTrackingResult {
+const POSE_COLORS: Readonly<Record<HandPose, string>> = {
+  hover: "#93c5fd", // Light blue
+  point: "#3b82f6", // Blue — armed to click
+  click: "#f59e0b", // Amber — click
+  pinch: "#f43f5e", // Rose — press
+  pan: "#06b6d4", // Cyan
+  pause: "#94a3b8", // Slate
+};
+
+export function useAirTracking(enabled: boolean): UseAirTrackingResult {
   const [status, setStatus] = useState<AirTrackingStatus>("off");
   const [error, setError] = useState<string | null>(null);
   const [cursor, setCursor] = useState<AirCursorState>(INITIAL_CURSOR_STATE);
@@ -99,19 +79,13 @@ export function useAirTracking(
   const lastInferenceTime = useRef<number>(0);
   const lastTimestampMs = useRef<number>(0);
 
-  const optionsRef = useRef(options);
-  optionsRef.current = options;
+  const dispatcherRef = useRef<AirPointerDispatcher>(new AirPointerDispatcher());
 
-  const dispatcherRef = useRef<AirPointerDispatcher>(
-    new AirPointerDispatcher({
-      onCycleColor: () => optionsRef.current?.onCycleColor?.(),
-      onClearCanvas: () => optionsRef.current?.onClearCanvas?.(),
-    }),
-  );
-
-  // Cursor position & gesture state refs
-  const stabilizerRef = useRef<CursorStabilizer>(new CursorStabilizer(3.5));
-  const isPinchedRef = useRef<boolean>(false);
+  // Cursor position & pose state refs
+  const stabilizerRef = useRef<CursorStabilizer>(new CursorStabilizer());
+  const poseFilterRef = useRef<PoseFilter>(new PoseFilter());
+  const rawPoseRef = useRef<HandPose>("hover");
+  const cursorPosRef = useRef<{ x: number; y: number } | null>(null);
 
   const toggleMutePreview = useCallback(() => {
     setIsMutedPreview((prev) => !prev);
@@ -119,17 +93,7 @@ export function useAirTracking(
 
   // Draw hand landmarks & connections onto the PIP preview canvas
   const renderPreview = useCallback(
-    (
-      landmarks: readonly Landmark[],
-      isPointing: boolean,
-      isPinched: boolean,
-      isTwoFingers: boolean,
-      isThreeFingers: boolean,
-      isFourFingers: boolean,
-      isOpenPalm: boolean,
-      isThumbsUp: boolean,
-      isRockSign: boolean,
-    ) => {
+    (landmarks: readonly Landmark[], pose: HandPose) => {
       const canvas = canvasRef.current;
       if (!canvas) return;
       const ctx = canvas.getContext("2d");
@@ -141,23 +105,7 @@ export function useAirTracking(
 
       // Draw skeleton lines
       ctx.lineWidth = 2.5;
-      ctx.strokeStyle = isPointing
-        ? "#f59e0b" // Amber — click
-        : isPinched
-          ? "#f43f5e" // Rose — pinch
-          : isThreeFingers
-            ? "#8b5cf6" // Purple — drag
-            : isFourFingers
-              ? "#94a3b8" // Slate — free movement (no action)
-              : isTwoFingers
-                ? "#93c5fd" // Light blue — hover
-                : isRockSign
-                  ? "#ef4444" // Red — clear
-                  : isOpenPalm
-                    ? "#06b6d4" // Cyan — pan
-                    : isThumbsUp
-                      ? "#10b981" // Green — undo
-                      : "rgba(255, 255, 255, 0.75)";
+      ctx.strokeStyle = POSE_COLORS[pose];
       ctx.beginPath();
       for (const [from, to] of HAND_CONNECTIONS) {
         const p1 = landmarks[from];
@@ -172,32 +120,11 @@ export function useAirTracking(
       // Draw joint dots
       for (let i = 0; i < landmarks.length; i++) {
         const p = landmarks[i]!;
-        const isTip =
-          i === LANDMARK_INDEX.INDEX_TIP ||
-          i === LANDMARK_INDEX.THUMB_TIP ||
-          i === LANDMARK_INDEX.MIDDLE_TIP;
+        // The two pinching tips are drawn larger, as they are what presses.
+        const isTip = i === LANDMARK_INDEX.INDEX_TIP || i === LANDMARK_INDEX.THUMB_TIP;
         ctx.beginPath();
         ctx.arc(p.x * w, p.y * h, isTip ? 5 : 3, 0, 2 * Math.PI);
-        if (isTip) {
-          ctx.fillStyle = isPointing
-            ? "#f59e0b"
-            : isThreeFingers
-              ? "#a855f7"
-              : isRockSign
-                ? "#ef4444"
-                : "#3b82f6";
-        } else {
-          ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
-        }
-        ctx.fill();
-      }
-
-      // Highlight Index Tip when pointing (click)
-      const indexTip = landmarks[LANDMARK_INDEX.INDEX_TIP];
-      if (indexTip && isPointing) {
-        ctx.beginPath();
-        ctx.arc(indexTip.x * w, indexTip.y * h, 8, 0, 2 * Math.PI);
-        ctx.fillStyle = "rgba(245, 158, 11, 0.6)";
+        ctx.fillStyle = isTip ? POSE_COLORS[pose] : "rgba(255, 255, 255, 0.9)";
         ctx.fill();
       }
     },
@@ -221,9 +148,15 @@ export function useAirTracking(
       if (landmarkerRef.current) {
         try {
           landmarkerRef.current.close();
-        } catch {}
+        } catch {
+          // Already closed; nothing to release.
+        }
         landmarkerRef.current = null;
       }
+      stabilizerRef.current.reset();
+      poseFilterRef.current.reset();
+      rawPoseRef.current = "hover";
+      cursorPosRef.current = null;
       setCursor(INITIAL_CURSOR_STATE);
       return;
     }
@@ -368,139 +301,50 @@ export function useAirTracking(
               if (results.landmarks && results.landmarks.length > 0) {
                 const landmarks = results.landmarks[0]!;
 
-                // Extract finger extension states
-                const fingers = getExtendedFingers(landmarks);
-                const isPointing = isPointingGesture(fingers);
-                const isTwoFingers = isTwoFingersGesture(fingers);
-                const isThreeFingers = isThreeFingersGesture(fingers);
-                const isFourFingers = isFourFingersGesture(fingers);
-                const isOpenPalm = isOpenPalmGesture(fingers);
-                const isFist = isFistGesture(fingers);
-                const isRockSign = isRockSignGesture(fingers);
-                const isThumbsUp = isThumbsUpGesture(fingers, landmarks);
+                const raw = classifyPose(landmarks, rawPoseRef.current);
+                rawPoseRef.current = raw.pose;
+                const { pose, settling } = poseFilterRef.current.update(raw.pose);
 
-                // Pinch Gesture: Index + Thumb (kept for legacy / UI tap compatibility)
-                const { distance: pinchDistance } = calculateNormalizedPinch(landmarks);
-                const isPinched = evaluatePinchHysteresis(
-                  pinchDistance,
-                  isPinchedRef.current,
-                );
-                isPinchedRef.current = isPinched;
-
-                // Index-to-middle distance (still tracked for state reporting)
-                const indexMiddleDist = calculateIndexMiddleDistance(landmarks);
-
-                // Stable tracking position (blended index tip + DIP to avoid press twitching)
-                const stablePoint = getStableCursorPoint(landmarks);
-                const { targetX, targetY } = mapLandmarkToScreen(stablePoint, {
+                const { targetX, targetY } = mapLandmarkToScreen(getCursorPoint(landmarks), {
                   windowWidth: window.innerWidth,
                   windowHeight: window.innerHeight,
+                  cameraAspect: videoEl.videoWidth / videoEl.videoHeight,
                 });
+                const smooth = stabilizerRef.current.filter(targetX, targetY, deltaMs / 1000);
 
-                // Smooth coordinates with 1-Euro Filter and pinch-anchor freeze
-                const { x: smoothX, y: smoothY } = stabilizerRef.current.filter(
-                  targetX,
-                  targetY,
-                  deltaMs / 1000,
-                  isPointing || isPinched,
-                );
+                // While a pose change is being confirmed, and while paused, the cursor holds still.
+                const point =
+                  (settling || pose === "pause") && cursorPosRef.current ? cursorPosRef.current : smooth;
+                cursorPosRef.current = point;
 
-                // Dispatch synthetic events with new gesture mapping
-                dispatcherRef.current.update(
-                  smoothX,
-                  smoothY,
-                  isPinched,
-                  isThreeFingers,
-                  isOpenPalm,
-                  isThumbsUp,
-                  isFist,
-                  deltaMs,
-                  isPointing,
-                  isRockSign,
-                  isTwoFingers,
-                  isFourFingers,
-                );
+                dispatcherRef.current.update(point.x, point.y, pose, deltaMs);
 
-                const dwellProgress = dispatcherRef.current.dwellProgress;
-                const activeGesture: AirGesture = isPointing
-                  ? "point"
-                  : isPinched
-                    ? "pinch"
-                    : isThreeFingers
-                      ? "three_fingers"
-                      : isFourFingers
-                        ? "four_fingers"
-                        : isTwoFingers
-                          ? "two_fingers"
-                          : isRockSign
-                            ? "rock"
-                            : isOpenPalm
-                              ? "pan"
-                              : isThumbsUp
-                                ? "thumbs_up"
-                                : isFist
-                                  ? "fist"
-                                  : dwellProgress > 0.05
-                                    ? "dwell"
-                                    : "hover";
-
-                // Update state
                 setCursor({
-                  x: smoothX,
-                  y: smoothY,
-                  targetX,
-                  targetY,
-                  isPointing,
-                  isPinched,
-                  isTwoFingers,
-                  isThreeFingers,
-                  isFourFingers,
-                  isDragging: dispatcherRef.current.isDragging,
-                  isOpenPalm,
-                  isFist,
-                  isRockSign,
-                  isThumbsUp,
-                  pinchDistance,
-                  indexMiddleDistance: indexMiddleDist,
-                  dwellProgress,
-                  activeGesture,
+                  x: point.x,
+                  y: point.y,
+                  pose,
+                  isPressed: dispatcherRef.current.isPressed,
+                  pinchDistance: raw.pinchDistance,
+                  middleExtension: raw.middleExtension,
+                  dwellProgress: dispatcherRef.current.dwellProgress,
                   isHandDetected: true,
                   landmarks,
                 });
                 setStatus("tracking");
 
-                // Render PIP preview
-                renderPreview(
-                  landmarks,
-                  isPointing,
-                  isPinched,
-                  isTwoFingers,
-                  isThreeFingers,
-                  isFourFingers,
-                  isOpenPalm,
-                  isThumbsUp,
-                  isRockSign,
-                );
-              } else {
-                // No hand detected in frame
-                dispatcherRef.current.reset();
+                renderPreview(landmarks, pose);
+              } else if (dispatcherRef.current.lost(deltaMs)) {
+                // The hand has been gone past the grace period: everything was released, start afresh.
                 stabilizerRef.current.reset();
-                isPinchedRef.current = false;
+                poseFilterRef.current.reset();
+                rawPoseRef.current = "hover";
+                cursorPosRef.current = null;
                 setCursor((prev) => ({
                   ...prev,
+                  pose: "hover",
+                  isPressed: false,
                   isHandDetected: false,
-                  isPointing: false,
-                  isPinched: false,
-                  isTwoFingers: false,
-                  isThreeFingers: false,
-                  isFourFingers: false,
-                  isDragging: false,
-                  isOpenPalm: false,
-                  isFist: false,
-                  isRockSign: false,
-                  isThumbsUp: false,
                   dwellProgress: 0,
-                  activeGesture: "idle",
                   landmarks: null,
                 }));
                 setStatus("ready");
@@ -549,7 +393,9 @@ export function useAirTracking(
       if (landmarkerRef.current) {
         try {
           landmarkerRef.current.close();
-        } catch {}
+        } catch {
+          // Already closed; nothing to release.
+        }
         landmarkerRef.current = null;
       }
       dispatcherRef.current.reset();

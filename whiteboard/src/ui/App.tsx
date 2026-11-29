@@ -5,7 +5,6 @@ import type { Shape, StyleShapePayload, WhiteboardState } from "../domain/types.
 import type { BoardRole, CanvasKeys, DrawStyle, ToolMode } from "./types.js";
 import {
   DEFAULT_STYLE,
-  PALETTE,
   colorFor,
   copyShapes,
   fromClipboard,
@@ -26,6 +25,8 @@ import { PresenceBar } from "./components/PresenceBar.js";
 import { Scrubber } from "./components/Scrubber.js";
 import { SummaryModal } from "./components/SummaryModal.js";
 import { AirModeOverlay } from "./components/AirModeOverlay.js";
+import { ShapeInfoCard, timeAgo } from "./components/ShapeInfoCard.js";
+import { describeStep } from "../client/board-history.js";
 
 interface Access {
   readonly roomId: RoomId;
@@ -391,30 +392,6 @@ const Board: React.FC<{
         }
       : undefined;
 
-  // Holo-Board Gesture Handlers: Fist cycles color through PALETTE
-  const handleCycleColor = useCallback(() => {
-    setDrawStyle((prev) => {
-      const idx = PALETTE.indexOf(prev.strokeColor as (typeof PALETTE)[number]);
-      const nextColor = PALETTE[(idx + 1) % PALETTE.length]!;
-      return { ...prev, strokeColor: nextColor };
-    });
-  }, []);
-
-  // Holo-Board Gesture Handlers: Rock sign clears selected or latest user drawing
-  const handleClearRecentOrSelected = useCallback(() => {
-    if (readOnly) return;
-    if (selectedIds.length > 0) {
-      deleteSelected();
-      return;
-    }
-    const shapes = Object.values(state.shapes);
-    const myDrawings = shapes.filter((s) => s.kind === "freedraw" && s.createdBy === actor);
-    if (myDrawings.length > 0) {
-      const latest = myDrawings[myDrawings.length - 1]!;
-      void client.deleteShape(latest.id);
-    }
-  }, [actor, client, deleteSelected, readOnly, selectedIds.length, state.shapes]);
-
   return (
     <div
       style={{
@@ -500,10 +477,24 @@ const Board: React.FC<{
           onViewLive={handleViewLive}
           onRestore={handleRestore}
           canRestore={access.role === "host"}
+          stepLabel={(() => {
+            const step = client.history.step(viewingSeq ?? headSeq);
+            return step ? `${describeStep(step)} · ${timeAgo(step.time, Date.now())}` : undefined;
+          })()}
           onClose={() => {
             setIsScrubberOpen(false);
             handleViewLive();
           }}
+        />
+      )}
+
+      {selectedShapes.length === 1 && (
+        <ShapeInfoCard
+          key={selectedShapes[0]!.id}
+          shape={selectedShapes[0]!}
+          history={client.history}
+          at={viewingSeq ?? undefined}
+          now={Date.now()}
         />
       )}
 
@@ -512,8 +503,6 @@ const Board: React.FC<{
       <AirModeOverlay
         active={isAirModeOpen}
         onClose={() => setIsAirModeOpen(false)}
-        onCycleColor={handleCycleColor}
-        onClearCanvas={handleClearRecentOrSelected}
       />
     </div>
   );

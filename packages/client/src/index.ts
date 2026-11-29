@@ -12,7 +12,7 @@ export type {
 } from "./connection.js";
 
 export { createMirror } from "./mirror.js";
-export type { Mirror, MirrorOptions } from "./mirror.js";
+export type { ChangeListener, Mirror, MirrorOptions } from "./mirror.js";
 
 export { createSyncClient } from "./sync-client.js";
 export type { SyncClient, SyncClientOptions } from "./sync-client.js";

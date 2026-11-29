@@ -9,6 +9,8 @@ export interface ScrubberProps {
   readonly onClose: () => void;
   /** Only the host may restore; others just browse history. */
   readonly canRestore: boolean;
+  /** What happened at the step being shown, such as "Bob moved a rectangle · 3 min ago". */
+  readonly stepLabel?: string | undefined;
 }
 
 export const Scrubber: React.FC<ScrubberProps> = ({
@@ -19,6 +21,7 @@ export const Scrubber: React.FC<ScrubberProps> = ({
   onRestore,
   onClose,
   canRestore,
+  stepLabel,
 }) => {
   const currentSeq = viewingSeq ?? headSeq;
   const isHistorical = viewingSeq !== null && viewingSeq < headSeq;
@@ -178,6 +181,22 @@ export const Scrubber: React.FC<ScrubberProps> = ({
           ✕
         </button>
       </div>
+      {stepLabel && (
+        <div
+          aria-live="polite"
+          style={{
+            fontSize: 12,
+            color: "#475569",
+            backgroundColor: "#ffffff",
+            border: "1px solid #e2e8f0",
+            borderRadius: 8,
+            padding: "3px 10px",
+            boxShadow: "0 2px 8px rgba(0, 0, 0, 0.06)",
+          }}
+        >
+          Step {viewingSeq ?? headSeq}: {stepLabel}
+        </div>
+      )}
     </div>
   );
 };

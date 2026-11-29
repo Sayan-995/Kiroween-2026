@@ -18,6 +18,7 @@ import { createSyncClient } from "@syncengine/client";
 import { createSha256, rngForEntry } from "@syncengine/canonical";
 import { createWsClientTransport, decodeMessage } from "@syncengine/transport";
 import { whiteboardApp } from "../domain/app.js";
+import { BoardHistory } from "./board-history.js";
 import type { Shape, StyleShapePayload, WhiteboardAction, WhiteboardState } from "../domain/types.js";
 
 export type WhiteboardEphemeralPayload =
@@ -123,6 +124,8 @@ export interface WhiteboardClient {
   readonly client: SyncClient<WhiteboardState>;
   readonly actor: string;
   readonly roomId: RoomId;
+  /** Who changed what, derived from every applied log entry (blame). */
+  readonly history: BoardHistory;
 
   // Lifecycle
   start(): void;
@@ -296,9 +299,11 @@ export function createWhiteboardClient(options: WhiteboardClientOptions): Whiteb
   });
 
   let headSeq: Seq = 0;
+  const history = new BoardHistory();
 
-  const unsubscribeChange = client.onChange((state, seq) => {
+  const unsubscribeChange = client.onChange((state, seq, entry, before) => {
     headSeq = seq;
+    history.record(entry, before, state);
     // Purge ghost drag preview for shapes whose claims have been released or expired
     for (const [shapeId] of peerDragPreviews) {
       if (!state.claims[shapeId]) {
@@ -314,6 +319,7 @@ export function createWhiteboardClient(options: WhiteboardClientOptions): Whiteb
     client,
     actor,
     roomId,
+    history,
 
     start: () => client.start(),
     close: () => {

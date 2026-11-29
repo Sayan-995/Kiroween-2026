@@ -1,57 +1,56 @@
 /**
- * Dispatches synthetic DOM PointerEvent, MouseEvent, and KeyboardEvent instances
- * so hand gestures seamlessly drive the existing Whiteboard canvas and UI.
+ * Dispatches synthetic DOM PointerEvent and MouseEvent instances so hand poses drive the existing whiteboard
+ * canvas and UI the same way a mouse does. The active tool decides what a press does.
  *
- * Gesture → Action mapping:
- * 1. 1 Finger (Index alone)  -> Click simulation (pointerdown + pointerup + click, 600ms cooldown)
- * 2. 2 Fingers (Index+Middle) -> Hover only (pointermove, buttons: 0) — no click, no drag
- * 3. 3 Fingers drag          -> Drag (pointerdown, pointermove buttons: 1, pointerup)
- * 4. 4 Fingers               -> Free movement — no action, hand moves without touching the screen
- * 5. 5 Fingers (Open Palm)   -> Pan Canvas (pointerdown, pointermove button: 1, buttons: 4)
- * 6. Fist (hold 400ms)       -> Cycle drawing color
- * 7. Thumbs Up (hold 350ms)  -> Undo (Ctrl+Z)
- * 8. Rock Sign 🤘 (hold 400ms) -> Clear canvas
- * 9. Button Hover            -> Dwell-to-select (650ms progress ring)
+ * Pose → action:
+ * - hover / point: pointermove with no button; holding still over a button dwell-clicks it
+ * - click right after point (middle finger raised): a click (pointerdown this frame, pointerup and click the next)
+ * - pinch: pointerdown when it starts, pointermove while held, pointerup when it ends; it never clicks, so a press
+ *   that stays in the dead-zone does not move what it pressed
+ * - pan:   middle-button press (pointerdown button 1), so the canvas pans
+ * - pause: nothing happens; the hand can be repositioned
+ *
+ * Every transition happens on its own frame, so a press and its release never arrive in the same task.
  */
+import type { HandPose } from "./air-math.js";
+
+type Doc = { elementFromPoint: (x: number, y: number) => Element | null };
+
+const CLICKABLE = "button, [role='button'], a, input, select, textarea, [data-clickable='true']";
 
 export interface AirDispatcherOptions {
   /** Pointer identifier for synthetic events */
   readonly pointerId?: number | undefined;
-  /** Milliseconds hovering on a button to trigger dwell click (default: 650ms) */
+  /** Milliseconds hovering on a button to trigger dwell click (default: 800ms) */
   readonly dwellThresholdMs?: number | undefined;
   /** Maximum jitter radius in pixels while dwelling (default: 18px) */
   readonly dwellRadius?: number | undefined;
+  /** Pixels a pinch must travel before it moves anything; inside it the press stays at its start (default: 10px) */
+  readonly pressDeadZonePx?: number | undefined;
+  /** Pixels the cursor must go past a hovered button's edge before another element takes over (default: 8px) */
+  readonly stickyPx?: number | undefined;
+  /** Milliseconds the hand may vanish before an ongoing press or pan is released (default: 150ms) */
+  readonly lostGraceMs?: number | undefined;
   /** Custom document / element resolver (for testing or shadow DOM) */
-  readonly doc?: { elementFromPoint: (x: number, y: number) => Element | null } | undefined;
-  /** Holo-board callback when fist is held to cycle drawing color */
-  readonly onCycleColor?: (() => void) | undefined;
-  /** Holo-board callback when rock sign (🤘) is held to clear canvas / erase */
-  readonly onClearCanvas?: (() => void) | undefined;
+  readonly doc?: Doc | undefined;
+}
+
+interface Press {
+  readonly target: Element;
+  readonly start: { x: number; y: number };
+  moved: boolean;
 }
 
 export class AirPointerDispatcher {
-  // Click simulation (1 finger) state
-  private clickCooldownMs = 0;
-
-  // Three-Finger Drag state
-  private isDraggingDown = false;
-  private dragActiveTarget: Element | null = null;
-
-  // Open Palm Pan state
-  private isPanning = false;
+  private press: Press | null = null;
+  /** Second half of a middle-finger click, sent on the frame after its pointerdown. */
+  private pendingClick: { target: Element; x: number; y: number } | null = null;
+  private prevPose: HandPose = "hover";
+  /** Button the cursor is on; it stays the target until the cursor leaves its box by more than stickyPx. */
+  private stickyButton: Element | null = null;
   private panTarget: Element | null = null;
-
-  // Thumbs Up Undo state
-  private thumbsUpElapsedMs = 0;
-  private thumbsUpCooldownMs = 0;
-
-  // Holo-board Fist Color Cycle state
-  private fistElapsedMs = 0;
-  private fistCooldownMs = 0;
-
-  // Holo-board Rock Sign (🤘) Clear Canvas state
-  private rockSignElapsedMs = 0;
-  private rockSignCooldownMs = 0;
+  private last = { x: 0, y: 0 };
+  private lostMs = 0;
 
   // Dwell click state (on buttons)
   private dwellTarget: Element | null = null;
@@ -63,187 +62,173 @@ export class AirPointerDispatcher {
   private readonly pointerId: number;
   private readonly dwellThresholdMs: number;
   private readonly dwellRadius: number;
-  private readonly doc?: { elementFromPoint: (x: number, y: number) => Element | null } | undefined;
-  private readonly options?: AirDispatcherOptions | undefined;
+  private readonly pressDeadZonePx: number;
+  private readonly lostGraceMs: number;
+  private readonly stickyPx: number;
+  private readonly doc?: Doc | undefined;
 
   constructor(options?: AirDispatcherOptions) {
-    this.options = options;
     this.pointerId = options?.pointerId ?? 1;
-    this.dwellThresholdMs = options?.dwellThresholdMs ?? 650;
+    this.dwellThresholdMs = options?.dwellThresholdMs ?? 800;
     this.dwellRadius = options?.dwellRadius ?? 18;
+    this.pressDeadZonePx = options?.pressDeadZonePx ?? 10;
+    this.lostGraceMs = options?.lostGraceMs ?? 150;
+    this.stickyPx = options?.stickyPx ?? 8;
     this.doc = options?.doc;
   }
 
-  /**
-   * Main dispatch loop called every tracked video frame.
-   *
-   * @param isPointing  - 1 finger (index alone): click simulation
-   * @param isTwoFingers - 2 fingers: hover only, no action
-   * @param isThreeFingers - 3 fingers: drag
-   * @param isFourFingers - 4 fingers: free movement (no action)
-   * @param isOpenPalm - 5 fingers: pan canvas
-   */
-  public update(
-    x: number,
-    y: number,
-    isPinching: boolean,
-    isThreeFingers = false,
-    isOpenPalm = false,
-    isThumbsUp = false,
-    isFist = false,
-    deltaMs = 33,
-    isPointing = false,
-    isRockSign = false,
-    isTwoFingers = false,
-    isFourFingers = false,
-  ): void {
+  /** Called every tracked frame with the confirmed pose and the smoothed cursor position. */
+  public update(x: number, y: number, pose: HandPose, deltaMs = 33): void {
     const doc = this.doc ?? (typeof document !== "undefined" ? document : undefined);
     if (!doc) return;
 
     const roundX = Math.round(x);
     const roundY = Math.round(y);
-    const currentElement = doc.elementFromPoint(roundX, roundY);
+    this.last = { x: roundX, y: roundY };
+    this.lostMs = 0;
+    // Only a middle finger raised from a held point clicks; reaching click from a pinch, palm or fist does not.
+    const clicks = pose === "click" && this.prevPose === "point";
+    this.prevPose = pose;
 
-    // Cooldown management
-    if (this.thumbsUpCooldownMs > 0) this.thumbsUpCooldownMs -= deltaMs;
-    if (this.fistCooldownMs > 0) this.fistCooldownMs -= deltaMs;
-    if (this.rockSignCooldownMs > 0) this.rockSignCooldownMs -= deltaMs;
-    if (this.clickCooldownMs > 0) this.clickCooldownMs -= deltaMs;
-
-    let didReleaseActiveGesture = false;
-
-    // Release drag if 3-finger gesture is gone
-    if (!isThreeFingers && this.isDraggingDown) {
-      const target = this.dragActiveTarget ?? currentElement;
-      if (target) {
-        this.dispatchPointer(target, "pointerup", roundX, roundY, 0, 0);
-      }
-      this.isDraggingDown = false;
-      this.dragActiveTarget = null;
-      didReleaseActiveGesture = true;
+    if (this.pendingClick) {
+      this.finishClick(true);
+      return;
     }
 
-    // Release pan if open palm is gone
-    if (!isOpenPalm && this.isPanning) {
-      const target = this.panTarget ?? currentElement;
-      if (target) {
-        this.dispatchPointer(target, "pointerup", roundX, roundY, 0, 1);
-      }
-      this.isPanning = false;
-      this.panTarget = null;
-      didReleaseActiveGesture = true;
+    // Leaving a pose releases it, and that is all this frame does.
+    if (pose !== "pinch" && this.press) {
+      this.release(doc, roundX, roundY);
+      return;
+    }
+    if (pose !== "pan" && this.panTarget) {
+      this.endPan(roundX, roundY);
+      return;
     }
 
-    if (didReleaseActiveGesture) {
+    if (pose === "pinch") {
       this.resetDwell();
+      if (this.press) this.movePress(roundX, roundY);
+      else this.startPress(doc, roundX, roundY);
       return;
     }
-
-    // 0. Fist -> Color Cycle
-    if (isFist && !isPointing && !isThreeFingers) {
-      this.reset();
-      this.fistElapsedMs += deltaMs;
-      if (this.fistElapsedMs >= 400 && this.fistCooldownMs <= 0) {
-        this.options?.onCycleColor?.();
-        this.fistCooldownMs = 800;
-        this.fistElapsedMs = 0;
-      }
-      return;
-    } else {
-      this.fistElapsedMs = 0;
-    }
-
-    // Rock Sign (🤘) -> Clear Canvas
-    if (isRockSign && !isPointing && !isThreeFingers) {
+    if (pose === "pan") {
       this.resetDwell();
-      this.rockSignElapsedMs += deltaMs;
-      if (this.rockSignElapsedMs >= 400 && this.rockSignCooldownMs <= 0) {
-        this.options?.onClearCanvas?.();
-        this.rockSignCooldownMs = 1500;
-        this.rockSignElapsedMs = 0;
-      }
-      return;
-    } else {
-      this.rockSignElapsedMs = 0;
-    }
-
-    // 1. Thumbs Up -> Undo
-    if (isThumbsUp && !isPointing && !isThreeFingers) {
-      this.thumbsUpElapsedMs += deltaMs;
-      if (this.thumbsUpElapsedMs >= 350 && this.thumbsUpCooldownMs <= 0) {
-        this.dispatchUndo();
-        this.thumbsUpCooldownMs = 1200;
-        this.thumbsUpElapsedMs = 0;
-      }
-      return;
-    } else {
-      this.thumbsUpElapsedMs = 0;
-    }
-
-    // 2. Five fingers (Open Palm) -> Pan Canvas (middle mouse button simulation)
-    if (isOpenPalm && !isPointing && !isThreeFingers) {
-      this.resetDwell();
-      if (!this.isPanning) {
-        this.isPanning = true;
-        this.panTarget = currentElement;
-        if (this.panTarget) {
-          this.dispatchPointer(this.panTarget, "pointerdown", roundX, roundY, 4, 1);
-        }
+      if (this.panTarget) {
+        this.dispatchPointer(this.panTarget, "pointermove", roundX, roundY, 4, -1);
       } else {
-        const target = this.panTarget ?? currentElement;
-        if (target) {
-          this.dispatchPointer(target, "pointermove", roundX, roundY, 4, 1);
-        }
+        this.panTarget = doc.elementFromPoint(roundX, roundY);
+        if (this.panTarget) this.dispatchPointer(this.panTarget, "pointerdown", roundX, roundY, 4, 1);
       }
       return;
     }
-
-    // 3. Three-finger drag
-    if (isThreeFingers) {
+    if (pose === "click") {
       this.resetDwell();
-      if (!this.isDraggingDown) {
-        this.isDraggingDown = true;
-        this.dragActiveTarget = currentElement;
-        if (this.dragActiveTarget) {
-          this.dispatchPointer(this.dragActiveTarget, "pointerdown", roundX, roundY, 1, 0);
-        }
-      } else {
-        const target = this.dragActiveTarget ?? currentElement;
-        if (target) {
-          this.dispatchPointer(target, "pointermove", roundX, roundY, 1, 0);
-        }
+      const target = clicks ? this.hoverTarget(doc, roundX, roundY) : null;
+      if (target) {
+        this.dispatchPointer(target, "pointerdown", roundX, roundY, 1, 0);
+        this.pendingClick = { target, x: roundX, y: roundY };
       }
       return;
     }
-
-    // 4. One finger (index alone) -> Click simulation
-    if (isPointing) {
+    if (pose === "pause") {
       this.resetDwell();
-      if (this.clickCooldownMs <= 0 && currentElement) {
-        this.dispatchPointer(currentElement, "pointerdown", roundX, roundY, 1, 0);
-        this.dispatchPointer(currentElement, "pointerup", roundX, roundY, 0, 0);
-        this.dispatchClick(currentElement, roundX, roundY);
-        this.clickCooldownMs = 600; // 600ms cooldown prevents click spam
-      } else if (currentElement) {
-        // During cooldown: still move the cursor so it tracks position
-        this.dispatchPointer(currentElement, "pointermove", roundX, roundY, 0, -1);
-      }
       return;
     }
 
-    // 5. Four fingers -> free movement: no action, just hover move (passthrough)
-    // 6. Two fingers -> hover only (pointermove, no button press)
-    // 7. Any other state -> hover move
-    if (currentElement) {
-      this.dispatchPointer(currentElement, "pointermove", roundX, roundY, 0, -1);
-    }
+    const currentElement = this.hoverTarget(doc, roundX, roundY);
+    if (currentElement) this.dispatchPointer(currentElement, "pointermove", roundX, roundY, 0, -1);
+    this.processDwell(currentElement, roundX, roundY, deltaMs);
+  }
 
-    // Dwell-to-click on interactive buttons (active during hover / two-finger / four-finger)
-    if (!isFourFingers) {
-      this.processDwell(currentElement, roundX, roundY, deltaMs);
-    } else {
-      this.resetDwell();
+  /** Called on frames without a hand. Returns true once the grace period is over and everything was released. */
+  public lost(deltaMs: number): boolean {
+    this.lostMs += deltaMs;
+    if (this.lostMs < this.lostGraceMs) return false;
+    this.reset();
+    return true;
+  }
+
+  /** Releases any press or pan without clicking (tracking lost or Air Mode closed). */
+  public reset(): void {
+    const doc = this.doc ?? (typeof document !== "undefined" ? document : undefined);
+    if (this.press && doc) this.release(doc, this.last.x, this.last.y);
+    this.press = null;
+    if (this.pendingClick) this.finishClick(false);
+    this.prevPose = "hover";
+    this.stickyButton = null;
+    if (this.panTarget) this.endPan(this.last.x, this.last.y);
+    this.lostMs = 0;
+    this.resetDwell();
+  }
+
+  public get isPressed(): boolean {
+    return this.press !== null;
+  }
+
+  public get dwellProgress(): number {
+    return this.dwellProgressRatio;
+  }
+
+  /**
+   * Element under the cursor for hover and clicks. A button keeps the cursor until it is more than stickyPx outside
+   * the button's box, so hand jitter at a border cannot hop between neighbouring buttons (such as colour swatches).
+   */
+  private hoverTarget(doc: Doc, x: number, y: number): Element | null {
+    const under = doc.elementFromPoint(x, y);
+    const button = under?.closest?.(CLICKABLE) ?? null;
+    const sticky = this.stickyButton;
+    if (sticky && button !== sticky && sticky.isConnected !== false && typeof sticky.getBoundingClientRect === "function") {
+      const r = sticky.getBoundingClientRect();
+      const m = this.stickyPx;
+      if (x >= r.left - m && x <= r.right + m && y >= r.top - m && y <= r.bottom + m) return sticky;
     }
+    this.stickyButton = button;
+    return under;
+  }
+
+  private startPress(doc: Doc, x: number, y: number): void {
+    const target = doc.elementFromPoint(x, y);
+    if (!target) return;
+    this.press = { target, start: { x, y }, moved: false };
+    this.dispatchPointer(target, "pointerdown", x, y, 1, 0);
+  }
+
+  private movePress(x: number, y: number): void {
+    const press = this.press!;
+    if (!press.moved && Math.hypot(x - press.start.x, y - press.start.y) <= this.pressDeadZonePx) return;
+    press.moved = true;
+    // Moves go to the pressed element, as with touch input's implicit capture.
+    this.dispatchPointer(press.target, "pointermove", x, y, 1, -1);
+  }
+
+  private release(doc: Doc, x: number, y: number): void {
+    const press = this.press!;
+    this.press = null;
+    const at = press.moved ? { x, y } : press.start;
+    // The release goes to what is under the cursor when that is on the same drawing (so an arrow dropped on a
+    // shape finds it); otherwise to the pressed element, so the canvas always sees its press end.
+    const under = doc.elementFromPoint(at.x, at.y);
+    const surface = press.target.closest?.("svg") ?? null;
+    const upTarget = under && surface && under.closest?.("svg") === surface ? under : press.target;
+    this.dispatchPointer(upTarget, "pointerup", at.x, at.y, 0, 0);
+    this.resetDwell();
+  }
+
+  private finishClick(click: boolean): void {
+    const { target, x, y } = this.pendingClick!;
+    this.pendingClick = null;
+    this.dispatchPointer(target, "pointerup", x, y, 0, 0);
+    if (click) {
+      this.dispatchClick(target, x, y);
+      // The button just clicked must not dwell-click again straight away.
+      this.dwellCooldownMs = 1200;
+    }
+  }
+
+  private endPan(x: number, y: number): void {
+    this.dispatchPointer(this.panTarget!, "pointerup", x, y, 0, 1);
+    this.panTarget = null;
+    this.resetDwell();
   }
 
   /**
@@ -260,9 +245,7 @@ export class AirPointerDispatcher {
       return;
     }
 
-    const clickable = currentElement.closest(
-      "button, [role='button'], a, input, select, textarea, [data-clickable='true']",
-    );
+    const clickable = currentElement.closest(CLICKABLE);
 
     if (!clickable) {
       this.resetDwell();
@@ -304,46 +287,11 @@ export class AirPointerDispatcher {
     }
   }
 
-  public resetDwell(): void {
+  private resetDwell(): void {
     this.dwellTarget = null;
     this.dwellStartPos = null;
     this.dwellElapsedMs = 0;
     this.dwellProgressRatio = 0;
-  }
-
-  /**
-   * Resets active gesture states if tracking is lost or Air Mode is disabled.
-   */
-  public reset(): void {
-    if (this.isDraggingDown && this.dragActiveTarget) {
-      this.dispatchPointer(this.dragActiveTarget, "pointerup", 0, 0, 0, 0);
-    }
-    if (this.isPanning && this.panTarget) {
-      this.dispatchPointer(this.panTarget, "pointerup", 0, 0, 0, 1);
-    }
-
-    this.isDraggingDown = false;
-    this.dragActiveTarget = null;
-
-    this.isPanning = false;
-    this.panTarget = null;
-
-    this.thumbsUpElapsedMs = 0;
-    this.fistElapsedMs = 0;
-    this.rockSignElapsedMs = 0;
-    this.resetDwell();
-  }
-
-  public get isDragging(): boolean {
-    return this.isDraggingDown;
-  }
-
-  public get dwellProgress(): number {
-    return this.dwellProgressRatio;
-  }
-
-  public get isDwelling(): boolean {
-    return this.dwellProgressRatio > 0.05;
   }
 
   private dispatchPointer(
@@ -419,17 +367,5 @@ export class AirPointerDispatcher {
       }
     }
     target.dispatchEvent(clickEvent);
-  }
-
-  private dispatchUndo(): void {
-    if (typeof window === "undefined") return;
-    const event = new KeyboardEvent("keydown", {
-      key: "z",
-      code: "KeyZ",
-      ctrlKey: true,
-      bubbles: true,
-      cancelable: true,
-    });
-    window.dispatchEvent(event);
   }
 }
