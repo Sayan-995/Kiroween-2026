@@ -10,7 +10,7 @@ import {
   euclideanDistance,
   evaluatePinchHysteresis,
   getExtendedFingers,
-  calculateThumbToIndexSide,
+  fingerExtension,
   getCursorPoint,
   isFistGesture,
   isOpenPalmGesture,
@@ -39,8 +39,10 @@ function createMockHand(
 /** An upright right hand: wrist at the bottom, knuckles at y 0.6, fingertips higher when extended. */
 function hand(opts: {
   curled?: boolean;
-  /** Only the index is extended (middle, ring and pinky curled), as when pointing or aiming. */
+  /** Only the index is extended (middle, ring and pinky curled), as when pointing. */
   pointing?: boolean;
+  /** Middle fingertip height when pointing; wrist is at 0.9 and the middle knuckle at 0.6 (0.3 is fully raised). */
+  middleTipY?: number;
   thumb?: { x: number; y: number };
   indexTip?: { x: number; y: number };
 }): Landmark[] {
@@ -59,6 +61,7 @@ function hand(opts: {
     const curled = opts.curled || (opts.pointing && tip !== LANDMARK_INDEX.INDEX_TIP);
     lm[tip] = curled ? { x, y: 0.72 } : { x, y: 0.3 };
   }
+  if (opts.middleTipY !== undefined) lm[LANDMARK_INDEX.MIDDLE_TIP] = { x: 0.5, y: opts.middleTipY };
   lm[LANDMARK_INDEX.THUMB_TIP] = opts.thumb ?? (opts.curled ? { x: 0.48, y: 0.68 } : { x: 0.22, y: 0.6 });
   if (opts.indexTip) lm[LANDMARK_INDEX.INDEX_TIP] = opts.indexTip;
   return lm;
@@ -132,23 +135,26 @@ describe("Air Tracking Math & Gestures", () => {
     expect(classifyPose(between, "pinch").pose).toBe("pinch");
   });
 
-  it("reads the thumb trigger: thumb raised is aim, thumb on the index side is trigger, with hysteresis", () => {
-    // Index knuckle (0.44, 0.6) to middle joint (0.44, 0.5); palm span 0.3.
-    const up = hand({ pointing: true, thumb: { x: 0.3, y: 0.45 } });
-    expect(calculateThumbToIndexSide(up)).toBeGreaterThan(0.45);
-    expect(classifyPose(up, "hover").pose).toBe("aim");
-    const down = hand({ pointing: true, thumb: { x: 0.42, y: 0.55 } });
-    expect(calculateThumbToIndexSide(down)).toBeLessThan(0.25);
-    expect(classifyPose(down, "aim").pose).toBe("trigger");
-    // In between (0.35): keeps whichever it was, and is plain hover from anything else.
-    const between = hand({ pointing: true, thumb: { x: 0.335, y: 0.55 } });
-    expect(classifyPose(between, "trigger").pose).toBe("trigger");
-    expect(classifyPose(between, "aim").pose).toBe("aim");
-    expect(classifyPose(between, "hover").pose).toBe("hover");
+  it("reads the middle-finger click: index alone is point, middle raised too is click, with hysteresis", () => {
+    const point = hand({ pointing: true });
+    expect(fingerExtension(point, LANDMARK_INDEX.MIDDLE_TIP, LANDMARK_INDEX.MIDDLE_MCP)).toBeLessThan(1.3);
+    expect(classifyPose(point, "hover").pose).toBe("point");
+    const peace = hand({ pointing: true, middleTipY: 0.3 }); // extension 2.0
+    expect(classifyPose(peace, "point").pose).toBe("click");
+    // Half raised (1.45): keeps whichever it was, and is plain hover from anything else.
+    const half = hand({ pointing: true, middleTipY: 0.465 });
+    expect(classifyPose(half, "click").pose).toBe("click");
+    expect(classifyPose(half, "point").pose).toBe("point");
+    expect(classifyPose(half, "hover").pose).toBe("hover");
+    // Ring finger up as well is neither point nor click.
+    const three = hand({ pointing: true, middleTipY: 0.3 });
+    const ring = three.slice();
+    ring[LANDMARK_INDEX.RING_TIP] = { x: 0.56, y: 0.3 };
+    expect(classifyPose(ring, "point").pose).toBe("hover");
   });
 
   it("switches pose only after it holds for its confirm frames", () => {
-    const filter = new PoseFilter({ hover: 2, aim: 4, trigger: 2, pinch: 2, pan: 6, pause: 3 });
+    const filter = new PoseFilter({ hover: 2, point: 3, click: 3, pinch: 2, pan: 6, pause: 3 });
     expect(filter.update("hover")).toEqual({ pose: "hover", settling: false });
     // One misread frame changes nothing
     expect(filter.update("pinch")).toEqual({ pose: "hover", settling: true });
@@ -164,11 +170,11 @@ describe("Air Tracking Math & Gestures", () => {
     expect(filter.update("pan").pose).toBe("pan");
   });
 
-  it("aims with the index finger's middle joint, which the thumb does not move", () => {
-    const up = hand({ pointing: true, thumb: { x: 0.3, y: 0.45 } });
-    const down = hand({ pointing: true, thumb: { x: 0.42, y: 0.55 } });
-    expect(getCursorPoint(up)).toEqual({ x: 0.44, y: 0.5 });
-    expect(getCursorPoint(down)).toEqual(getCursorPoint(up));
+  it("aims with the index finger's middle joint, which raising the middle finger does not move", () => {
+    const point = hand({ pointing: true });
+    const peace = hand({ pointing: true, middleTipY: 0.3 });
+    expect(getCursorPoint(point)).toEqual({ x: 0.44, y: 0.5 });
+    expect(getCursorPoint(peace)).toEqual(getCursorPoint(point));
   });
 
   it("maps the camera centre to the screen centre and moves the cursor equally on both axes", () => {
@@ -247,42 +253,44 @@ describe("AirPointerDispatcher", () => {
     expect(types()).toEqual(["pointerup", "pointermove"]);
   });
 
-  it("a pinch that stays in the dead-zone moves nothing and clicks where it started", () => {
+  it("a pinch that stays in the dead-zone moves nothing and does not click", () => {
     const { fired, dispatcher, types } = setup();
     dispatcher.update(100, 100, "pinch");
     dispatcher.update(106, 104, "pinch"); // jitter inside 10 px
     dispatcher.update(107, 105, "hover");
-    expect(types()).toEqual(["pointerdown", "pointerup", "click"]);
+    expect(types()).toEqual(["pointerdown", "pointerup"]);
     expect(fired[1]).toMatchObject({ x: 100, y: 100 });
-    expect(fired[2]).toMatchObject({ x: 100, y: 100 });
   });
 
-  it("dropping the thumb from aim clicks once, with press and release on separate frames", () => {
+  it("raising the middle finger from point clicks once, with press and release on separate frames", () => {
     const { fired, dispatcher, types } = setup();
-    dispatcher.update(100, 100, "aim");
+    dispatcher.update(100, 100, "point");
     expect(types()).toEqual(["pointermove"]);
-    dispatcher.update(100, 100, "trigger");
+    dispatcher.update(100, 100, "click");
     expect(types()).toEqual(["pointermove", "pointerdown"]);
-    dispatcher.update(100, 100, "trigger");
+    dispatcher.update(100, 100, "click");
     expect(types()).toEqual(["pointermove", "pointerdown", "pointerup", "click"]);
     expect(fired[3]).toMatchObject({ x: 100, y: 100 });
-    // Holding the thumb down does not click again; raising and dropping it does.
-    dispatcher.update(100, 100, "trigger");
-    dispatcher.update(100, 100, "aim");
-    dispatcher.update(100, 100, "trigger");
+    // Holding ✌️ does not click again; lowering and raising the middle finger does.
+    dispatcher.update(100, 100, "click");
+    dispatcher.update(100, 100, "point");
+    dispatcher.update(100, 100, "click");
     expect(types().filter((t) => t === "pointerdown")).toHaveLength(2);
   });
 
-  it("reaching trigger from anything but aim does not click", () => {
+  it("reaching click from anything but point does not click", () => {
     const { dispatcher, types } = setup();
     dispatcher.update(100, 100, "hover");
-    dispatcher.update(100, 100, "trigger");
+    dispatcher.update(100, 100, "click");
     expect(types()).toEqual(["pointermove"]);
-    // From a pinch: only the pinch's release
+    // From a palm or a pinch: only their own release
+    dispatcher.update(100, 100, "pan");
+    dispatcher.update(100, 100, "click");
+    dispatcher.update(100, 100, "click");
     dispatcher.update(100, 100, "pinch");
-    dispatcher.update(100, 100, "trigger");
-    dispatcher.update(100, 100, "trigger");
-    expect(types()).toEqual(["pointermove", "pointerdown", "pointerup", "click"]); // the pinch's own dead-zone click
+    dispatcher.update(100, 100, "click");
+    dispatcher.update(100, 100, "click");
+    expect(types()).toEqual(["pointermove", "pointerdown", "pointerup", "pointerdown", "pointerup"]);
   });
 
   it("open palm pans with the middle button and releases when it ends", () => {

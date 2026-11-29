@@ -6,10 +6,10 @@ export interface Landmark {
 
 /**
  * What the hand is doing, as Air Mode reads it:
- * hover and aim (index up, thumb up) move the cursor; trigger (thumb dropped onto the side of the index) clicks when
- * it follows aim; pinch presses (draw, drag); pan moves the canvas; pause freezes everything.
+ * hover and point (index up alone) move the cursor; click (middle finger raised beside the index) clicks when it
+ * follows point; pinch presses (draw, drag); pan moves the canvas; pause freezes everything.
  */
-export type HandPose = "hover" | "aim" | "trigger" | "pinch" | "pan" | "pause";
+export type HandPose = "hover" | "point" | "click" | "pinch" | "pan" | "pause";
 
 export interface AirCursorState {
   readonly x: number;
@@ -18,8 +18,8 @@ export interface AirCursorState {
   /** A pinch press is down on the page. */
   readonly isPressed: boolean;
   readonly pinchDistance: number;
-  /** Thumb tip to the side of the index finger, as a fraction of the palm span. */
-  readonly thumbDistance: number;
+  /** How far the middle finger is raised: fingertip-to-wrist over knuckle-to-wrist (about 2 straight, under 1 curled). */
+  readonly middleExtension: number;
   readonly dwellProgress: number; // 0.0 to 1.0 (hover-to-select progress on buttons)
   readonly isHandDetected: boolean;
   readonly landmarks: readonly Landmark[] | null;
@@ -146,35 +146,29 @@ export function evaluatePinchHysteresis(
   return currentDistance < engageThreshold;
 }
 
-/** Distance from p to the segment a-b, including depth. */
-function distanceToSegment3d(p: Landmark, a: Landmark, b: Landmark): number {
-  const ab = [b.x - a.x, b.y - a.y, (b.z ?? 0) - (a.z ?? 0)] as const;
-  const ap = [p.x - a.x, p.y - a.y, (p.z ?? 0) - (a.z ?? 0)] as const;
-  const l2 = ab[0] ** 2 + ab[1] ** 2 + ab[2] ** 2;
-  const t = l2 === 0 ? 0 : clamp((ap[0] * ab[0] + ap[1] * ab[1] + ap[2] * ab[2]) / l2, 0, 1);
-  return Math.hypot(ap[0] - t * ab[0], ap[1] - t * ab[1], ap[2] - t * ab[2]);
+/**
+ * How far a finger is raised: fingertip-to-wrist over knuckle-to-wrist distance. About 2 when straight,
+ * under 1 when curled into the palm; unlike a yes/no check it changes smoothly, so it can take hysteresis.
+ */
+export function fingerExtension(landmarks: readonly Landmark[], tipIdx: number, mcpIdx: number): number {
+  const wrist = landmarks[LANDMARK_INDEX.WRIST];
+  const tip = landmarks[tipIdx];
+  const mcp = landmarks[mcpIdx];
+  if (!wrist || !tip || !mcp) return 0;
+  const base = distance3d(mcp, wrist);
+  return base > 0 ? distance3d(tip, wrist) / base : 0;
 }
 
 /**
- * Thumb trigger metric: thumb tip to the side of the index finger (knuckle to middle joint), as a fraction of the
- * palm span. Small when the thumb rests on the index, large when it is raised as in a finger gun.
+ * Middle-finger click thresholds with hysteresis: raised beyond 1.6 clicks, and it must drop below 1.3 to count as
+ * lowered again. Ring and pinky must stay below 1.3 (curled) for point or click.
+ * shortcut: first guesses, not measured on real webcams; tune them with the live "Middle" readout in the Air Mode panel.
  */
-export function calculateThumbToIndexSide(landmarks: readonly Landmark[]): number {
-  const thumbTip = landmarks[LANDMARK_INDEX.THUMB_TIP];
-  const indexMcp = landmarks[LANDMARK_INDEX.INDEX_MCP];
-  const indexPip = landmarks[LANDMARK_INDEX.INDEX_PIP];
-  if (!thumbTip || !indexMcp || !indexPip) return 1.0;
-  return distanceToSegment3d(thumbTip, indexMcp, indexPip) / getHandScale(landmarks);
-}
+export const DEFAULT_MIDDLE_UP = 1.6;
+export const DEFAULT_MIDDLE_DOWN = 1.3;
 
 /**
- * Thumb trigger thresholds with hysteresis: the thumb is down below 0.25 of the palm span and up again beyond 0.45.
- * shortcut: first guesses, not measured on real webcams; tune them with the live "Thumb" readout in the Air Mode panel.
- */
-export const DEFAULT_TRIGGER_ENGAGE = 0.25;
-export const DEFAULT_TRIGGER_RELEASE = 0.45;
-
-/**
+ * Extended finger detection/**
  * Extended finger detection invariant to hand distance and orientation.
  */
 export interface ExtendedFingers {
@@ -229,54 +223,50 @@ export function isOpenPalmGesture(fingers: ExtendedFingers): boolean {
  * A pinch keeps the index tip well past its knuckle, so the two are not confused.
  */
 export function isFistGesture(landmarks: readonly Landmark[]): boolean {
-  const wrist = landmarks[LANDMARK_INDEX.WRIST];
-  if (!wrist) return false;
-  const fingers = [
-    [LANDMARK_INDEX.INDEX_TIP, LANDMARK_INDEX.INDEX_MCP],
-    [LANDMARK_INDEX.MIDDLE_TIP, LANDMARK_INDEX.MIDDLE_MCP],
-    [LANDMARK_INDEX.RING_TIP, LANDMARK_INDEX.RING_MCP],
-    [LANDMARK_INDEX.PINKY_TIP, LANDMARK_INDEX.PINKY_MCP],
-  ] as const;
-  return fingers.every(([tipIdx, mcpIdx]) => {
-    const tip = landmarks[tipIdx];
-    const mcp = landmarks[mcpIdx];
-    return tip !== undefined && mcp !== undefined && distance3d(tip, wrist) < distance3d(mcp, wrist) * 1.1;
-  });
+  return (
+    fingerExtension(landmarks, LANDMARK_INDEX.INDEX_TIP, LANDMARK_INDEX.INDEX_MCP) < 1.1 &&
+    fingerExtension(landmarks, LANDMARK_INDEX.MIDDLE_TIP, LANDMARK_INDEX.MIDDLE_MCP) < 1.1 &&
+    fingerExtension(landmarks, LANDMARK_INDEX.RING_TIP, LANDMARK_INDEX.RING_MCP) < 1.1 &&
+    fingerExtension(landmarks, LANDMARK_INDEX.PINKY_TIP, LANDMARK_INDEX.PINKY_MCP) < 1.1
+  );
 }
 
 /**
- * Reads one frame's pose; `previous` is the last frame's raw pose, for the pinch and thumb hysteresis.
- * Order matters: a fist can bring thumb and index close, so it is checked before the pinch, and a pinch (thumb on the
- * index tip) before the trigger (thumb on the index side). Anything that is not clearly a gesture is hover.
+ * Reads one frame's pose; `previous` is the last frame's raw pose, for the pinch and middle-finger hysteresis.
+ * Order matters: a fist can bring thumb and index close, so it is checked before the pinch. Anything that is not
+ * clearly a gesture is hover, which never acts.
  */
 export function classifyPose(
   landmarks: readonly Landmark[],
   previous: HandPose,
-): { pose: HandPose; pinchDistance: number; thumbDistance: number } {
+): { pose: HandPose; pinchDistance: number; middleExtension: number } {
   const { distance: pinchDistance } = calculateNormalizedPinch(landmarks);
-  const thumbDistance = calculateThumbToIndexSide(landmarks);
-  const read = (pose: HandPose) => ({ pose, pinchDistance, thumbDistance });
+  const middleExtension = fingerExtension(landmarks, LANDMARK_INDEX.MIDDLE_TIP, LANDMARK_INDEX.MIDDLE_MCP);
+  const read = (pose: HandPose) => ({ pose, pinchDistance, middleExtension });
   if (isFistGesture(landmarks)) return read("pause");
   if (evaluatePinchHysteresis(pinchDistance, previous === "pinch")) return read("pinch");
-  const fingers = getExtendedFingers(landmarks);
-  if (isOpenPalmGesture(fingers)) return read("pan");
-  if (fingers.index) {
-    if (thumbDistance < DEFAULT_TRIGGER_ENGAGE || (previous === "trigger" && thumbDistance < DEFAULT_TRIGGER_RELEASE)) {
-      return read("trigger");
+  if (isOpenPalmGesture(getExtendedFingers(landmarks))) return read("pan");
+
+  const indexUp = fingerExtension(landmarks, LANDMARK_INDEX.INDEX_TIP, LANDMARK_INDEX.INDEX_MCP) > DEFAULT_MIDDLE_UP;
+  const ringDown = fingerExtension(landmarks, LANDMARK_INDEX.RING_TIP, LANDMARK_INDEX.RING_MCP) < DEFAULT_MIDDLE_DOWN;
+  const pinkyDown = fingerExtension(landmarks, LANDMARK_INDEX.PINKY_TIP, LANDMARK_INDEX.PINKY_MCP) < DEFAULT_MIDDLE_DOWN;
+  if (indexUp && ringDown && pinkyDown) {
+    if (middleExtension > DEFAULT_MIDDLE_UP || (previous === "click" && middleExtension > DEFAULT_MIDDLE_DOWN)) {
+      return read("click");
     }
-    if (thumbDistance > DEFAULT_TRIGGER_RELEASE || previous === "aim") return read("aim");
+    if (middleExtension < DEFAULT_MIDDLE_DOWN || previous === "point") return read("point");
   }
   return read("hover");
 }
 
 /**
  * Frames (at ~30 fps) a new pose must hold before it takes over. Pan waits longer as a relaxed hand can look open;
- * aim waits a little, so a thumb passing through "up" (as when a pinch opens) does not arm a click.
+ * point waits a little, so a hand passing through "index only" (as when a fist opens) does not arm a click.
  */
 export const POSE_CONFIRM_FRAMES: Readonly<Record<HandPose, number>> = {
   hover: 2,
-  aim: 4,
-  trigger: 2,
+  point: 3,
+  click: 3,
   pinch: 2,
   pan: 6,
   pause: 3,
@@ -322,8 +312,8 @@ export class PoseFilter {
 }
 
 /**
- * Cursor point: the index finger's middle joint. Dropping the thumb for a click does not move it, and it moves far
- * less than the fingertip as the index bends into a pinch, so neither gesture pulls the aim.
+ * Cursor point: the index finger's middle joint. Raising the middle finger to click does not move it, and it moves
+ * far less than the fingertip as the index bends into a pinch, so neither gesture pulls the aim.
  */
 export function getCursorPoint(landmarks: readonly Landmark[]): Landmark {
   return landmarks[LANDMARK_INDEX.INDEX_PIP] ?? landmarks[LANDMARK_INDEX.INDEX_TIP] ?? { x: 0.5, y: 0.5 };

@@ -48,7 +48,7 @@ const INITIAL_CURSOR_STATE: AirCursorState = {
   pose: "hover",
   isPressed: false,
   pinchDistance: 1.0,
-  thumbDistance: 1.0,
+  middleExtension: 0,
   dwellProgress: 0,
   isHandDetected: false,
   landmarks: null,
@@ -56,8 +56,8 @@ const INITIAL_CURSOR_STATE: AirCursorState = {
 
 const POSE_COLORS: Readonly<Record<HandPose, string>> = {
   hover: "#93c5fd", // Light blue
-  aim: "#3b82f6", // Blue — armed to click
-  trigger: "#f59e0b", // Amber — click
+  point: "#3b82f6", // Blue — armed to click
+  click: "#f59e0b", // Amber — click
   pinch: "#f43f5e", // Rose — press
   pan: "#06b6d4", // Cyan
   pause: "#94a3b8", // Slate
@@ -325,7 +325,7 @@ export function useAirTracking(enabled: boolean): UseAirTrackingResult {
                   pose,
                   isPressed: dispatcherRef.current.isPressed,
                   pinchDistance: raw.pinchDistance,
-                  thumbDistance: raw.thumbDistance,
+                  middleExtension: raw.middleExtension,
                   dwellProgress: dispatcherRef.current.dwellProgress,
                   isHandDetected: true,
                   landmarks,

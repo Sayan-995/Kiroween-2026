@@ -15,18 +15,18 @@ const POSE_STYLE: Readonly<Record<HandPose, { color: string; bg: string; shadow:
     label: "HOVER",
     badge: "rgba(15, 23, 42, 0.75)",
   },
-  aim: {
+  point: {
     color: "#2563eb",
     bg: "rgba(37, 99, 235, 0.18)",
     shadow: "0 0 14px rgba(37, 99, 235, 0.5)",
-    label: "AIM 👉",
+    label: "POINT ☝️",
     badge: "#1d4ed8",
   },
-  trigger: {
+  click: {
     color: "#f59e0b",
     bg: "rgba(245, 158, 11, 0.35)",
     shadow: "0 0 20px rgba(245, 158, 11, 0.8), inset 0 0 8px rgba(245, 158, 11, 0.4)",
-    label: "CLICK 👇",
+    label: "CLICK ✌️",
     badge: "#d97706",
   },
   pinch: {
@@ -63,7 +63,7 @@ export const AirModeOverlay: React.FC<AirModeOverlayProps> = ({ active, onClose 
   const isTracking = status === "tracking" && cursor.isHandDetected;
   const isPressed = cursor.isPressed;
   const isDwelling = cursor.dwellProgress > 0;
-  const canDwell = cursor.pose === "hover" || cursor.pose === "aim";
+  const canDwell = cursor.pose === "hover" || cursor.pose === "point";
   const poseStyle = POSE_STYLE[cursor.pose];
   const cursorColor = isDwelling && canDwell ? "#f59e0b" : poseStyle.color;
   const cursorBg = poseStyle.bg;
@@ -371,8 +371,8 @@ export const AirModeOverlay: React.FC<AirModeOverlayProps> = ({ active, onClose 
                     Pinch {cursor.pinchDistance.toFixed(2)}
                   </span>
                   {" · "}
-                  <span title="Thumb tip to the side of the index; a click needs it above 0.45, then below 0.25">
-                    Thumb {cursor.thumbDistance.toFixed(2)}
+                  <span title="How far the middle finger is raised; a click needs it above 1.60, and below 1.30 to reset">
+                    Middle {cursor.middleExtension.toFixed(2)}
                   </span>
                 </span>
               </div>
@@ -395,7 +395,7 @@ export const AirModeOverlay: React.FC<AirModeOverlayProps> = ({ active, onClose 
             }}
           >
             <div><strong>☝️ Index up:</strong> Move the cursor</div>
-            <div><strong>👉 Thumb up, then drop it on the index:</strong> Click / select</div>
+            <div><strong>✌️ Raise the middle finger too:</strong> Click / select</div>
             <div><strong>🤏 Pinch and hold:</strong> Draw, drag, erase</div>
             <div><strong>🖐️ Open palm:</strong> Pan canvas</div>
             <div><strong>✊ Fist:</strong> Pause</div>

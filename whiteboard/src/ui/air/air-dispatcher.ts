@@ -3,10 +3,10 @@
  * canvas and UI the same way a mouse does. The active tool decides what a press does.
  *
  * Pose → action:
- * - hover / aim: pointermove with no button; holding still over a button dwell-clicks it
- * - trigger right after aim: a click (pointerdown this frame, pointerup and click the next)
- * - pinch: pointerdown when it starts, pointermove while held, pointerup when it ends; a pinch that never left
- *   the dead-zone also clicks
+ * - hover / point: pointermove with no button; holding still over a button dwell-clicks it
+ * - click right after point (middle finger raised): a click (pointerdown this frame, pointerup and click the next)
+ * - pinch: pointerdown when it starts, pointermove while held, pointerup when it ends; it never clicks, so a press
+ *   that stays in the dead-zone does not move what it pressed
  * - pan:   middle-button press (pointerdown button 1), so the canvas pans
  * - pause: nothing happens; the hand can be repositioned
  *
@@ -39,7 +39,7 @@ interface Press {
 
 export class AirPointerDispatcher {
   private press: Press | null = null;
-  /** Second half of a thumb-trigger click, sent on the frame after its pointerdown. */
+  /** Second half of a middle-finger click, sent on the frame after its pointerdown. */
   private pendingClick: { target: Element; x: number; y: number } | null = null;
   private prevPose: HandPose = "hover";
   private panTarget: Element | null = null;
@@ -78,8 +78,8 @@ export class AirPointerDispatcher {
     const roundY = Math.round(y);
     this.last = { x: roundX, y: roundY };
     this.lostMs = 0;
-    // Only a thumb dropped from a held aim clicks; reaching trigger from a pinch, palm or fist does not.
-    const clicks = pose === "trigger" && this.prevPose === "aim";
+    // Only a middle finger raised from a held point clicks; reaching click from a pinch, palm or fist does not.
+    const clicks = pose === "click" && this.prevPose === "point";
     this.prevPose = pose;
 
     if (this.pendingClick) {
@@ -89,7 +89,7 @@ export class AirPointerDispatcher {
 
     // Leaving a pose releases it, and that is all this frame does.
     if (pose !== "pinch" && this.press) {
-      this.release(doc, roundX, roundY, true);
+      this.release(doc, roundX, roundY);
       return;
     }
     if (pose !== "pan" && this.panTarget) {
@@ -113,7 +113,7 @@ export class AirPointerDispatcher {
       }
       return;
     }
-    if (pose === "trigger") {
+    if (pose === "click") {
       this.resetDwell();
       const target = clicks ? doc.elementFromPoint(roundX, roundY) : null;
       if (target) {
@@ -143,7 +143,7 @@ export class AirPointerDispatcher {
   /** Releases any press or pan without clicking (tracking lost or Air Mode closed). */
   public reset(): void {
     const doc = this.doc ?? (typeof document !== "undefined" ? document : undefined);
-    if (this.press && doc) this.release(doc, this.last.x, this.last.y, false);
+    if (this.press && doc) this.release(doc, this.last.x, this.last.y);
     this.press = null;
     if (this.pendingClick) this.finishClick(false);
     this.prevPose = "hover";
@@ -175,7 +175,7 @@ export class AirPointerDispatcher {
     this.dispatchPointer(press.target, "pointermove", x, y, 1, -1);
   }
 
-  private release(doc: Doc, x: number, y: number, allowClick: boolean): void {
+  private release(doc: Doc, x: number, y: number): void {
     const press = this.press!;
     this.press = null;
     const at = press.moved ? { x, y } : press.start;
@@ -185,11 +185,6 @@ export class AirPointerDispatcher {
     const surface = press.target.closest?.("svg") ?? null;
     const upTarget = under && surface && under.closest?.("svg") === surface ? under : press.target;
     this.dispatchPointer(upTarget, "pointerup", at.x, at.y, 0, 0);
-    if (allowClick && !press.moved) {
-      this.dispatchClick(press.target, at.x, at.y);
-      // The button just clicked must not dwell-click again straight away.
-      this.dwellCooldownMs = 1200;
-    }
     this.resetDwell();
   }
 
@@ -199,6 +194,7 @@ export class AirPointerDispatcher {
     this.dispatchPointer(target, "pointerup", x, y, 0, 0);
     if (click) {
       this.dispatchClick(target, x, y);
+      // The button just clicked must not dwell-click again straight away.
       this.dwellCooldownMs = 1200;
     }
   }
