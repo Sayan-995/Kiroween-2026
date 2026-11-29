@@ -283,7 +283,10 @@ export class PoseFilter {
     this.confirmFrames = confirmFrames;
   }
 
-  /** `settling` is true while a different pose is being confirmed; the cursor should hold still meanwhile. */
+  /**
+   * `settling` is true while a different pose is being confirmed and the cursor should hold still meanwhile, so an
+   * action lands where it was aimed. Hover and point both only move the cursor, so flicker between them never holds it.
+   */
   public update(raw: HandPose): { pose: HandPose; settling: boolean } {
     if (raw === this.stable) {
       this.candidate = null;
@@ -301,7 +304,8 @@ export class PoseFilter {
       this.count = 0;
       return { pose: raw, settling: false };
     }
-    return { pose: this.stable, settling: true };
+    const moving = (p: HandPose) => p === "hover" || p === "point";
+    return { pose: this.stable, settling: !(moving(raw) && moving(this.stable)) };
   }
 
   public reset(): void {

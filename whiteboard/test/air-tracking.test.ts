@@ -170,6 +170,16 @@ describe("Air Tracking Math & Gestures", () => {
     expect(filter.update("pan").pose).toBe("pan");
   });
 
+  it("does not hold the cursor for flicker between hover and point", () => {
+    const filter = new PoseFilter({ hover: 2, point: 3, click: 3, pinch: 2, pan: 6, pause: 3 });
+    expect(filter.update("point")).toEqual({ pose: "hover", settling: false });
+    filter.update("point");
+    expect(filter.update("point")).toEqual({ pose: "point", settling: false });
+    expect(filter.update("hover")).toEqual({ pose: "point", settling: false });
+    // A click being confirmed does hold it, so the click lands where it was aimed
+    expect(filter.update("click")).toEqual({ pose: "point", settling: true });
+  });
+
   it("aims with the index finger's middle joint, which raising the middle finger does not move", () => {
     const point = hand({ pointing: true });
     const peace = hand({ pointing: true, middleTipY: 0.3 });
@@ -327,6 +337,33 @@ describe("AirPointerDispatcher", () => {
     expect(types()).toEqual(["pointerdown", "pointermove", "pointermove", "pointerup"]);
     // Released where the hand was last seen, not at the screen corner
     expect(fired[3]).toMatchObject({ x: 140, y: 100 });
+  });
+
+  it("keeps a hovered button as the target until the cursor is clearly past its edge", () => {
+    const swatch = (left: number) => {
+      const el = new EventTarget() as unknown as Element;
+      const types: string[] = [];
+      Object.assign(el, {
+        closest: () => el,
+        isConnected: true,
+        getBoundingClientRect: () => ({ left, right: left + 26, top: 0, bottom: 26 }),
+      });
+      for (const t of ["pointermove", "pointerdown", "pointerup", "click"]) el.addEventListener(t, () => types.push(t));
+      return { el, types };
+    };
+    // Two 26 px swatches with a 6 px gap: a at 0-26, b at 32-58
+    const a = swatch(0);
+    const b = swatch(32);
+    const elementFromPoint = (x: number) => (x <= 26 ? a.el : x >= 32 ? b.el : null);
+    const dispatcher = new AirPointerDispatcher({ doc: { elementFromPoint } });
+    dispatcher.update(20, 10, "point");
+    dispatcher.update(33, 10, "point"); // jitter 1 px into b: still a
+    dispatcher.update(33, 10, "click");
+    dispatcher.update(33, 10, "click");
+    expect(a.types).toEqual(["pointermove", "pointermove", "pointerdown", "pointerup", "click"]);
+    expect(b.types).toEqual([]);
+    dispatcher.update(40, 10, "point"); // clearly on b (14 px past a)
+    expect(b.types).toEqual(["pointermove"]);
   });
 
   it("dwell-clicks a button the cursor holds still on", () => {

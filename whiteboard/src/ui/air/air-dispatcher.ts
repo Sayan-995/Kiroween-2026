@@ -16,6 +16,8 @@ import type { HandPose } from "./air-math.js";
 
 type Doc = { elementFromPoint: (x: number, y: number) => Element | null };
 
+const CLICKABLE = "button, [role='button'], a, input, select, textarea, [data-clickable='true']";
+
 export interface AirDispatcherOptions {
   /** Pointer identifier for synthetic events */
   readonly pointerId?: number | undefined;
@@ -25,6 +27,8 @@ export interface AirDispatcherOptions {
   readonly dwellRadius?: number | undefined;
   /** Pixels a pinch must travel before it moves anything; inside it the press stays at its start (default: 10px) */
   readonly pressDeadZonePx?: number | undefined;
+  /** Pixels the cursor must go past a hovered button's edge before another element takes over (default: 8px) */
+  readonly stickyPx?: number | undefined;
   /** Milliseconds the hand may vanish before an ongoing press or pan is released (default: 150ms) */
   readonly lostGraceMs?: number | undefined;
   /** Custom document / element resolver (for testing or shadow DOM) */
@@ -42,6 +46,8 @@ export class AirPointerDispatcher {
   /** Second half of a middle-finger click, sent on the frame after its pointerdown. */
   private pendingClick: { target: Element; x: number; y: number } | null = null;
   private prevPose: HandPose = "hover";
+  /** Button the cursor is on; it stays the target until the cursor leaves its box by more than stickyPx. */
+  private stickyButton: Element | null = null;
   private panTarget: Element | null = null;
   private last = { x: 0, y: 0 };
   private lostMs = 0;
@@ -58,6 +64,7 @@ export class AirPointerDispatcher {
   private readonly dwellRadius: number;
   private readonly pressDeadZonePx: number;
   private readonly lostGraceMs: number;
+  private readonly stickyPx: number;
   private readonly doc?: Doc | undefined;
 
   constructor(options?: AirDispatcherOptions) {
@@ -66,6 +73,7 @@ export class AirPointerDispatcher {
     this.dwellRadius = options?.dwellRadius ?? 18;
     this.pressDeadZonePx = options?.pressDeadZonePx ?? 10;
     this.lostGraceMs = options?.lostGraceMs ?? 150;
+    this.stickyPx = options?.stickyPx ?? 8;
     this.doc = options?.doc;
   }
 
@@ -115,7 +123,7 @@ export class AirPointerDispatcher {
     }
     if (pose === "click") {
       this.resetDwell();
-      const target = clicks ? doc.elementFromPoint(roundX, roundY) : null;
+      const target = clicks ? this.hoverTarget(doc, roundX, roundY) : null;
       if (target) {
         this.dispatchPointer(target, "pointerdown", roundX, roundY, 1, 0);
         this.pendingClick = { target, x: roundX, y: roundY };
@@ -127,7 +135,7 @@ export class AirPointerDispatcher {
       return;
     }
 
-    const currentElement = doc.elementFromPoint(roundX, roundY);
+    const currentElement = this.hoverTarget(doc, roundX, roundY);
     if (currentElement) this.dispatchPointer(currentElement, "pointermove", roundX, roundY, 0, -1);
     this.processDwell(currentElement, roundX, roundY, deltaMs);
   }
@@ -147,6 +155,7 @@ export class AirPointerDispatcher {
     this.press = null;
     if (this.pendingClick) this.finishClick(false);
     this.prevPose = "hover";
+    this.stickyButton = null;
     if (this.panTarget) this.endPan(this.last.x, this.last.y);
     this.lostMs = 0;
     this.resetDwell();
@@ -158,6 +167,23 @@ export class AirPointerDispatcher {
 
   public get dwellProgress(): number {
     return this.dwellProgressRatio;
+  }
+
+  /**
+   * Element under the cursor for hover and clicks. A button keeps the cursor until it is more than stickyPx outside
+   * the button's box, so hand jitter at a border cannot hop between neighbouring buttons (such as colour swatches).
+   */
+  private hoverTarget(doc: Doc, x: number, y: number): Element | null {
+    const under = doc.elementFromPoint(x, y);
+    const button = under?.closest?.(CLICKABLE) ?? null;
+    const sticky = this.stickyButton;
+    if (sticky && button !== sticky && sticky.isConnected !== false && typeof sticky.getBoundingClientRect === "function") {
+      const r = sticky.getBoundingClientRect();
+      const m = this.stickyPx;
+      if (x >= r.left - m && x <= r.right + m && y >= r.top - m && y <= r.bottom + m) return sticky;
+    }
+    this.stickyButton = button;
+    return under;
   }
 
   private startPress(doc: Doc, x: number, y: number): void {
@@ -219,9 +245,7 @@ export class AirPointerDispatcher {
       return;
     }
 
-    const clickable = currentElement.closest(
-      "button, [role='button'], a, input, select, textarea, [data-clickable='true']",
-    );
+    const clickable = currentElement.closest(CLICKABLE);
 
     if (!clickable) {
       this.resetDwell();
