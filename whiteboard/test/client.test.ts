@@ -131,6 +131,9 @@ describe("WhiteboardClient", () => {
     expect(alice.getState().shapes["shape-1"]).toBeDefined();
     expect(bob.getState().shapes["shape-1"]).toBeDefined();
     expect(bob.getState().shapes["shape-1"]?.label).toBe("Client Test Box");
+    // Bob's history knows who created it, from the log entries his mirror applied
+    const steps = bob.history.shapeHistory(bob.getState().shapes["shape-1"]!);
+    expect(steps.map((st) => [st.actor, st.type])).toEqual([["alice", "create_shape"]]);
 
     alice.close();
     bob.close();

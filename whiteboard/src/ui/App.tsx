@@ -25,6 +25,8 @@ import { PresenceBar } from "./components/PresenceBar.js";
 import { Scrubber } from "./components/Scrubber.js";
 import { SummaryModal } from "./components/SummaryModal.js";
 import { AirModeOverlay } from "./components/AirModeOverlay.js";
+import { ShapeInfoCard, timeAgo } from "./components/ShapeInfoCard.js";
+import { describeStep } from "../client/board-history.js";
 
 interface Access {
   readonly roomId: RoomId;
@@ -475,10 +477,24 @@ const Board: React.FC<{
           onViewLive={handleViewLive}
           onRestore={handleRestore}
           canRestore={access.role === "host"}
+          stepLabel={(() => {
+            const step = client.history.step(viewingSeq ?? headSeq);
+            return step ? `${describeStep(step)} · ${timeAgo(step.time, Date.now())}` : undefined;
+          })()}
           onClose={() => {
             setIsScrubberOpen(false);
             handleViewLive();
           }}
+        />
+      )}
+
+      {selectedShapes.length === 1 && (
+        <ShapeInfoCard
+          key={selectedShapes[0]!.id}
+          shape={selectedShapes[0]!}
+          history={client.history}
+          at={viewingSeq ?? undefined}
+          now={Date.now()}
         />
       )}
 
