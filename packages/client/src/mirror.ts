@@ -17,14 +17,19 @@ export interface Mirror<S> {
   readonly lastSeq: Seq;
   /** Feeds a server message; returns true when it was an entry or catch-up for this room. */
   handleMessage(msg: ProtocolMessage): boolean;
-  /** Observes state after each applied entry; returns an unsubscribe function. */
-  onChange(listener: (state: S, seq: Seq) => void): () => void;
+  /**
+   * Observes state after each applied entry, with the entry and the state before it, so read models (such as blame)
+   * can be derived locally. Returns an unsubscribe function.
+   */
+  onChange(listener: ChangeListener<S>): () => void;
 }
+
+export type ChangeListener<S> = (state: S, seq: Seq, entry: LogEntry, before: S) => void;
 
 /** Local read model: applies logged entries strictly in order using the application's `apply`. */
 export function createMirror<S, A>(options: MirrorOptions<S, A>): Mirror<S> {
   const { app, rngFor } = options;
-  const listeners = new Set<(state: S, seq: Seq) => void>();
+  const listeners = new Set<ChangeListener<S>>();
   let state = app.initialState({ rng: rngFor(0), time: 0 });
   let lastSeq: Seq = 0;
   let resyncing = false;
@@ -47,9 +52,10 @@ export function createMirror<S, A>(options: MirrorOptions<S, A>): Mirror<S> {
       time: entry.time,
       rng: rngFor(entry.seq),
     };
+    const before = state;
     state = app.apply(state, action as unknown as A, ctx);
     lastSeq = entry.seq;
-    for (const l of [...listeners]) l(state, lastSeq);
+    for (const l of [...listeners]) l(state, lastSeq, entry, before);
     return true;
   };
 

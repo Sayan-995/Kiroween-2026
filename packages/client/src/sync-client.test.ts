@@ -99,6 +99,19 @@ describe("SyncClient mirror", () => {
     expect(seen).toEqual([1, 2, 3, 4, 5, 6]);
   });
 
+  it("reports each applied entry with the state before it", () => {
+    const { client, transports } = setup();
+    const seen: Array<{ seq: number; entrySeq: number; before: Counter; after: Counter }> = [];
+    client.onChange((after, seq, e, before) => seen.push({ seq, entrySeq: e.seq, before, after }));
+    client.start();
+    transports[0]!.handler!.onConnect("c");
+    transports[0]!.deliver(catchUp(log.slice(0, 2)));
+    expect(seen.map((s) => [s.seq, s.entrySeq])).toEqual([[1, 1], [2, 2]]);
+    expect(seen[0]!.before).toEqual(replay([]));
+    expect(seen[1]!.before).toEqual(seen[0]!.after);
+    expect(seen[1]!.after).toEqual(replay(log.slice(0, 2)));
+  });
+
   it("never applies out of order: a gap triggers one rejoin from lastSeq", () => {
     const { client, transports } = setup();
     client.start();
