@@ -6,7 +6,7 @@ examples
 .vscode
 /game/
 
-# Asset packs are local only, except the sources game2's `pnpm assets:prepare` needs.
+# Asset packs are local only, except the sources Genx0's `pnpm assets:prepare` needs.
 /assets/*
 !/assets/terrain/
 !/assets/Fpp_Fbx/
@@ -48,6 +48,13 @@ Thumbs.db
 !/assets/animals/
 
 # Local test screenshots
-game2/.kiro/specs/*/shots/
+Genx0/.kiro/specs/*/shots/
 
-game2/infra/.dockerhub-token
+Genx0/infra/.dockerhub-token
+# Scratch files and unlicensed local-only assets.
+.tmp/
+Genx0/king-kong-2005/
+Genx0/incredible-hulk-textured-rigged/
+Genx0/Kong-audio/
+Genx0/eagle sound/
+Genx0/king-kong-head-logo-*.jpg

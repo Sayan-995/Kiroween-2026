@@ -1,8 +1,8 @@
-# Deploying game2
+# Deploying Genx0
 
 The web client runs on Cloudflare Pages (Free plan), see step 5. The match server runs as one container on Azure Container Apps (Consumption plan, region `centralindia`). The image is stored on Docker Hub. Terraform keeps its state in an Azure storage account.
 
-The commands are for PowerShell, run from the `game2` folder unless a folder is named. You need `terraform`, `az` (logged in with `az login`), `docker`, `node` and `pnpm`.
+The commands are for PowerShell, run from the `Genx0` folder unless a folder is named. You need `terraform`, `az` (logged in with `az login`), `docker`, `node` and `pnpm`.
 
 ```powershell
 $env:ARM_SUBSCRIPTION_ID = az account show --query id -o tsv
@@ -24,11 +24,11 @@ Copy `infra/envs/azure-prod/backend.hcl.example` to `infra/envs/azure-prod/backe
 
 ## 3. Build and push the server image
 
-The build context is the repository root, because game2 uses the SyncEngine packages next to it. Run these from the repository root:
+The build context is the repository root, because Genx0 uses the SyncEngine packages next to it. Run these from the repository root:
 
 ```powershell
 docker login -u sayan1234abdx
-docker build -f game2/Dockerfile -t sayan1234abdx/game2-match-server:1.0.0 .
+docker build -f Genx0/Dockerfile -t sayan1234abdx/game2-match-server:1.0.0 .
 docker push sayan1234abdx/game2-match-server:1.0.0
 ```
 

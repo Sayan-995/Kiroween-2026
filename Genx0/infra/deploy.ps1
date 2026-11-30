@@ -1,12 +1,12 @@
 <#
 .SYNOPSIS
-  Deploys game2 end to end: server image to Docker Hub, Azure (Terraform), web client to Cloudflare Pages.
+  Deploys Genx0 end to end: server image to Docker Hub, Azure (Terraform), web client to Cloudflare Pages.
 
 .DESCRIPTION
   Docker Hub token (read-only personal access token, used by Azure to pull the image). The script takes it from, in order:
     1. -DockerHubToken
     2. the TF_VAR_dockerhub_token environment variable
-    3. the file game2/infra/.dockerhub-token (git-ignored; put the token on one line)
+    3. the file Genx0/infra/.dockerhub-token (git-ignored; put the token on one line)
     4. a hidden prompt
   The token is never printed and never written by the script.
 
@@ -106,7 +106,7 @@ if (-not $SkipServer) {
 # ---------------------------------------------------------------- server image
 if (-not $SkipServer) {
   Step 'Build and push the server image'
-  Run $Repo { docker build --push -f game2/Dockerfile -t "${Image}:$ImageTag" . }
+  Run $Repo { docker build --push -f Genx0/Dockerfile -t "${Image}:$ImageTag" . }
   try {
     Invoke-RestMethod "https://hub.docker.com/v2/repositories/$Image/tags/$ImageTag" -ErrorAction Stop | Out-Null
   } catch { throw "The tag $ImageTag is not on Docker Hub after the push. Check 'docker login -u $DockerUser'." }
@@ -128,7 +128,7 @@ if (-not $SkipClient) {
 
   # The prepared assets are generated and git-ignored, so after a pull they can lack new files (a new sound or form icon).
   # The site answers a missing file with its HTML page, which then fails to decode in the game, so the assets are
-  # prepared again whenever a source file under <repo>/assets or game2/config is newer than the last prepare.
+  # prepared again whenever a source file under <repo>/assets or Genx0/config is newer than the last prepare.
   $packs = Join-Path $Game2 'packages/client-web/public/asset-packs.json'
   $stale = $false
   if (Test-Path $packs) {

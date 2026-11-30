@@ -1,5 +1,5 @@
 // Packs the prepared assets into a few download files (see config/asset-packs.json), so the client makes one request per pack.
-// Usage: pnpm assets:packs    (reads and writes game2/packages/client-web/public; also run at the end of pnpm assets:prepare)
+// Usage: pnpm assets:packs    (reads and writes Genx0/packages/client-web/public; also run at the end of pnpm assets:prepare)
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';

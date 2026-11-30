@@ -1,4 +1,4 @@
-# Releasing game2: what runs where, and what to do after a change
+# Releasing Genx0: what runs where, and what to do after a change
 
 `README.md` in this folder covers the first-time setup (state storage, `backend.hcl`, the first `apply`). This page is for every release after that: which services are used, and which steps a given change needs.
 
@@ -25,12 +25,12 @@ The client finds the server through `VITE_MATCH_SERVER`, which is read at build 
 
 ## Before any release
 
-Run these from `game2` in PowerShell:
+Run these from `Genx0` in PowerShell:
 
 ```powershell
 git status                      # Commit what you release, so the deploy matches a commit.
 pnpm dev:syncengine             # Builds the SyncEngine packages the libraries link to.
-pnpm dev:libs                   # Builds every game2 library except the client and the server.
+pnpm dev:libs                   # Builds every Genx0 library except the client and the server.
 pnpm lint
 pnpm test
 ```
@@ -46,7 +46,7 @@ Then push the branch (`git push`) so GitHub has what you deploy. Deploying does 
 | Source assets (models, textures, sounds) or their config (`config/asset-packs.json`, `config/tpp-assets.json`, terrain, tree and mesh settings) | yes | yes | | |
 | Forms, weapons, NPC, menu camera: `config/forms.json`, `config/weapons.json`, `config/npc.json`, `config/menu-camera.json` | yes | | | |
 | Match rules or their config: `packages/match-app`, `config/match*.json`, `config/spawn-points.json` | yes | | yes | |
-| Shared types: `packages/contracts` (game2) | yes | | yes | |
+| Shared types: `packages/contracts` (Genx0) | yes | | yes | |
 | SyncEngine: anything in the root `packages/` | yes | | yes | |
 | Server code only: `packages/match-server` | | | yes | |
 | `Dockerfile`, or the Node or pnpm version in it | | | yes | |
@@ -90,15 +90,15 @@ The game is at https://kiroween-game2.pages.dev. Reload with Ctrl+F5 if the old 
 
 Pick a new tag, one higher than the last one. The last release was `1.3.0`. Never reuse a tag: Azure does not pull a tag it already runs.
 
-From the repository root (`Kiroween-2026`, not `game2`), because the image also builds the SyncEngine packages:
+From the repository root (`Kiroween-2026`, not `Genx0`), because the image also builds the SyncEngine packages:
 
 ```powershell
 docker login -u sayan1234abdx
-docker build -f game2/Dockerfile -t sayan1234abdx/game2-match-server:1.4.0 .
+docker build -f Genx0/Dockerfile -t sayan1234abdx/game2-match-server:1.4.0 .
 docker push sayan1234abdx/game2-match-server:1.4.0
 ```
 
-Then from `game2`:
+Then from `Genx0`:
 
 ```powershell
 $env:ARM_SUBSCRIPTION_ID = az account show --query id -o tsv

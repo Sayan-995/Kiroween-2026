@@ -2,8 +2,8 @@ import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  // game2 is a separate workspace with its own ESLint config and `pnpm lint`.
-  { ignores: ["**/dist/**", "**/node_modules/**", "game2/**"] },
+  // Genx0 is a separate workspace with its own ESLint config and `pnpm lint`.
+  { ignores: ["**/dist/**", "**/node_modules/**", "Genx0/**"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

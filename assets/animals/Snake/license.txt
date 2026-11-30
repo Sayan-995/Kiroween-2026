@@ -1,4 +1,4 @@
 Snake (exported-model.glb)
 
 The author, source link and license of this model have not been recorded yet.
-Replace this text with them before the game is shared, and add the same credit to game2/CREDITS.md.
+Replace this text with them before the game is shared, and add the same credit to CREDITS.md at the repository root.

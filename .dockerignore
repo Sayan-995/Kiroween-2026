@@ -1,5 +1,5 @@
-# Context of the game2 match server image (docker build -f game2/Dockerfile .). Only the SyncEngine packages and
-# game2's server libraries are needed, so everything else stays out.
+# Context of the Genx0 match server image (docker build -f Genx0/Dockerfile .). Only the SyncEngine packages and
+# Genx0's server libraries are needed, so everything else stays out.
 
 # Dependencies and build output are made inside the image.
 **/node_modules
@@ -37,7 +37,7 @@ examples
 modules
 tools
 docs
-game2/creatures
-game2/spike
-game2/infra
-game2/packages/client-web
+Genx0/creatures
+Genx0/spike
+Genx0/infra
+Genx0/packages/client-web

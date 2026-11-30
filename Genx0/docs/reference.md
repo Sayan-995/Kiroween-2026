@@ -1,8 +1,8 @@
-# game2
+# Genx0 reference
 
-First-person battle royale shooter. Separate from `game/`; the old `showdown-arena-environment` specs do not apply here.
+Full reference for the Genx0 game: setup, controls, assets, multiplayer rules, the NPC and the animal forms. Start with [../README.md](../README.md). Credits are in [/CREDITS.md](../../CREDITS.md).
 
-First feature (`.kiro/specs/shooter-roam-terrain`): the shooter roams the terrain with W, A, S, D and Space and cannot pass through cliffs, buildings, rocks or tree trunks.
+All paths below are relative to the `Genx0` folder unless they start with `../`.
 
 ## Getting started
 
@@ -15,11 +15,11 @@ First feature (`.kiro/specs/shooter-roam-terrain`): the shooter roams the terrai
 
 ### First start (once after cloning)
 
-Run these from the repository root (`Kiroween-2026`), then from `game2`:
+Run these from the repository root (`Kiroween-2026`), then from `Genx0`:
 
 ```
 pnpm install                  # the SyncEngine packages at the repository root
-cd game2
+cd Genx0
 pnpm install                  # the game packages
 pnpm assets:prepare           # copies the terrain, weapon, soldier and rifle into the client and derives the collision file
 pnpm assets:trees             # cuts the trees out of ../assets/greenary into the client (without it the model's own flat trees show)
@@ -30,7 +30,7 @@ pnpm assets:trees             # cuts the trees out of ../assets/greenary into th
 ### Start the game
 
 ```
-cd game2
+cd Genx0
 pnpm dev
 ```
 
@@ -74,12 +74,9 @@ New players learn them in **How to Play** on the Home screen, which opens by its
 | Shift | Sprint (forward only, weapon lowered, cannot fire) |
 | Right mouse button | Hold to aim down the iron sights (zoom to 50°, walk at 2.75 m/s, no sprint, not while reloading) |
 | Left mouse button | Fire (hold for automatic fire, 10 rounds per second) |
-| R | Reload (3.75 s). A soldier starts with 50 rounds: a 30-round magazine and 20 in reserve, and the reserve runs out. Walk over an **ammo pack** (olive can with a yellow band, yellow dot on the mini map) as the soldier for +20 rounds; it comes back after 20 s. A respawn gives the 50 rounds back. In a match the packs are your own, like the health kits (see Health kits): none while you hold 50 rounds or more, up to 3 the fewer you have left, and closer the fewer you have left (`ammoPackCount`, `ammoPackRounds`, `ammoPackRespawnMs` in `config/match.json`); practice offline has 3 packs near the start. The NPC never runs out |
-| Space | Jump (one jump per press, no double jump). As the eagle on the ground: take off. The snake and Kong do not jump |
-| T | As the soldier: opens the animal ring (the omnitrix), which stays open until you pick. Move the mouse to light an animal and click to change into it, or press **1** (eagle), **2** (snake) or **3** (Kong). T again or Esc closes it without a change. As an animal: back to the soldier. In a match the animal lasts 30 s |
 | R | Reload (3.75 s). A soldier starts with 50 rounds: a 30-round magazine and 20 in reserve, and the reserve runs out (practice offline has infinite ammo). Walk over an **ammo pack** (olive can with a yellow band, yellow dot on the mini map) as the soldier for +20 rounds; it comes back after 20 s. A respawn gives the 50 rounds back. In a match the packs are your own, like the health kits (see Health kits): none while you hold 50 rounds or more, up to 3 the fewer you have left, and closer the fewer you have left (`ammoPackCount`, `ammoPackRounds`, `ammoPackRespawnMs` in `config/match.json`); practice has no packs. The NPC never runs out |
 | Space | Jump (one jump per press, no double jump). As the eagle on the ground: take off. The snake and Kong do not jump |
-| T | As the soldier: opens the animal ring (the omnitrix) while held. Move the mouse to light an animal and let go of T to change into it, or press **1** (eagle), **2** (snake) or **3** (Kong) while the ring is open. Esc closes it without a change. As an animal: back to the soldier. In a match the animal lasts 30 s |
+| T | As the soldier: opens the animal ring while held. Move the mouse to light an animal and let go of T to change into it, or press **1** (eagle), **2** (snake) or **3** (Kong) while the ring is open. Esc closes it without a change. As an animal: back to the soldier. In a match the animal lasts 30 s |
 | Arrow keys | Look around, as the mouse does (left and right turn, up and down tilt), with or without the pointer locked |
 
 | Mouse | Look around (click the game first to lock the pointer, Esc releases it) |
@@ -105,7 +102,7 @@ New players learn them in **How to Play** on the Home screen, which opens by its
 
 Several players in one room, on SyncEngine. Spec: `.kiro/specs/multiplayer-match/`. Results of the SyncEngine spike: `SPIKE-SYNCENGINE.md`.
 
-**Start:** `pnpm dev` (builds the SyncEngine packages the game uses, then the game2 libraries, then starts the match server on port 8787 and the client on `http://localhost:5173`).
+**Start:** `pnpm dev` (builds the SyncEngine packages the game uses, then the Genx0 libraries, then starts the match server on port 8787 and the client on `http://localhost:5173`).
 
 ### Rooms and the lobby
 
@@ -247,8 +244,3 @@ packages/physics-rapier  the only package that imports Rapier
 packages/client-web      Vite + Three.js client
 ```
 
-## Credit
-
-This work is based on "Tabletop Terrain" (https://sketchfab.com/3d-models/tabletop-terrain-895fa26a095c4e3896305e13e0abb5a1) by fangzhangmnm (https://sketchfab.com/fangzhangmnm) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
-
-See `CREDITS.md`.
