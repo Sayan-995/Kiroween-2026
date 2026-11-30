@@ -1,5 +1,5 @@
 // Copies the terrain, first-person weapon and sound assets for the client and derives the Collision_File from the unmodified glTF.
-// Usage: pnpm assets:prepare    (reads <repo>/assets, writes game2/packages/client-web/public/assets)
+// Usage: pnpm assets:prepare    (reads <repo>/assets, writes Genx0/packages/client-web/public/assets)
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { NodeIO } from '@gltf-transform/core';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -25,7 +25,7 @@ const terrainSource = join(assetsRoot, 'terrain');
 const fppSource = join(assetsRoot, 'Fpp_Fbx');
 const fppModel = join(fppSource, 'source', 'HandWithGloves.fbx');
 const fppTextures = join(fppSource, 'textures');
-// The FBX pack ships no license file, so the credit of the same model is kept in game2/config.
+// The FBX pack ships no license file, so the credit of the same model is kept in Genx0/config.
 const fppLicense = join(game2, 'config', 'fpp-license.txt');
 const publicAssets = join(game2, 'packages', 'client-web', 'public', 'assets');
 const terrainTarget = join(publicAssets, 'terrain');

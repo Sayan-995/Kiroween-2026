@@ -4,7 +4,7 @@ Animals for game2 that are animated from code at runtime: no animation files, on
 
 ## Eagle
 
-Model: `assets/animals/Eagle` ("animated EAGLE" by Asim3d, CC-BY-4.0, see `CREDITS.md`). Its own clip is not used.
+Model: `assets/animals/Eagle` ("animated EAGLE" by Asim3d, CC-BY-4.0, see the root `CREDITS.md`). Its own clip is not used.
 
 States: `stand`, `walk`, `takeoff`, `flap`, `glide`, `dive`, `land`. `stand` is the idle pose between the others.
 

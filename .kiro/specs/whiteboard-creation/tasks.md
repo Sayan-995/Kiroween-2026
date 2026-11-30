@@ -1,0 +1,488 @@
+# Implementation Plan: Whiteboard Creation
+
+## Overview
+
+This plan records how the `@syncengine/whiteboard` package was built, in build order: domain, server, client, UI, Air Mode, deployment, then quality gates. The package already exists under `whiteboard/`, so tasks for code and tests that are present in the repository are checked `[x]`. Property-based tests for the design's Correctness Properties are mostly not written yet and stay unchecked.
+
+State of the repository when this plan was written:
+
+- `pnpm exec vitest run` in `whiteboard/` passes: 12 files, 129 tests.
+- `fast-check` appears in two test files only: `whiteboard/test/schemas.test.ts` (two properties over `restoreBoardSchema`) and `whiteboard/test/room-auth.test.ts` (one async property over join keys and names). Neither is tagged with a design property number, so the matching property tasks below stay unchecked. The notes on those tasks say which existing test overlaps.
+- ESLint reports no problems for `whiteboard/src` and `whiteboard/test`. The repository-wide `pnpm lint` fails on other paths.
+- `pnpm typecheck:tests` fails on the whiteboard tests, because `tsconfig.test.json` has neither the DOM library nor a `jsx` setting. This is task 13.1.
+
+Property tests go in new `whiteboard/test/*.property.test.ts` files, one file per area, so that tasks in different files can run in parallel. Each is tagged `// Feature: whiteboard-creation, Property N: <title>` and runs at least 100 iterations.
+
+## Tasks
+
+- [x] 1. Build the domain layer (`whiteboard/src/domain/`)
+  - [x] 1.1 Define board types in `types.ts`
+    - `Shape` (geometric kinds plus `connector`), `ShapeStyle`, `ElementClaim`, `WhiteboardState`, `WhiteboardAction`, `AnchorSide`
+    - _Requirements: 1.1, 1.6, 2.3, 2.4_
+  - [x] 1.2 Implement action schemas in `schemas.ts`
+    - Hand-written `Schema.safeParse` for all 10 action types, covering integer geometry, style ranges, connector anchors, freedraw points and `restoreBoardSchema` snapshot re-validation
+    - Export `whiteboardSchemas`
+    - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, 2.10_
+  - [x] 1.3 Implement `whiteboardApp` in `app.ts`
+    - `initialState`, `validate`, `apply`, `describe`, per-action `policy` (`rebase`, `strict` for `restore_board`) and `paths`
+    - Claim rules with `CLAIM_TTL`, `isClaimActive`, host override, claim renewal on `move_shape`, restore and delete behaviour, deleted pool, app `version: 4`
+    - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 3.1, 3.2, 3.3, 3.4, 3.5, 4.1, 4.2, 4.3, 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 5.8, 5.9, 6.4, 6.5, 6.6, 16.1, 16.2, 16.3, 16.4, 16.7_
+  - [x] 1.4 Implement the diagram outline in `summary.ts`
+    - `generateDiagramOutline` and `getDiagramStats`
+    - _Requirements: 15.2, 15.3, 15.4, 15.5_
+  - [x] 1.5 Export the domain from the package entry (`src/index.ts`)
+    - _Requirements: 1.1, 2.1_
+  - [x]* 1.6 Write unit tests for the reducer (`whiteboard/test/app.test.ts`)
+    - Creation, move/resize/label/style, claims and TTL expiry, delete/restore, `restore_board`, determinism and immutability
+    - _Requirements: 1.1, 1.3, 1.4, 3.1, 3.2, 3.3, 3.4, 4.1, 4.2, 5.3, 5.5, 6.6, 16.2_
+  - [x]* 1.7 Write unit tests for schemas (`whiteboard/test/schemas.test.ts`)
+    - Per-schema accept/reject cases, snapshot-shape mutations for `restore_board`, anchor sides, style fields
+    - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.5, 2.8, 2.9, 2.10_
+  - [x]* 1.8 Write unit tests for the outline (`whiteboard/test/summary.test.ts`)
+    - Empty and structured outlines
+    - _Requirements: 15.2, 15.3, 15.4, 15.5_
+  - [ ]* 1.9 Write property test for creation stamping
+    - File: `whiteboard/test/domain-create.property.test.ts`
+    - **Property 1: Creation adds and stamps the shape**
+    - **Validates: Requirements 1.1, 1.2**
+  - [ ]* 1.10 Write property test for duplicate ids
+    - File: `whiteboard/test/domain-create.property.test.ts`
+    - **Property 2: Duplicate shape ids are rejected**
+    - **Validates: Requirements 1.3**
+  - [ ]* 1.11 Write property test for connector endpoints
+    - File: `whiteboard/test/domain-create.property.test.ts`
+    - **Property 3: Connectors require both endpoints to exist**
+    - **Validates: Requirements 1.4**
+  - [ ]* 1.12 Write property test for creating over a deleted id
+    - File: `whiteboard/test/domain-create.property.test.ts`
+    - **Property 4: Creating over a deleted id clears it from the deleted pool**
+    - **Validates: Requirements 1.5**
+  - [ ]* 1.13 Write property test for missing target shapes
+    - File: `whiteboard/test/domain-edit.property.test.ts`
+    - **Property 5: Shape-targeted actions require the shape to exist**
+    - **Validates: Requirements 3.5, 5.2**
+  - [ ]* 1.14 Write property test for move
+    - File: `whiteboard/test/domain-edit.property.test.ts`
+    - **Property 6: Move applies an integer delta**
+    - **Validates: Requirements 3.1**
+  - [ ]* 1.15 Write property test for resize
+    - File: `whiteboard/test/domain-edit.property.test.ts`
+    - **Property 7: Resize sets size and only the supplied position**
+    - **Validates: Requirements 3.2**
+  - [ ]* 1.16 Write property test for label
+    - File: `whiteboard/test/domain-edit.property.test.ts`
+    - **Property 8: Label sets the shape's label verbatim**
+    - **Validates: Requirements 3.3**
+  - [ ]* 1.17 Write property test for style
+    - File: `whiteboard/test/domain-edit.property.test.ts`
+    - Existing example test `changes only the style fields a style_shape carries` in `app.test.ts` covers one case only.
+    - **Property 9: Style changes touch only the supplied fields**
+    - **Validates: Requirements 3.4**
+  - [ ]* 1.18 Write property test for delete and restore
+    - File: `whiteboard/test/domain-delete-restore.property.test.ts`
+    - **Property 10: Delete and restore are inverses, and delete clears the claim**
+    - **Validates: Requirements 4.1, 4.2**
+  - [ ]* 1.19 Write property test for restoring a missing id
+    - File: `whiteboard/test/domain-delete-restore.property.test.ts`
+    - **Property 11: Restoring an id not in the deleted pool is rejected**
+    - **Validates: Requirements 4.3**
+  - [ ]* 1.20 Write property test for `restore_board` gating
+    - File: `whiteboard/test/domain-delete-restore.property.test.ts`
+    - Existing partial coverage: the fast-check property `rejects any snapshot where one shape breaks the create_shape rules` in `schemas.test.ts`. It does not cover the host-role check.
+    - **Property 18: Restoring the board is gated on host role and snapshot validity**
+    - **Validates: Requirements 2.10, 6.4, 6.5**
+  - [ ]* 1.21 Write property test for restore replacement
+    - File: `whiteboard/test/domain-delete-restore.property.test.ts`
+    - **Property 19: Accepting a restore fully replaces shapes and deleted shapes and clears every claim**
+    - **Validates: Requirements 6.6**
+  - [ ]* 1.22 Write property test for claim recording
+    - File: `whiteboard/test/domain-claims.property.test.ts`
+    - **Property 13: Claiming records the actor, sequence and time**
+    - **Validates: Requirements 5.1**
+  - [ ]* 1.23 Write property test for claim blocking
+    - File: `whiteboard/test/domain-claims.property.test.ts`
+    - **Property 14: A guarded action succeeds exactly when no other active, non-overridden claim blocks it**
+    - **Validates: Requirements 5.3, 5.4, 5.5**
+  - [ ]* 1.24 Write property test for claim renewal
+    - File: `whiteboard/test/domain-claims.property.test.ts`
+    - **Property 15: Moving a held shape renews its claim**
+    - **Validates: Requirements 5.6**
+  - [ ]* 1.25 Write property test for release
+    - File: `whiteboard/test/domain-claims.property.test.ts`
+    - **Property 16: Release clears, no-ops, or is refused by the documented rule**
+    - **Validates: Requirements 5.7, 5.8, 5.9**
+  - [ ]* 1.26 Write property test for the lock-badge rule
+    - File: `whiteboard/test/domain-claims.property.test.ts`
+    - **Property 17: The claim's displayed lock state tracks `isClaimActive` exactly**
+    - **Validates: Requirements 5.10**
+  - [ ]* 1.27 Write property test for `create_shape` schema
+    - File: `whiteboard/test/schemas.property.test.ts`
+    - **Property 20: `create_shape` accepts exactly well-formed shapes**
+    - **Validates: Requirements 2.1, 2.2, 2.3, 2.4, 2.5**
+  - [ ]* 1.28 Write property test for `move_shape` and `resize_shape` schemas
+    - File: `whiteboard/test/schemas.property.test.ts`
+    - **Property 21: `move_shape`/`resize_shape` require safe-integer numeric fields**
+    - **Validates: Requirements 2.6, 2.7**
+  - [ ]* 1.29 Write property test for style ranges
+    - File: `whiteboard/test/schemas.property.test.ts`
+    - **Property 22: Style fields obey their documented ranges wherever they appear**
+    - **Validates: Requirements 2.8, 2.9**
+  - [ ]* 1.30 Write property test for action JSON round trip
+    - File: `whiteboard/test/schemas.property.test.ts`
+    - **Property 59: Every valid action round-trips through JSON and its schema**
+    - **Validates: Requirements 16.8**
+  - [ ]* 1.31 Write property test for the diagram outline
+    - File: `whiteboard/test/summary.property.test.ts`
+    - **Property 55: The diagram outline's sections and counts match the board**
+    - **Validates: Requirements 15.2, 15.3, 15.4**
+
+- [x] 2. Checkpoint - Domain layer
+  - Ensure all tests pass, ask the user if questions arise.
+
+- [x] 3. Build the server (`whiteboard/src/server/`)
+  - [x] 3.1 Implement `createWhiteboardServer` in `create-server.ts`
+    - Builder wiring for clock, in-memory `LogStore`/`SnapshotStore`, `everyNEntries(50)`, SHA-256, 7-day lease and `WHITEBOARD_PERMISSIONS` (host `*`, editor all but `restore_board`, observer none)
+    - Every dependency is injectable
+    - _Requirements: 6.1, 6.2, 6.3, 6.4, 9.2, 9.3, 9.4, 9.5, 9.6_
+  - [x] 3.2 Implement `createRoomAuthenticator` in `room-auth.ts`
+    - Credential parsing, per-instance room key map, first-join registration, constant-time key match, refusal reasons, role from key only
+    - _Requirements: 7.2, 7.3, 7.4, 7.5, 7.6, 7.7, 7.8, 7.9, 7.10_
+  - [x] 3.3 Implement `startWhiteboardServer` in `run.ts`
+    - `PORT`/`HOST` defaults, `ws` server, SyncEngine gateway, ordered `close()`
+    - _Requirements: 9.1, 9.7_
+  - [x]* 3.4 Write integration tests for server and permissions (`whiteboard/test/server.test.ts`)
+    - Role enforcement, gateway lifecycle, snapshot policy, idle-lease behaviour
+    - _Requirements: 6.1, 6.2, 6.3, 6.4, 9.4, 9.6_
+  - [x]* 3.5 Write unit and integration tests for the authenticator (`whiteboard/test/room-auth.test.ts`)
+    - Role mapping, name-prefix immunity, refusals, per-instance isolation, keys never echoed through the gateway
+    - _Requirements: 7.2, 7.3, 7.5, 7.6, 7.7, 7.9, 7.10_
+  - [ ]* 3.6 Write smoke tests for server configuration
+    - File: `whiteboard/test/server-config.test.ts`
+    - `PORT`/`HOST` defaults, default in-memory stores, SHA-256 hashing, 7-day lease value, `close()` stopping gateway, `ws` server and engine in order
+    - _Requirements: 9.1, 9.3, 9.5, 9.6, 9.7_
+  - [ ]* 3.7 Write property test that rejected actions are not logged
+    - File: `whiteboard/test/server.property.test.ts`
+    - **Property 23: A rejected action is never written to the Log**
+    - **Validates: Requirements 2.11**
+  - [ ]* 3.8 Write property test for the snapshot cadence
+    - File: `whiteboard/test/server.property.test.ts`
+    - **Property 30: A snapshot is taken on exactly every 50th accepted entry**
+    - **Validates: Requirements 9.4**
+  - [ ]* 3.9 Write property test for first-host registration
+    - File: `whiteboard/test/room-auth.property.test.ts`
+    - **Property 24: The first host join registers the room's three keys**
+    - **Validates: Requirements 7.2**
+  - [ ]* 3.10 Write property test for key-to-role mapping
+    - File: `whiteboard/test/room-auth.property.test.ts`
+    - Existing partial coverage: the fast-check test `grants host only for the exact host key, whatever the name` in `room-auth.test.ts`. It does not check the trimmed actor id.
+    - **Property 25: A matching key grants its role with the trimmed name, regardless of name prefix**
+    - **Validates: Requirements 7.3, 7.9**
+  - [ ]* 3.11 Write property test for refusal reasons
+    - File: `whiteboard/test/room-auth.property.test.ts`
+    - **Property 26: Unregistered rooms and non-matching keys are refused by reason, and stale creation keys are ignored**
+    - **Validates: Requirements 7.5, 7.6, 7.8**
+  - [ ]* 3.12 Write property test for malformed credentials
+    - File: `whiteboard/test/room-auth.property.test.ts`
+    - **Property 27: Malformed join credentials are refused as "invalid credentials"**
+    - **Validates: Requirements 7.7**
+  - [ ]* 3.13 Write property test that keys never leak
+    - File: `whiteboard/test/room-auth.property.test.ts`
+    - **Property 28: Room keys never appear outside the authenticator's own key comparison**
+    - **Validates: Requirements 7.10**
+
+- [x] 4. Checkpoint - Server
+  - Ensure all tests pass, ask the user if questions arise.
+
+- [x] 5. Build the client (`whiteboard/src/client/`)
+  - [x] 5.1 Implement `createWhiteboardClient` in `whiteboard-client.ts`
+    - Typed action helpers with `Math.round` on coordinates, drag helpers (`startDrag`, `endDrag`, `cancelDrag`), ephemeral senders, peer cursor/presence/drag-preview maps, `isWhiteboardEphemeralPayload`, `onJoinRefused`, injectable transport/scheduler/backoff/action-id/signer, `crypto.randomUUID()` default
+    - _Requirements: 7.13, 10.1, 10.3, 10.4, 10.5, 10.7, 10.8, 10.9, 10.10, 10.11, 10.12, 11.1, 11.2, 11.3, 11.4, 11.5, 11.8, 13.13, 18.3, 18.5, 18.6_
+  - [x] 5.2 Implement `BoardHistory` in `board-history.ts`
+    - Blame-index-backed `record`, `shapeHistory`, `describeStep`, `changeName`; omit `claim_element`/`release_element` steps
+    - _Requirements: 14.9, 14.10, 14.11_
+  - [x]* 5.3 Write client tests (`whiteboard/test/client.test.ts`)
+    - Multi-client mirroring, ephemeral relay, full drag lifecycle, cancel, claim conflicts, release-before-claim, refused join, UUID action ids
+    - _Requirements: 7.13, 10.9, 11.1, 11.2, 11.3, 11.5, 11.7, 18.6_
+  - [x]* 5.4 Write presence tests (`whiteboard/test/presence.test.ts`)
+    - Ping roster, cursor updates, leave eviction
+    - _Requirements: 10.1, 10.2, 10.3, 10.5_
+  - [x]* 5.5 Write board-history tests (`whiteboard/test/board-history.test.ts`)
+    - Newest-first edits, as-of queries, step descriptions, delete/restore history, `timeAgo`
+    - _Requirements: 14.5, 14.9, 14.10_
+  - [x]* 5.6 Write replay and restore integration tests (`whiteboard/test/summary.test.ts`)
+    - Historical replay, append-only `restore_board`, invalid snapshot rejected and not logged
+    - _Requirements: 2.10, 2.11, 14.2, 14.7, 14.8_
+  - [x]* 5.7 Write log verification test (`whiteboard/test/verify.test.ts`)
+    - Authentic export verifies; one altered byte is detected
+    - _Requirements: 16.5, 16.6_
+  - [ ]* 5.8 Write reconnect and catch-up test
+    - File: `whiteboard/test/client-reconnect.test.ts`
+    - Use `FakeTransport`/`FakeClock` from `@syncengine/test-kit` to drop the connection, reconnect with backoff and catch up on missed entries
+    - _Requirements: 18.3, 18.5_
+  - [ ]* 5.9 Write legacy-version replay test
+    - File: `whiteboard/test/legacy-replay.test.ts`
+    - Replay log entries written under app versions 1 to 3 and assert the states match the earlier reducer behaviour
+    - _Requirements: 16.7_
+  - [ ]* 5.10 Write property test for coordinate rounding
+    - File: `whiteboard/test/client-drag.property.test.ts`
+    - **Property 31: Every coordinate or offset the client sends is rounded to an integer**
+    - **Validates: Requirements 10.1, 11.8**
+  - [ ]* 5.11 Write property test for refused claims in a drag
+    - File: `whiteboard/test/client-drag.property.test.ts`
+    - **Property 37: A refused claim never leaves a shape in the active drag set**
+    - **Validates: Requirements 11.6**
+  - [ ]* 5.12 Write property test for presence leave
+    - File: `whiteboard/test/client-presence.property.test.ts`
+    - **Property 32: A presence-leave removes exactly that actor's cursor and presence entries**
+    - **Validates: Requirements 10.5**
+  - [ ]* 5.13 Write property test for ghost previews
+    - File: `whiteboard/test/client-presence.property.test.ts`
+    - **Property 33: A ghost drag preview exists exactly while a claim's drag is live**
+    - **Validates: Requirements 10.7, 10.8**
+  - [ ]* 5.14 Write property test that ephemeral traffic never touches the Log
+    - File: `whiteboard/test/client-presence.property.test.ts`
+    - **Property 34: No ephemeral traffic ever changes the Log**
+    - **Validates: Requirements 10.9, 11.2**
+  - [ ]* 5.15 Write property test for malformed ephemeral payloads
+    - File: `whiteboard/test/client-presence.property.test.ts`
+    - **Property 36: A malformed ephemeral payload is ignored**
+    - **Validates: Requirements 10.12**
+  - [ ]* 5.16 Write property test for step descriptions
+    - File: `whiteboard/test/history.property.test.ts`
+    - **Property 52: Step descriptions and ages are pure functions of the step and the current time**
+    - **Validates: Requirements 14.5**
+  - [ ]* 5.17 Write property test for shape history
+    - File: `whiteboard/test/history.property.test.ts`
+    - **Property 54: A shape's history is newest-first, bounded, and excludes claim/release steps**
+    - **Validates: Requirements 14.9, 14.10**
+  - [ ]* 5.18 Write property test that restore only appends
+    - File: `whiteboard/test/log-integrity.property.test.ts`
+    - **Property 53: Restoring only appends; it never alters or removes an earlier entry**
+    - **Validates: Requirements 14.8**
+  - [ ]* 5.19 Write property test for reducer determinism
+    - File: `whiteboard/test/log-integrity.property.test.ts`
+    - Existing example test `replaying identical actions produces identical state bit-for-bit` in `app.test.ts` covers one sequence.
+    - **Property 56: `whiteboardApp` is deterministic**
+    - **Validates: Requirements 16.2**
+  - [ ]* 5.20 Write property test that genuine exports verify
+    - File: `whiteboard/test/log-integrity.property.test.ts`
+    - **Property 57: A genuine exported log always verifies**
+    - **Validates: Requirements 16.5**
+  - [ ]* 5.21 Write property test for single-byte corruption
+    - File: `whiteboard/test/log-integrity.property.test.ts`
+    - Extend the fixed-byte check in `verify.test.ts` to random corruption points.
+    - **Property 58: A single corrupted byte is detected at its entry's sequence number**
+    - **Validates: Requirements 16.6**
+
+- [x] 6. Checkpoint - Client
+  - Ensure all tests pass, ask the user if questions arise.
+
+- [x] 7. Build the UI foundation (`whiteboard/src/ui/`)
+  - [x] 7.1 Implement pure UI helpers in `ui/types.ts`
+    - `newCanvasKeys`, `roleFromKey`, `inviteLink`, `passesThrottle`, `connectorStep`, `resizeBox`, `dragBox`, `shapesInBox`, `connectorEnds`, `anchorPoint`, `hitTestShape`, `distToSegmentSquared`, `copyShapes`, `toClipboard`/`fromClipboard`, `colorFor`, `styleOf`, `isTypingInField`, `isClick`
+    - _Requirements: 7.1, 8.2, 10.10, 12.2, 12.5, 12.7, 12.9, 12.12, 12.13, 12.15, 13.4, 13.5, 13.6, 13.7_
+  - [x] 7.2 Add the browser entry (`index.html`, `ui/main.tsx`, `vite.config.ts`, `env.d.ts`)
+    - React 19 + Vite SPA; WebSocket URL from `ws` query, `VITE_WS_URL`, then `ws://<hostname>:8080` (or `wss://` on HTTPS)
+    - _Requirements: 18.1_
+  - [x] 7.3 Implement room access and gate screens (`ui/App.tsx` `resolveAccess`, `ui/components/Gate.tsx`)
+    - Room/key generation in `localStorage`, invite-key precedence, "Can't open this canvas" and "Can't join this canvas" notices, name prompt, server-restart message
+    - _Requirements: 7.1, 7.11, 7.12, 7.13, 7.14, 18.4_
+  - [x]* 7.4 Write UI helper tests (`whiteboard/test/ui.test.ts`)
+    - Coordinates, keys, invite links, throttle, connector step, resize/drag boxes, selection box, copy/paste, clipboard round trip, anchors, hit testing
+    - _Requirements: 7.1, 8.2, 10.10, 12.2, 12.5, 12.7, 12.9, 12.12, 12.13, 12.15, 13.4, 13.5, 13.6, 13.7_
+  - [ ]* 7.5 Write unit tests for access resolution
+    - File: `whiteboard/test/access.test.ts`
+    - No-room, invite, stored-host-key and first-visit branches of `resolveAccess`; may need the function exported or the DOM environment from task 8.5
+    - _Requirements: 7.1, 7.11, 7.12, 7.14_
+  - [ ]* 7.6 Write property test for invite links
+    - File: `whiteboard/test/ui-geometry-a.property.test.ts`
+    - **Property 29: An invite link carries exactly the given room and key on the app's own origin**
+    - **Validates: Requirements 8.2**
+  - [ ]* 7.7 Write property test for the ephemeral throttle
+    - File: `whiteboard/test/ui-geometry-a.property.test.ts`
+    - **Property 35: Ephemeral sends are throttled to at most one per 120 ms**
+    - **Validates: Requirements 10.10**
+  - [ ]* 7.8 Write property test for dragged boxes
+    - File: `whiteboard/test/ui-geometry-a.property.test.ts`
+    - **Property 38: A dragged box is anchored at its minimum corner, non-negative, and square on request**
+    - **Validates: Requirements 12.2**
+  - [ ]* 7.9 Write property test for the connector-drawing decision
+    - File: `whiteboard/test/ui-geometry-a.property.test.ts`
+    - **Property 40: The connector-drawing decision matches the documented rule**
+    - **Validates: Requirements 12.5**
+  - [ ]* 7.10 Write property test for hit testing
+    - File: `whiteboard/test/ui-geometry-b.property.test.ts`
+    - **Property 41: Hit-testing matches a shape's rendered geometry within its hit radius**
+    - **Validates: Requirements 12.7**
+  - [ ]* 7.11 Write property test for box selection
+    - File: `whiteboard/test/ui-geometry-b.property.test.ts`
+    - **Property 42: A selection box picks exactly the shapes fully inside it, plus fully-selected connectors**
+    - **Validates: Requirements 12.9**
+  - [ ]* 7.12 Write property test for resizing
+    - File: `whiteboard/test/ui-geometry-b.property.test.ts`
+    - **Property 44: Resizing keeps the opposite side fixed, respects the minimum size, and preserves proportions under Shift**
+    - **Validates: Requirements 12.12, 12.13**
+  - [ ]* 7.13 Write property test for connector anchors
+    - File: `whiteboard/test/ui-geometry-b.property.test.ts`
+    - **Property 45: Connector endpoints pick the shortest anchor pair, or honor a named side**
+    - **Validates: Requirements 12.15**
+
+- [x] 8. Build the canvas surface and presence rendering
+  - [x] 8.1 Implement `Canvas.tsx`
+    - SVG pointer surface: pan/zoom (20% to 300%), Select/Hand/Pen/Eraser/Rectangle/Ellipse/Arrow/Text tools, drag with claim lifecycle, resize handles, connector drawing, marquee selection, text editing, pending-shape overlay
+    - _Requirements: 11.1, 11.2, 11.3, 11.4, 11.5, 11.6, 11.7, 11.8, 12.1, 12.2, 12.3, 12.4, 12.5, 12.6, 12.7, 12.8, 12.9, 12.10, 12.11, 12.12, 12.13, 12.14, 12.15, 12.16, 12.17_
+  - [x] 8.2 Implement `ShapeItem.tsx`
+    - Per-kind rendering, resize handles, connector anchors, claim lock badge (hidden once `isClaimActive` is false), sticky-note textarea with local draft and 500 ms commit
+    - _Requirements: 5.10, 12.16, 13.12_
+  - [x] 8.3 Implement `Toolbar.tsx`
+    - Tool buttons with shortcut tooltips, zoom controls, connection state, scrubber/summary/Air Mode toggles
+    - _Requirements: 12.1, 18.2_
+  - [x] 8.4 Implement `Cursors.tsx`, `GhostPreview.tsx` and `PresenceBar.tsx`
+    - Peer cursors with name and colour, ghost drag previews, participant list
+    - _Requirements: 10.2, 10.6, 10.7_
+  - [ ]* 8.5 Add a DOM test environment and write Canvas interaction tests
+    - File: `whiteboard/test/canvas.test.tsx`
+    - Add a DOM environment (for example `happy-dom`, as a root devDependency) and test the sticky-note press (no claim, no drag), the pending-shape overlay, and the observer read-only guard
+    - _Requirements: 8.4, 12.16, 12.17_
+  - [ ]* 8.6 Write property test for freehand points
+    - File: `whiteboard/test/ui-canvas.property.test.ts`
+    - Needs the stroke-to-points conversion reachable from a test, either through a rendered Canvas or an exported helper
+    - **Property 39: Freehand points are stored as integers relative to an integer origin**
+    - **Validates: Requirements 12.4**
+  - [ ]* 8.7 Write property test for zoom bounds
+    - File: `whiteboard/test/ui-canvas.property.test.ts`
+    - The clamp lives inline in `Canvas.tsx` (`Math.min(3.0, Math.max(0.2, ...))`), so this needs a seam first
+    - **Property 43: Zoom stays within its documented bounds under any sequence of zoom operations**
+    - **Validates: Requirements 12.11**
+  - [ ]* 8.8 Write property test for rendered shapes
+    - File: `whiteboard/test/ui-canvas.property.test.ts`
+    - **Property 46: Every shape in the state is rendered, and only those shapes**
+    - **Validates: Requirements 12.17**
+
+- [x] 9. Wire the application shell and editing features
+  - [x] 9.1 Implement `App.tsx` state, shortcuts and clipboard
+    - Mirrored state and `headSeq`, tool shortcuts, Delete/Backspace with connector cascade, duplicate (+10), copy/cut/paste (+20), arrow-key nudges (1 or 10), Select All, Escape, typing-field guard, observer and past-view read-only guards
+    - _Requirements: 4.4, 8.3, 8.4, 13.2, 13.3, 13.4, 13.5, 13.6, 13.7, 13.8, 13.9, 13.10, 13.11, 14.3_
+  - [x] 9.2 Implement `PropertiesPanel.tsx`
+    - Stroke/background colour, width, style, opacity; one `style_shape` per selected shape; defaults for the next shape
+    - _Requirements: 13.1, 13.2_
+  - [x] 9.3 Implement `Scrubber.tsx` and the restore flow
+    - Slider 0 to head, replay view, step description with age, host-only Restore submitting `restore_board`
+    - _Requirements: 14.1, 14.2, 14.3, 14.4, 14.5, 14.6, 14.7_
+  - [x] 9.4 Implement `ShapeInfoCard.tsx`
+    - Per-shape edit history, newest first, from `BoardHistory`; exports `timeAgo`
+    - _Requirements: 14.9, 14.10, 14.11_
+  - [x] 9.5 Implement `SummaryModal.tsx`
+    - Shows `generateDiagramOutline` for the displayed board, with copy
+    - _Requirements: 15.1_
+  - [x] 9.6 Implement `ShareDialog.tsx`
+    - Host-only Share button; editor and viewer invite links; "View only" label for observers
+    - _Requirements: 8.1, 8.2, 8.3_
+  - [ ]* 9.7 Write unit tests for shortcut, clipboard and history-view guards
+    - File: `whiteboard/test/app-shell.test.tsx`
+    - Depends on the DOM environment from task 8.5; covers the typing-field guard, the observer guard on every submit path, and read-only past view
+    - _Requirements: 8.4, 13.11, 14.3_
+  - [ ]* 9.8 Write property test for connector cascade on delete
+    - File: `whiteboard/test/ui-selection.property.test.ts`
+    - The closure logic is inline in `App.tsx`; testing it needs an exported pure helper
+    - **Property 12: Deleting a shape also removes connectors that depend on it**
+    - **Validates: Requirements 4.4**
+  - [ ]* 9.9 Write property test for style changes on a selection
+    - File: `whiteboard/test/ui-selection.property.test.ts`
+    - **Property 47: A property change submits exactly one `style_shape` per selected shape**
+    - **Validates: Requirements 13.2**
+  - [ ]* 9.10 Write property test for arrow-key moves
+    - File: `whiteboard/test/ui-selection.property.test.ts`
+    - **Property 50: Arrow-key moves shift the selection by exactly 1 or 10 pixels**
+    - **Validates: Requirements 13.8**
+  - [ ]* 9.11 Write property test for sticky-note commits
+    - File: `whiteboard/test/ui-selection.property.test.ts`
+    - **Property 51: A sticky-note edit commits only when the text actually changed**
+    - **Validates: Requirements 13.12**
+  - [ ]* 9.12 Write property test for copy and paste
+    - File: `whiteboard/test/ui-clipboard.property.test.ts`
+    - **Property 48: Copying and pasting produce fresh, correctly offset, correctly linked shapes**
+    - **Validates: Requirements 13.4, 13.6**
+  - [ ]* 9.13 Write property test for the clipboard round trip
+    - File: `whiteboard/test/ui-clipboard.property.test.ts`
+    - Existing example test `round-trips shapes through the clipboard and ignores foreign or invalid data` in `ui.test.ts` covers fixed inputs.
+    - **Property 49: The clipboard format round-trips a shape list, and rejects foreign data**
+    - **Validates: Requirements 13.5, 13.7, 16.9**
+
+- [x] 10. Checkpoint - UI
+  - Ensure all tests pass, ask the user if questions arise.
+
+- [x] 11. Build Air Mode (`whiteboard/src/ui/air/`)
+  - [x] 11.1 Implement `air-math.ts`
+    - Pinch with hysteresis, finger extension, fist and open-palm tests, `classifyPose`, `PoseFilter`, cursor smoothing (`CursorStabilizer`, `OneEuroFilter`, EMA)
+    - _Requirements: 17.2_
+  - [x] 11.2 Implement `AirPointerDispatcher` in `air-dispatcher.ts`
+    - Synthetic pointer events for hover, pinch press/drag, pan, middle-finger click and dwell click; release without click on tracking loss, `reset()` or Air Mode off
+    - _Requirements: 17.2, 17.3, 17.4, 17.5_
+  - [x] 11.3 Implement `useAirTracking.ts`
+    - Local `/wasm` and `/models/hand_landmarker.task` with CDN fallback, `getUserMedia`, ≤30 fps inference, status and error reporting
+    - _Requirements: 17.1, 17.6, 17.7_
+  - [x] 11.4 Implement `AirModeOverlay.tsx` and the Air Mode wiring in `App.tsx`
+    - Alt+A and toolbar toggle, switch to Pen unless the Eraser is active, dwell progress, error status
+    - _Requirements: 17.1, 17.3, 17.6_
+  - [x]* 11.5 Write Air Mode tests (`whiteboard/test/air-tracking.test.ts`)
+    - Pinch maths, pose classification and hysteresis, `PoseFilter`, smoothing, dispatcher press/pan/click/dwell/loss
+    - _Requirements: 17.2, 17.3, 17.4_
+  - [ ]* 11.6 Write property test for pose classification
+    - File: `whiteboard/test/air.property.test.ts`
+    - **Property 60: Pose classification matches the documented gesture thresholds and hysteresis**
+    - **Validates: Requirements 17.2**
+  - [ ]* 11.7 Write property test for dwell clicks
+    - File: `whiteboard/test/air.property.test.ts`
+    - **Property 61: Dwell fires a click only after the configured hold, on the same target**
+    - **Validates: Requirements 17.3**
+  - [ ]* 11.8 Write property test for losing the hand
+    - File: `whiteboard/test/air.property.test.ts`
+    - **Property 62: Losing the hand or resetting releases any press or pan without a click**
+    - **Validates: Requirements 17.4**
+
+- [x] 12. Add deployment artifacts
+  - [x] 12.1 Add `whiteboard/Dockerfile`
+    - Multi-stage build from the repository root (`tsc -b` of the referenced `@syncengine/*` packages, then the whiteboard) into a `node:24` runtime that runs `dist/server/run.js`
+    - _Requirements: 9.8_
+  - [x] 12.2 Add Terraform in `whiteboard/infra/`
+    - EC2 instance, `user_data.sh.tftpl` installing the server under `systemd` and Caddy for HTTPS/WSS on an `sslip.io` domain, optional CloudFront, `variables.tf`, `outputs.tf`, `deploy.ps1`, README
+    - _Requirements: 9.9_
+  - [x] 12.3 Bundle static assets for Air Mode
+    - `whiteboard/public/wasm/` and `whiteboard/public/models/hand_landmarker.task`, served by the Vite build
+    - _Requirements: 17.7_
+
+- [ ] 13. Meet the repository quality gates
+  - [ ] 13.1 Make the whiteboard tests typecheck under `pnpm typecheck:tests`
+    - `tsconfig.test.json` has `types: ["node"]` and no `jsx` option, so `air-tracking.test.ts`, `board-history.test.ts` and `ui.test.ts` fail. Add the DOM library and `jsx` handling for the whiteboard test files, for example through a `whiteboard/tsconfig.test.json` that the root config references, and fix the implicit-`any` in `ui.test.ts` line 185.
+    - _Requirements: 19.3_
+  - [x] 13.2 Keep whiteboard sources and tests lint-clean
+    - `eslint whiteboard/src whiteboard/test` reports no problems. The repository-wide `pnpm lint` still fails on paths outside the whiteboard.
+    - _Requirements: 19.3_
+
+- [ ] 14. Final checkpoint - Ensure all tests pass
+  - Ensure all tests pass, ask the user if questions arise.
+
+## Notes
+
+- Tasks marked with `*` are optional and can be skipped for a faster MVP. A parent task is checked when every non-optional sub-task under it is done.
+- `[x]` means the code or test exists in the repository and, for tests, passes in `pnpm exec vitest run` under `whiteboard/`. Checked checkpoints (2, 4, 6, 10) reflect that run: 12 files, 129 tests, all passing.
+- Properties 1 to 62 each have their own sub-task. Only fast-check coverage that overlaps a property is noted on that task; none of the 62 are complete, so all property tasks are unchecked.
+- Tasks 8.6, 8.7, 9.8, 9.10 and 9.11 test logic that currently sits inside `Canvas.tsx` or `App.tsx`. Writing them may require extracting small pure helpers. That is a source change, so it was left out of this plan's scope and needs a decision when the tasks are run.
+- The design's Testing Strategy says the package has 155 test cases. The repository has 129 when this plan was written.
+- Build and infrastructure checks (`docker build -f whiteboard/Dockerfile`, `terraform validate`) are CI or manual release checks and have no tasks here.
+
+## Task Dependency Graph
+
+```json
+{
+  "waves": [
+    { "id": 0, "tasks": ["1.9", "1.13", "1.18", "1.22", "1.27", "1.31", "3.6", "3.7", "3.9", "5.8", "5.9", "5.10", "5.12", "5.16", "5.18", "7.6", "7.10", "8.5", "8.6", "9.8", "9.12", "11.6", "13.1"] },
+    { "id": 1, "tasks": ["1.10", "1.14", "1.19", "1.23", "1.28", "3.8", "3.10", "5.11", "5.13", "5.17", "5.19", "7.5", "7.7", "7.11", "8.7", "9.7", "9.9", "9.13", "11.7"] },
+    { "id": 2, "tasks": ["1.11", "1.15", "1.20", "1.24", "1.29", "3.11", "5.14", "5.20", "7.8", "7.12", "8.8", "9.10", "11.8"] },
+    { "id": 3, "tasks": ["1.12", "1.16", "1.21", "1.25", "1.30", "3.12", "5.15", "5.21", "7.9", "7.13", "9.11"] },
+    { "id": 4, "tasks": ["1.17", "1.26", "3.13"] },
+    { "id": 5, "tasks": ["14"] }
+  ]
+}
+```

@@ -1,6 +1,6 @@
 /**
  * How the first-person rifle file (assets/Fpp_Fbx/source/HandWithGloves.fbx, "Animated Assault Rifle") is fixed up and placed.
- * The values were measured in the browser; see the notes in game2/README.md.
+ * The values were measured in the browser; see the notes in Genx0/docs/reference.md.
  */
 export interface ViewmodelPlacement {
   /** Uniform scale of the whole file, so that the arms are a few decimetres from the weapon camera. */

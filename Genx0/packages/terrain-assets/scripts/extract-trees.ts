@@ -1,6 +1,6 @@
 // Cuts a few trees out of the "Low Poly Tree Scene Free" pack (assets/greenary) into one small tree file for the client,
 // with three levels of detail per tree. Usage: pnpm assets:trees
-// Writes game2/packages/client-web/public/assets/trees/trees.glb and its license text.
+// Writes Genx0/packages/client-web/public/assets/trees/trees.glb and its license text.
 import { Document, NodeIO } from '@gltf-transform/core';
 import type { Material, Node } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
