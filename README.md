@@ -22,18 +22,41 @@ You write three things: the rules (a pure `validate` and `apply`), a list of rol
 
 Built for the Kiroween 2026 hackathon, Skeleton Crew category.
 
+
 ## Two apps, one template
 
-| | [Whiteboard](whiteboard/README.md) | [Genx0](Genx0/README.md) |
-|---|---|---|
-| Demo | <p align="center"><img src="assets/aeroboard.gif" width="100" alt="Whiteboard demo"></p> | <p align="center"><img src="assets/Genx0.gif" width="100" alt="Genx0 demo"></p> |
-| What it is | Collaborative diagram editor with time travel and hand-gesture drawing | Multiplayer battle royale where soldiers turn into animals |
-| Rules | Shapes, connectors, claims, restore | Health, hits, respawns, transformations, bites, pickups |
-| Roles | Host, editor, viewer (by invite link) | Players join a room by code |
-| UI | React, SVG canvas, MediaPipe hand tracking | Three.js, Rapier physics |
-| Rules code | ~700 lines | ~1,200 lines |
+### 1. Whiteboard
+
+[View README](whiteboard/README.md)
+
+![Whiteboard Demo](assets/aeroboard.gif)
+
+**What it is:** Collaborative diagram editor with time travel and hand-gesture drawing.
+
+- **Rules:** Shapes, connectors, claims, restore
+- **Roles:** Host, editor, viewer (by invite link)
+- **UI:** React, SVG canvas, MediaPipe hand tracking
+- **Rules code:** ~700 lines
+
+---
+
+### 2. Genx0
+
+[View README](Genx0/README.md)
+
+![Genx0 Demo](assets/Genx0.gif)
+
+**What it is:** Multiplayer battle royale where soldiers turn into animals.
+
+- **Rules:** Health, hits, respawns, transformations, bites, pickups
+- **Roles:** Players join a room by code
+- **UI:** Three.js, Rapier physics
+- **Rules code:** ~1,200 lines
+
+---
 
 Both run on the same core packages in `packages/` (about 7,800 lines).
+
 
 ## Quick start
 
