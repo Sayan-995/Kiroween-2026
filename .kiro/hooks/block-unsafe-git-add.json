@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Block staging of secrets and local-only files",
+      "trigger": "PreToolUse",
+      "description": "Stops git add or commit -a commands that name .env files, tokens, .tmp, node_modules, generated assets or the unlicensed Kong source folders.",
+      "matcher": "(?i)bash|shell",
+      "action": {
+        "type": "command",
+        "command": "if grep -qE 'git (add|commit -a)[^|;&]*(\\.env|\\.tmp|node_modules|dockerhub-token|tfstate|king-kong|Kong-audio|eagle sound|public/assets)'; then echo 'Blocked: this git command would stage a secret, scratch or local-only file.' >&2; exit 2; fi; exit 0",
+        "timeout": 10
+      }
+    }
+  ]
+}

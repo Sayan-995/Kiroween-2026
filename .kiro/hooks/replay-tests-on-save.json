@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Run SyncEngine tests on save",
+      "trigger": "PostFileSave",
+      "description": "Runs the root test suite (replay, hash and determinism tests) when a template or whiteboard source file is saved.",
+      "matcher": "(packages|modules|whiteboard)/.*\\.ts$",
+      "action": {
+        "type": "command",
+        "command": "pnpm exec vitest run --reporter=dot 2>&1 | tail -15",
+        "timeout": 120
+      }
+    }
+  ]
+}

@@ -4,6 +4,9 @@ A real-time collaborative whiteboard built on SyncEngine. Several people draw on
 
 This is the first of the two apps that prove the SyncEngine template. The second is the game in [`../Genx0`](../Genx0/README.md).
 
+
+**Try Online at:** https://aeroboard.pages.dev
+
 ## Features
 
 - **Shapes:** rectangles, ellipses, text, freehand pen strokes and arrows that stay attached to the shapes they connect. Move, resize, label, style and delete them; deleted shapes can be brought back from history.
@@ -91,6 +94,7 @@ The rules in `src/domain/` are about 700 lines. Everything else that makes the b
 ## Deploy
 
 `infra/` deploys the server and the UI to one EC2 instance with HTTPS. See [`infra/README.md`](infra/README.md).
+
 
 ## How it was built
 

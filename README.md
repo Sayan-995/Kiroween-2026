@@ -37,8 +37,8 @@ pnpm build
 
 Then follow the app you want:
 
-- Whiteboard: [whiteboard/README.md](whiteboard/README.md)
-- Genx0: [Genx0/README.md](Genx0/README.md), or play at https://kiroween-game2.pages.dev
+- Whiteboard: [whiteboard/README.md](whiteboard/README.md), or try it at https://aeroboard.pages.dev
+- Genx0: [Genx0/README.md](Genx0/README.md), or play at https://genx0.pages.dev
 
 ## Build your own app
 
