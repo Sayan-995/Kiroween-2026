@@ -4,7 +4,7 @@ A multiplayer first-person battle royale in the browser where soldiers turn into
 
 This is the second of the two apps that prove the SyncEngine template. The first is the [whiteboard](../whiteboard/README.md). Both use the same rooms, reconnect, rate limits and hash-chained log; only the rules and the UI differ.
 
-**Play online:** https://kiroween-game2.pages.dev
+**Play online:** https://genx0.pages.dev
 
 ## How a match works
 

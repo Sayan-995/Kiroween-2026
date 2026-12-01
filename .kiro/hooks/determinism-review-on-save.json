@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Check rules for determinism on save",
+      "trigger": "PostFileSave",
+      "description": "After a rules file is saved, asks Kiro to check it against the determinism principles in the steering file.",
+      "matcher": "(whiteboard/src/domain|Genx0/packages/match-app/src|packages/engine/src)/.*\\.ts$",
+      "action": {
+        "type": "agent",
+        "prompt": "A SyncEngine rules file was just saved. Check it against .kiro/steering/project-principles.md: no Date.now or wall-clock time (use ctx.time), no Math.random (use ctx.rng), no floating-point math, no network or file access, and no mutation of the input state. Fix any violation you find and say what you changed. If the file is clean, reply in one line."
+      }
+    }
+  ]
+}
