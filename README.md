@@ -26,7 +26,7 @@ Built for the Kiroween 2026 hackathon, Skeleton Crew category.
 
 | | [Whiteboard](whiteboard/README.md) | [Genx0](Genx0/README.md) |
 |---|---|---|
-| Demo | <p align="center"><img src="assets/aeroboard.gif" width="300" alt="Whiteboard demo"></p> | <p align="center"><img src="assets/Genx0.gif" width="300" alt="Genx0 demo"></p> |
+| Demo | <p align="center"><img src="assets/aeroboard.gif" width="200" alt="Whiteboard demo"></p> | <p align="center"><img src="assets/Genx0.gif" width="200" alt="Genx0 demo"></p> |
 | What it is | Collaborative diagram editor with time travel and hand-gesture drawing | Multiplayer battle royale where soldiers turn into animals |
 | Rules | Shapes, connectors, claims, restore | Health, hits, respawns, transformations, bites, pickups |
 | Roles | Host, editor, viewer (by invite link) | Players join a room by code |
