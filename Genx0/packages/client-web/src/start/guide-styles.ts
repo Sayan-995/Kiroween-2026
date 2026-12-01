@@ -20,7 +20,8 @@ export const GUIDE_CSS = `
 .gd-card {
   width: min(1000px, 96vw);
   max-height: 96vh;
-  overflow-y: auto;
+  /* The plate's frame (::before/::after) covers only the visible box, so the card must not scroll; .gd-stage does. */
+  overflow: visible;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -28,8 +29,6 @@ export const GUIDE_CSS = `
   font: clamp(13px, 0.35vw + 10px, 16px) var(--ent-text);
   transform: translateY(18px) scale(0.97);
   transition: transform 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
-  scrollbar-width: thin;
-  scrollbar-color: var(--ent-gold) rgba(6,16,13,0.8);
 }
 .gd-open .gd-card { transform: none; }
 .gd-top { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
@@ -50,7 +49,20 @@ export const GUIDE_CSS = `
 .gd-pip.gd-now { background: var(--ent-gold-bright); filter: var(--ent-glow); }
 .gd-pip:focus-visible { outline: 1px solid var(--ent-gold-bright); outline-offset: 3px; }
 
-.gd-stage { display: flex; flex-direction: column; gap: 12px; transition: opacity 240ms ease, transform 240ms ease; }
+/* Only the stage scrolls when space is short; the side padding leaves room for the shown step's shift and focus ring. */
+.gd-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  margin-inline: -8px;
+  padding-inline: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ent-gold) rgba(6,16,13,0.8);
+  transition: opacity 240ms ease, transform 240ms ease;
+}
 .gd-stage.gd-exit-l { opacity: 0; transform: translateX(-48px); }
 .gd-stage.gd-exit-r { opacity: 0; transform: translateX(48px); }
 .gd-stage.gd-enter-r { opacity: 0; transform: translateX(48px); transition: none; }
