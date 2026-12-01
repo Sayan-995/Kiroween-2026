@@ -1,5 +1,7 @@
 # SyncEngine
 
+Demo video: https://www.youtube.com/watch?v=P30ILzDYK1E
+
 A TypeScript template for apps where several people share live state and the history of that state matters.
 
 You write three things: the rules (a pure `validate` and `apply`), a list of roles, and a UI. SyncEngine supplies the rest:
@@ -18,6 +20,7 @@ Built for the Kiroween 2026 hackathon, Skeleton Crew category.
 
 | | [Whiteboard](whiteboard/README.md) | [Genx0](Genx0/README.md) |
 |---|---|---|
+| Demo | ![Whiteboard demo](assets/aeroboard.gif) | ![Genx0 demo](assets/Genx0.gif) |
 | What it is | Collaborative diagram editor with time travel and hand-gesture drawing | Multiplayer battle royale where soldiers turn into animals |
 | Rules | Shapes, connectors, claims, restore | Health, hits, respawns, transformations, bites, pickups |
 | Roles | Host, editor, viewer (by invite link) | Players join a room by code |
