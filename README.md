@@ -131,6 +131,8 @@ The whole repository was planned and built with Kiro.
 
 More detail: [kiro.md](kiro.md).
 
+Thank you to the Kiro team !!
+
 ## License and credits
 
 Code: [MIT](LICENSE.md). Third-party assets keep their own licenses: see [CREDITS.md](CREDITS.md).
